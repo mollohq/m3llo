@@ -53,6 +53,8 @@ mod live_session;
 pub mod locale;
 mod looking_to_play;
 mod member_audio;
+#[cfg(test)]
+mod no_plus_lint;
 mod notifications;
 mod onboarding;
 mod onboarding_invite;
