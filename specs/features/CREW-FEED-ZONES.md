@@ -28,10 +28,10 @@ no other layout rule.
 The Board stands at the right, one column wide. The column beside it, two
 columns wide, takes the zones in feed order while each fits beside a board of
 three rows: the Stage, Clips, People, Sessions (two cards to a page), the
-installed games, then the m3llo+ strip. A zone that does not fit runs full
-width under the top block. Sessions, the installed games and the m3llo+
-strip move up only when every zone before them stands beside the board: a
-zone never moves past one that waits under the board.
+installed games. A zone that does not fit runs full width under the top
+block. Sessions and the installed games move up only when every zone before
+them stands beside the board: a zone never moves past one that waits under
+the board.
 
 | Board | Height |
 |---|---|
@@ -145,36 +145,16 @@ zone shows the games most members have installed (`installed`).
 
 The free window is the last `free_days` days (default 7). It is a server
 setting (`feed_config/config`, 1 to 90 days) that the server applies on every
-feed load. Clips, sessions and streams younger than the window are free.
-Everything older is Crew history, which is m3llo+.
+feed load. Clips, sessions and streams younger than the window are in the
+zones. Everything older is Crew history.
 
 - One row for each past week, newest first. A week is a UTC week from Monday.
-- m3llo+ is per user, never per crew. Two members of one crew can see the
-  same week differently.
-- A viewer without m3llo+ gets a locked week: the sealed recap field, the
-  counts and up to six teasers (who, clip or stream, length). The server sends
-  no media, poster or snapshot URL for a locked week.
-- A viewer with m3llo+ gets the week open: its numbers and its clips, its
-  streams and its game sessions.
-- A week holds its game sessions. For a viewer who can open it, a week with
-  game sessions and nothing else is a week of Crew history. A voice session
-  is not in Crew history.
-- An open week lists at most its newest 12 game sessions, after its clips
-  and streams. `session_count` holds the number of all of them.
-- A locked week shows nothing of a game session: no teaser, no game name.
-  The rule: a locked week that gives the viewer no value is not there.
-  - A locked week with a clip or a stream holds `session_count`. The client
-    adds the number to the "+N" tile.
-  - A locked week with a recap and no clip or stream is the week card alone.
-    Its `session_count` is 0.
-  - A locked week with game sessions and no recap, clip or stream is not
-    sent. It is not in the list, not in a page of four and not in the week
-    count of the m3llo+ strip. A viewer with m3llo+ gets it as an open week.
-- The founding week of a crew is open for every member once its quest step 4
-  is done: the weeks that overlap the first 7 days of the crew
-  (`CREW-QUESTS.md` section 3.4). Such a week carries `founding: true`.
-- Without m3llo+ an m3llo+ strip stands above the weeks. Every m3llo+ action
-  opens a "coming soon" modal until a purchase flow exists.
+- Every member of the crew reads every week of Crew history open: its
+  numbers and its clips, its streams and its game sessions.
+- A week holds its game sessions. A week with game sessions and nothing
+  else is a week of Crew history. A voice session is not in Crew history.
+- A week lists at most its newest 12 game sessions, after its clips and
+  streams. `session_count` holds the number of all of them.
 - History pages by week, four weeks to a page. Near the end of the feed the
   client asks for the page of weeks before `history_next`
   (`Command::LoadCrewHistory`). A week is never split across pages.
@@ -183,25 +163,47 @@ Everything older is Crew history, which is m3llo+.
   free window and of the page. Before the cutover it reads the legacy
   documents, which hold the newest 250 clips and 150 stream sessions of a
   crew. The store has no cap.
-- For a locked week the server does not read the clips. It reads the clip
-  count from the week rollup and the teaser clips.
 - The game sessions of Crew history come from the store only. Before the
   cutover of phase 1b, and under `MELLO_LEDGER_READ=doc` or
   `MELLO_LEDGER_HISTORY_READ=doc`, the ledger document is the truth. It holds
   7 days, so a week then has a game session only when `free_days` is below 7.
-- The server reads the game sessions of an open week with its clips. For a
-  locked week it reads their number from the week rollup, and no row. For a
-  week with more than 48 game sessions it reads the number from the rollup
+- The server reads the game sessions of a week with its clips. For a week
+  with more than 48 game sessions it reads the number from the week rollup
   and the newest 12 rows.
 - The number of the rollup counts a game session of zero minutes. The feed
-  shows no card for such a session, so the number of a locked week, or of a
-  week with more than 48, can be higher than the cards of the week.
-- One `crew_feed` call reads the store 15 times for a viewer with m3llo+ and
-  at most 20 times for a viewer without it. Each week of the page with more
-  than 48 game sessions adds one read for a viewer with m3llo+.
-- A week that is not sent costs no read of its own. The server looks at 10
-  weeks of the rollup in one round of 4 reads. A viewer without m3llo+ whose
-  next 10 weeks hold fewer than 5 weeks to send costs one more round.
+  shows no card for such a session, so the number of a week with more than
+  48 can be higher than the cards of the week.
+- One `crew_feed` call reads the store 15 times. Each week of the page with
+  more than 48 game sessions adds one read.
+
+### 7.1 The gate
+
+The server has a per-viewer gate on Crew history. It is off:
+`crewHistoryGate = false` in `crew_history_gate.go`. The code behind it stays,
+and its tests run with the gate on.
+
+- With the gate off, every viewer reads every week open. The payload says
+  `plus: true`, and every week says `locked: false`.
+- The client does not read `plus`, `locked` or `teasers`. It draws a week
+  that has an item or a recap, and skips a week that has neither.
+- Turn the gate on only after a client release that draws a locked week.
+
+With the gate on, the server sends a viewer with no live `user_plus` record
+(`entitlements.go`) a locked week, except for the founding week:
+
+- A locked week has the counts and up to six teasers (who, clip or stream,
+  length). It has no item, no recap and no media, poster or snapshot URL.
+- A locked week shows nothing of a game session. A locked week with game
+  sessions and no recap, clip or stream is not sent.
+- The founding week of a crew is open for every member once its quest step 4
+  is done: the weeks that overlap the first 7 days of the crew
+  (`CREW-QUESTS.md` section 3.4). Such a week carries `founding: true`.
+- For a locked week the server reads the clip count and the session count
+  from the week rollup and the teaser clips. It reads no clip and no session
+  row of the week.
+- One `crew_feed` call then reads the store at most 20 times for a locked
+  viewer. A viewer whose next 10 weeks hold fewer than 5 weeks to send costs
+  one more round of 4 reads.
 
 ## 8. Payload
 
@@ -211,7 +213,7 @@ other feed RPC.
 | Field | Content |
 |---|---|
 | `free_days` | The free window |
-| `plus` | The viewer has m3llo+ |
+| `plus` | True while the gate is off (section 7.1). The client does not read it |
 | `stage` | `kind` and `entry` (section 2) |
 | `board` | `mode`, `recap`, `today`, `last_activity_ms`, `players_last_week` |
 | `head2head` | The head2head data of the crew for the viewer (`HEAD2HEAD.md` section 5): the belts, the pairs, the own values |
@@ -224,9 +226,10 @@ other feed RPC.
 | `quests` | The quest card of a new crew (`CREW-QUESTS.md` section 4). Absent for a crew with no quest record and after its 14 days |
 
 A week of `history` is `{week_start, week_number, locked, founding,
-clip_count, stream_count, session_count, recap, items, teasers}`. `items` of
-an open week holds the clips, then the streams, then the game sessions (type
-`session`).
+clip_count, stream_count, session_count, recap, items, teasers}`. `items`
+holds the clips, then the streams, then the game sessions (type `session`).
+`locked` and `teasers` are for the gate (section 7.1). With the gate off
+`locked` is false and `teasers` is absent.
 
 An entry is `{id, type, ts, data}`. `type` is `clip`, `recap`, `daily-recap`,
 `session-preview` or `session`. The client skips a type it does not know. A
@@ -252,13 +255,18 @@ must update.
   that opened, game art) builds the zones again from the last feed. A poster
   on a card stays through a rebuild (`keep_posters`).
 - The snapshot loader puts posters on the cards of the zones.
+- A week of Crew history draws when it has an item or a recap. A week with
+  neither (a locked week, section 7.1) is not drawn.
 
 ## 10. Tests
 
-- Server: `crew_feed_zones_test.go` (each zone, the gate, paging, the
-  config). `ledger_history_zones_test.go`: the zones from the store equal
+- Server: `crew_history_gate_test.go` (the gate is off: every member reads
+  every week through the RPC, step 5 grants nothing, a non-member is refused,
+  the guest feed does not change). `crew_feed_zones_test.go` (each zone, the
+  gate, paging, the config). `ledger_history_zones_test.go`: the zones from the store equal
   the zones from the documents, and one page of a large crew reads a bounded
   number of rows. `ledger_history_sessions_test.go`: the game sessions of a
   week, the kill switches, the paging, and the read count with game sessions.
 - Client: `client/src/flow_tests/zones.rs`, `flow_tests/sealed.rs`.
+  `client/src/no_plus_lint.rs`: the client sources hold no m3llo+ string.
 - Journeys: `qa/journeys/feed-*.ts` (FEED-03 to FEED-12 in `qa/flows.yaml`).

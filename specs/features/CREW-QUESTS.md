@@ -10,8 +10,8 @@
 > (the stores)
 
 A new crew gets a quest card on the Stage for its first 14 days. The card has
-five steps. Each step unlocks a gift. The owner opens a gift with the sealed
-reveal.
+five steps and four gifts. Each of the first four steps unlocks a gift. Step 5
+has no gift. The owner opens a gift with the sealed reveal.
 
 ## 1. Steps and gifts
 
@@ -21,14 +21,14 @@ reveal.
 | 2 | A friend joins | The first member who is not the owner joins | Invite (opens the invite modal) | Custom invite link |
 | 3 | First call | A second person joins a voice room of the crew. A browser guest counts | Start voice (joins the default channel) | Five crew emoji |
 | 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Founding week |
-| 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | m3llo+ for 30 days for every member |
+| 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | None |
 
 - Crew made is done at the start, so the card opens at 1 / 5.
 - Step 3 has no length. A re-join of the channel a user is in does not count.
 - A step done after the 14 days still unlocks its gift. Only the card ends.
 - A crew made before quests has no record and no card. Its banner, invite
-  link and crew emoji are open in Crew settings. The founding week and m3llo+
-  stay quest gifts.
+  link and crew emoji are open in Crew settings. The founding week stays a
+  quest gift.
 
 ## 2. The quest record
 
@@ -42,7 +42,7 @@ reveal.
 | `steps.call` | `done_ms`, `user_ids`, `names`, `guests` (a count), `channel_id`, `channel_name` |
 | `steps.clip` | `done_ms`, `clip_id`, `clip_type`, `clipper_id`, `clipper_name`, `game` |
 | `steps.session` | `done_ms`, `game_id`, `game_name`, `game_igdb_id`, `minutes`, `user_ids`, `names` |
-| `plus_granted` | The members who got m3llo+ from step 5 |
+| `plus_granted` | The members who got the grant of step 5. Empty while the history gate is off (section 3.5) |
 | `invite_copied_ms` | The first copy of an invite link. Not a step |
 | `invite_opened_ms` | The first open of the invite page in a browser. Not a step |
 | `invite_opened_call` | True when a member was in voice at that open |
@@ -69,7 +69,8 @@ reveal.
 |---|---|
 | banner | Always |
 | link, emoji | The crew has no quest record, or its step 2 (link) or step 3 (emoji) is done |
-| week, plus | The crew has a quest record and its step 4 (week) or step 5 (plus) is done |
+| week | The crew has a quest record and its step 4 is done |
+| plus | The crew has a quest record and its step 5 is done. No RPC reads it |
 
 Opening is the owner's moment on the device. The server checks only that the
 step is done, so a gift works on a device where it was never opened.
@@ -118,15 +119,15 @@ lock, for every member, once step 4 is done (`CREW-FEED-ZONES.md` section 7).
 That is one week, or two when the crew was made late in a UTC week. The
 payload marks such a week `founding`.
 
-### 3.5 m3llo+ for 30 days
+### 3.5 The grant of step 5 (off)
 
-- `user_plus/{user_id}`: `{until_ms, source, quest_grant_ms, quest_crew_id}`.
-  `IsUserPremium` reads only this record.
-- When step 5 is done, every member at that moment gets
-  `until_ms = max(until_ms, now + 30 days)`.
-- One quest grant per user, ever. A user in a second new crew gets no second
-  grant.
-- When it ends, the user is back to free.
+The server has a grant for step 5 that is off with the Crew history gate
+(`crewHistoryGate`, `CREW-FEED-ZONES.md` section 7.1). With the gate off,
+step 5 is marked done and sends `feed_changed`, and nothing is granted: no
+`user_plus` record is written and `plus_granted` stays empty.
+
+With the gate on, every member at that moment gets a `user_plus/{user_id}`
+record of 30 days (`entitlements.go`), once per user.
 
 ### 3.6 Reports
 
@@ -143,7 +144,7 @@ absent for a crew with no record and after `ends_ms`.
 |---|---|
 | `owner_id`, `made_ms`, `ends_ms` | From the record |
 | `steps` | From the record |
-| `gifts` | What each gift holds now: `banner_url`, `banner_game_id`, `invite_name`, `emoji_count`, `first_emoji_url`, `founding_weeks`, `plus_granted` |
+| `gifts` | What each gift holds now: `banner_url`, `banner_game_id`, `invite_name`, `emoji_count`, `first_emoji_url`, `founding_weeks`. The server also sends `plus_granted`; the client does not read it |
 
 The server still picks its `stage` while `quests` is present, and keeps the
 Stage entry in Clips, so the Stage is ready the moment the card goes.
@@ -153,9 +154,9 @@ Stage entry in Clips, so the Stage is ready the moment the card goes.
 The card stands on the Stage after a live stream and ahead of the server's
 Stage (`CREW-FEED-ZONES.md` section 2).
 
-- A gift track of five tiles on top, then the five step rows.
-- A gift that is not open shows `DROP 1` to `DROP 5`. An open gift shows its
-  name: BANNER, INVITE LINK, CREW EMOJI, FIRST WEEK, M3LLO+ 30 D.
+- A gift track of four tiles on top, then the five step rows.
+- A gift that is not open shows `DROP 1` to `DROP 4`. An open gift shows its
+  name: BANNER, INVITE LINK, CREW EMOJI, FIRST WEEK.
 - A gift is `locked` (its step is not done), `ready` (done, not opened) or
   `open`.
 - Only the owner opens a gift. A member sees a gift open once it holds
@@ -164,8 +165,9 @@ Stage (`CREW-FEED-ZONES.md` section 2).
   call and the channel, who clipped and the game, the session length.
 - An open row has its action: Invite, Start voice, the clip key, or Settings.
 
-The card goes when every step is done and, for the owner, every gift is
-opened. It goes for everyone when the server stops sending `quests`.
+The card goes when every step is done and, for the owner, the four gifts are
+opened. The client does not read a key of step 5 in the sealed store. It goes
+for everyone when the server stops sending `quests`.
 
 ## 6. The sealed gift
 
@@ -178,7 +180,6 @@ A ready gift opens with the sealed reveal in the centre of the feed
 | Link | `QUEST · A FRIEND JOINS` | Who joined, who invited them | The suggested link | Set the link |
 | Emoji | `QUEST · FIRST CALL` | Who was in the call, the guests, the channel | Five empty slots | Add emoji |
 | Week | `QUEST · FIRST CLIP` | Who clipped, the game | The week, `W45` | none |
-| m3llo+ | `QUEST · FIRST SESSION` | The length and the game, who played | `30 DAYS`, centred, in red | none |
 
 - The opened state is per device and per gift: the key
   `quest:{step}:{crew_id}` in the sealed store (`SEALED-REVEAL.md` section 4).
@@ -214,11 +215,12 @@ instead of a dialog.
 
 - Go: `crew_quests_test.go` (the record, each writer, the window, the call
   rules), `crew_gifts_test.go` (each gift, `giftOpen`, the invite name rules,
-  the m3llo+ grant, reports), `admin_media_reports_test.go`,
+  the grant of step 5 with the gate on, reports), `crew_history_gate_test.go`
+  (step 5 grants nothing with the gate off), `admin_media_reports_test.go`,
   `guest_sessions_test.go` (`report_invite_step`: the first report wins, a
   client session is refused, no `feed_changed`).
 - Harness: `client/src/flow_tests/quests.rs`.
-- Previews: `PreviewFeedQuests1-4`, `PreviewRevealQuest1-5`.
+- Previews: `PreviewFeedQuests1-4`, `PreviewRevealQuest1-4`.
 - Journey: `qa/journeys/feed-quests.ts` (flow FEED-13).
 
 ## 10. Out of scope

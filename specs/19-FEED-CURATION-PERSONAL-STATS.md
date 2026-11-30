@@ -53,7 +53,7 @@ Telemetry bonuses add to that score when they exist.
 | Decision | Choice | Consequence |
 |---|---|---|
 | Personal surface | A You strip and a deeper profile | The survey request is served without the feed |
-| Feed personalization | Identical for every member, except Crew history, which follows the viewer's m3llo+ | CREW-FEED-ZONES.md section 7 |
+| Feed personalization | Identical for every member, Crew history included (the history gate is off) | CREW-FEED-ZONES.md section 7.1 |
 | Volume handling | Every session of the free window in one carousel | A busy crew pages the carousel; nothing is pruned |
 | Sessions without telemetry | A card like any other | All play stays visible |
 
