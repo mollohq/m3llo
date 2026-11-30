@@ -373,10 +373,13 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		UserIDs:    ids,
 		Names:      names,
 	}
-	if questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
+	done := questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
 		return setQuestSession(&q.Steps, gs)
-	}) {
-		// Gift 5: m3llo+ for every member at this moment.
+	})
+	// Gift 5 (m3llo+ for every member at this moment) only while the Crew
+	// history gate is on. With the gate off every member reads Crew history,
+	// and the step is done with no grant.
+	if done && crewHistoryGate {
 		questsGrantPlus(ctx, logger, nk, crewID)
 	}
 }

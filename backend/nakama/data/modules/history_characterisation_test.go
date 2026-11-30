@@ -217,6 +217,7 @@ func hStamped(r WeeklyRecapData, weekNumber int) WeeklyRecapData {
 }
 
 func TestCharZonesFreeWindow(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	forHistModes(t, func(t *testing.T, m histMode) {
 		nk := hCrew(t, "hc")
 		s := hSeedHistoryCrew(t, nk)
@@ -256,6 +257,7 @@ func TestCharZonesFreeWindow(t *testing.T) {
 }
 
 func TestCharZonesStreamOnStage(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	forHistModes(t, func(t *testing.T, m histMode) {
 		nk := hCrew(t, "hs")
 		// No game clip with a poster: the best stream replay of the window.
@@ -286,6 +288,7 @@ func TestCharZonesStreamOnStage(t *testing.T) {
 }
 
 func TestCharZonesHistoryLocked(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	forHistModes(t, func(t *testing.T, m histMode) {
 		nk := hCrew(t, "hc")
 		hSeedHistoryCrew(t, nk)
@@ -365,6 +368,7 @@ func TestCharZonesHistoryOpen(t *testing.T) {
 }
 
 func TestCharZonesBoardOfAQuietAndADormantCrew(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	forHistModes(t, func(t *testing.T, m histMode) {
 		nk := hCrew(t, "hq")
 		// Quiet: a clip three days ago, no stream or recap this week.

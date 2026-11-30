@@ -448,6 +448,7 @@ func TestFoundingWeeksSpanTwoWeeksLateInAWeek(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestFirstSessionGrantsPlusToEveryMember(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	nk := giftsCrew(t)
 	ctx := context.Background()
 	if IsUserPremium(ctx, nk, "ida") {
@@ -471,6 +472,7 @@ func TestFirstSessionGrantsPlusToEveryMember(t *testing.T) {
 // A crew has no member cap. Nakama lists 100 members for each call, so the
 // grant reads every page.
 func TestFirstSessionGrantsPlusToACrewOfMoreThan100(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	nk := giftsCrew(t)
 	ctx := context.Background()
 	const total = 250
@@ -495,6 +497,7 @@ func TestFirstSessionGrantsPlusToACrewOfMoreThan100(t *testing.T) {
 }
 
 func TestPlusFromQuestsOncePerUser(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	nk := giftsCrew(t)
 	ctx := context.Background()
 	questsMarkSession(ctx, testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
@@ -514,6 +517,7 @@ func TestPlusFromQuestsOncePerUser(t *testing.T) {
 }
 
 func TestPlusOpensCrewHistoryInTheFeed(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	nk := giftsCrew(t)
 	ctx := context.Background()
 	questsMarkSession(ctx, testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
@@ -604,6 +608,7 @@ func TestInviteCopiedIsSetOnce(t *testing.T) {
 }
 
 func TestPlusSkipsAJoinRequest(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	nk := giftsCrew(t)
 	nk.addMember("gc", "asker", "Asker")
 	nk.setRole("gc", "asker", 3) // a join request, not a member yet
