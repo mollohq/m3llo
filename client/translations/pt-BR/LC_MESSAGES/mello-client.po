@@ -144,44 +144,9 @@ msgstr "Abrir call"
 msgid "JOIN"
 msgstr "ENTRAR"
 
-#. which shows as it is.
-#: client/ui/components/feed_board.slint
-msgid "Locked clip, m3llo+"
-msgstr "Clipe bloqueado, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked stream, m3llo+"
-msgstr "Live bloqueada, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked {}, m3llo+"
-msgstr "{} bloqueado, m3llo+"
-
 #: client/ui/components/feed_board.slint
 msgid "CLIP"
 msgstr "CLIPE"
-
-#: client/ui/components/feed_board.slint
-msgid "STREAM"
-msgstr "LIVE"
-
-#: client/ui/components/feed_board.slint
-msgid "Unlock your crew's full story"
-msgstr "Libere a história completa do seu squad"
-
-#: client/ui/components/feed_board.slint
-msgid "Keep every clip and recap forever with m3llo+. {n} week so far."
-msgid_plural "Keep every clip and recap forever with m3llo+. {n} weeks so far."
-msgstr[0] "Guarde todo clipe e resumo pra sempre com o m3llo+. {n} semana até agora."
-msgstr[1] "Guarde todo clipe e resumo pra sempre com o m3llo+. {n} semanas até agora."
-
-#: client/ui/components/feed_board.slint
-msgid "Coming soon"
-msgstr "Em breve"
-
-#: client/ui/components/feed_board.slint
-msgid "Every clip and recap of your crew, kept forever."
-msgstr "Todo clipe e resumo do seu squad, guardado pra sempre."
 
 #: client/ui/components/feed_board.slint
 msgid "CLOSE"
@@ -3826,16 +3791,6 @@ msgstr "MISSÃO  ·  {}"
 msgid "FIRST WEEK"
 msgstr "PRIMEIRA SEMANA"
 
-#. 30 days of m3llo+. "D" is the short form of "days".
-#: client/ui/tr.slint
-msgid "M3LLO+ 30 D"
-msgstr "m3llo+ 30 D"
-
-#. The gift of the last step: 30 days of m3llo+.
-#: client/ui/tr.slint
-msgid "30 DAYS"
-msgstr "30 DIAS"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3901,10 +3856,6 @@ msgid "Founding week"
 msgstr "Semana de fundação"
 
 #: client/ui/tr.slint
-msgid "For the crew"
-msgstr "Pro squad"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "Definir o link"
 
@@ -3949,11 +3900,6 @@ msgstr[1] "{n} espaços"
 #: client/ui/tr.slint
 msgid "Open in Crew history for every member"
 msgstr "Abre no Histórico do squad pra todo membro"
-
-#. The gift of the last step, on two lines.
-#: client/ui/tr.slint
-msgid "30 days of m3llo+\nfor every member in the crew"
-msgstr "30 dias de m3llo+\npra todo membro do squad"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

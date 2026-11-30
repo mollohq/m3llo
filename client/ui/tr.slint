@@ -804,10 +804,6 @@ export global Tr {
     out property <string> quest-gift-invite-link: @tr("INVITE LINK");
     out property <string> quest-gift-crew-emoji: @tr("CREW EMOJI");
     out property <string> quest-gift-first-week: @tr("FIRST WEEK");
-    /// 30 days of m3llo+. "D" is the short form of "days".
-    out property <string> quest-gift-plus: @tr("M3LLO+ 30 D");
-    /// The gift of the last step: 30 days of m3llo+.
-    out property <string> quest-thirty-days: @tr("30 DAYS");
     /// The names of the steps.
     out property <string> quest-step-made: @tr("Crew made");
     out property <string> quest-step-friend: @tr("A friend joins");
@@ -830,7 +826,6 @@ export global Tr {
     out property <string> quest-name-invite-link: @tr("Your invite link");
     out property <string> quest-name-crew-emoji: @tr("Crew emoji");
     out property <string> quest-name-founding-week: @tr("Founding week");
-    out property <string> quest-name-for-the-crew: @tr("For the crew");
     /// The buttons of a reveal.
     out property <string> quest-action-game-art: @tr("Game art");
     out property <string> quest-action-upload: @tr("Upload");
@@ -861,8 +856,6 @@ export global Tr {
     }
     /// Where the founding week opens.
     out property <string> quest-week-line: @tr("Open in Crew history for every member");
-    /// The gift of the last step, on two lines.
-    out property <string> quest-plus-line: @tr("30 days of m3llo+\nfor every member in the crew");
     /// The people of the first call and the guests: {0} is the names
     /// ("You and Ida, +1 guest").
     pure public function quest-call-guests(names: string, guests: int) -> string {

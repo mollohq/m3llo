@@ -26,9 +26,8 @@ Big|3 · Forty members, a busy evening (tall)
 Monday|4 · Monday, the sealed recap
 Quiet|5 · A quiet week
 Dormant|6 · Dormant
-HistoryPlus|7 · Crew history with m3llo+ (tall)
-HistorySessions|7b · Crew history with m3llo+: game sessions, and a quiet week (tall)
-HistorySessionsLocked|7c · Crew history without m3llo+: game sessions counted (tall)
+History|7 · Crew history: every week open (tall)
+HistorySessions|7b · Crew history: game sessions, and a quiet week (tall)
 QuietTwo|8 · A quiet crew of two: the first five and voice are two cards
 JoinCall|9 · Three members, a join and a call (tall)
 Quests1|10 · Quests: a crew of one, minute one, the banner ready

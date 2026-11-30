@@ -48,22 +48,15 @@ global P {
         name: "Founding week", content: "week", gift-text: "W45", gift-line: "Open in Crew history for every member",
         bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim,
     };
-    out property <QuestReveal> session: {
-        step: "session", label: "QUEST  ·  FIRST SESSION", hue-index: 2, count: "5 / 5",
-        moment-art: P.header, moment-has-art: true, moment-title: "2 h 05 · Brawlhalla", moment-sub: "You and Ida",
-        name: "For the crew", content: "plus", gift-text: "30 DAYS", gift-line: "30 days of m3llo+\nfor every member in the crew",
-        bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim,
-    };
 
     out property <ZonesData> feed: {
         you: P.bob,
-        stage: "quests", quest-count: "2 / 5", quest-fill: 0.25,
+        stage: "quests", quest-count: "2 / 5", quest-fill: 0.333,
         quest-gifts: [
             { label: "BANNER", state: "open", content: "art", art: P.art, has-art: true },
             { label: "DROP 2", state: "ready", can-open: true, bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim },
             { label: "DROP 3", state: "locked", dim: SealedFixtures.gift-locked-dim },
             { label: "DROP 4", state: "locked", dim: SealedFixtures.gift-locked-dim },
-            { label: "DROP 5", state: "locked", big: true, dim: SealedFixtures.gift-locked-big-dim },
         ],
         quest-rows: [
             { name: "Crew made", done: true, meta: "bob_test_26" },
@@ -112,4 +105,3 @@ export component PreviewRevealQuest1 inherits Panel { reveal: P.made; }
 export component PreviewRevealQuest2 inherits Panel { reveal: P.friend; }
 export component PreviewRevealQuest3 inherits Panel { reveal: P.call; }
 export component PreviewRevealQuest4 inherits Panel { reveal: P.clip; }
-export component PreviewRevealQuest5 inherits Panel { reveal: P.session; }

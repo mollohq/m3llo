@@ -1273,119 +1273,17 @@ export component StageOwnBelts inherits BoardShell {
 }
 
 
-/// Something in a locked week: who, what kind, how long. The content stays
-/// hidden behind a code field until the crew has m3llo+.
-export struct LockedTeaser {
-    person: H2hPerson,
-    kind: string,
-    duration: string,
-    code: string,
-}
-
-/// One past week of Crew history. Free is the last 7 days; every week before
-/// it is m3llo+. `locked`: the week shows sealed, with teasers.
+/// One past week of Crew history: every week before the last 7 days.
 export struct HistoryWeek {
     label: string,
     /// The label in upper case, for the board of the week. Built in Rust.
     label-upper: string,
     age: string,
-    locked: bool,
-    seal: RecapSeal,
     big: BoardStat,
     stats: [BoardStat],
     has-top: bool,
     top: BoardGame,
     clips: [FeedCardData],
-    teasers: [LockedTeaser],
-    more: int,
-}
-
-/// A locked clip or stream of a past week: the shape of a clip tile, a code
-/// field and the red key in the place of the footage, who and how long under it.
-export component LockedTeaserTile inherits BoardShell {
-    in property <LockedTeaser> item;
-    callback clicked();
-    corner: "tr";
-    accessible-role: button;
-    // `kind` is the id from the server: "clip", "stream", or another kind,
-    // which shows as it is.
-    accessible-label: root.item.kind == "clip" ? @tr("Locked clip, m3llo+")
-        : root.item.kind == "stream" ? @tr("Locked stream, m3llo+")
-        : @tr("Locked {}, m3llo+", root.item.kind);
-
-    Rectangle {
-        x: 18px; y: 18px;
-        width: parent.width - 36px;
-        height: parent.height - 72px;
-        Path {
-            width: Math.min(parent.width, 150px);
-            height: Math.min(parent.width, 150px) * 30 / 75;
-            x: (parent.width - self.width) / 2 - 10px;
-            y: (parent.height - self.height) / 2;
-            viewbox-width: 75;
-            viewbox-height: 30;
-            commands: root.item.code;
-            fill: Theme.action-quiet;
-        }
-        Rectangle {
-            x: (parent.width + Math.min(parent.width, 150px)) / 2 - 2px;
-            y: (parent.height - self.height) / 2;
-            width: 12px; height: 12px;
-            background: Theme.live;
-        }
-    }
-    HorizontalLayout {
-        x: 12px;
-        y: parent.height - self.height - 12px;
-        width: parent.width - 24px;
-        height: 26px;
-        spacing: 8px;
-        cross-axis-alignment: center;
-        UserAvatar {
-            size: 24px;
-            initials: root.item.person.initials;
-            color-index: root.item.person.hue-index;
-            avatar: root.item.person.avatar;
-            has-avatar: root.item.person.has-avatar;
-            bg-color: Theme.card-bg;
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            Text { text: root.item.person.name; overflow: elide; font-family: Theme.font-display; font-weight: Theme.weight-display; font-size: 12.5px; color: Theme.text-primary; }
-            Kicker {
-                text: (root.item.kind == "clip" ? @tr("CLIP") : root.item.kind == "stream" ? @tr("STREAM") : root.item.kind.to-uppercase())
-                    + "  " + root.item.duration;
-                font-size: 8.5px;
-                letter-spacing: Theme.track-label;
-            }
-        }
-    }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-/// The head of Crew history for a crew without m3llo+: one line and one action.
-export component PlusStrip inherits BoardShell {
-    in property <int> weeks;
-    callback clicked();
-    corner: "br";
-    HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        spacing: 16px;
-        cross-axis-alignment: center;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 4px;
-            Text { text: @tr("Unlock your crew's full story"); font-family: Theme.font-display; font-weight: Theme.weight-display; font-size: 16px; color: Theme.text-primary; }
-            Text {
-                text: @tr("Keep every clip and recap forever with m3llo+. {n} week so far." | "Keep every clip and recap forever with m3llo+. {n} weeks so far." % root.weeks);
-                font-family: Theme.font-body; font-weight: Theme.weight-sentence; font-size: 12px; color: Theme.text-dim;
-            }
-        }
-        ZoneButton { label: "M3LLO+"; tone: "line"; clicked => { root.clicked(); } } // i18n: none (the brand name m3llo+)
-    }
 }
 
 /// Everything the zone feed draws, built in Rust (`handlers/zones.rs`) from
@@ -1466,73 +1364,8 @@ export struct ZonesData {
     dormant-line: string,
     dormant-age: string,
 
-    // Crew history: past weeks, newest first. `plus`: the crew has m3llo+.
+    // Crew history: past weeks, newest first.
     history: [HistoryWeek],
     /// The server has another page of history (`history_next`).
     history-more: bool,
-    plus: bool,
-}
-
-/// m3llo+ has no purchase flow yet: every m3llo+ action opens this.
-export component PlusSoonModal inherits Rectangle {
-    callback close-requested();
-
-    width: 100%;
-    height: 100%;
-    background: Theme.scrim;
-
-    init => { keys.focus(); }
-
-    keys := FocusScope {
-        width: 100%;
-        height: 100%;
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                root.close-requested();
-                accept
-            } else {
-                reject
-            }
-        }
-
-        TouchArea {
-            // a11y: none (backdrop; the Close button is the control)
-            clicked => { root.close-requested(); }
-        }
-
-        BoardShell {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: 380px;
-            height: col.preferred-height + 48px;
-            corner: "tr";
-            col := VerticalLayout {
-                x: 24px;
-                y: 24px;
-                width: parent.width - 48px;
-                spacing: 10px;
-                Kicker { text: "M3LLO+"; } // i18n: none (the brand name m3llo+)
-                Text {
-                    text: @tr("Coming soon");
-                    font-family: Theme.font-display;
-                    font-weight: Theme.weight-display;
-                    font-size: 22px;
-                    color: Theme.text-primary;
-                }
-                Text {
-                    text: @tr("Every clip and recap of your crew, kept forever.");
-                    wrap: word-wrap;
-                    font-family: Theme.font-body;
-                    font-weight: Theme.weight-sentence;
-                    font-size: 13px;
-                    color: Theme.text-body;
-                }
-                HorizontalLayout {
-                    padding-top: 8px;
-                    alignment: end;
-                    ZoneButton { label: @tr("CLOSE"); tone: "line"; clicked => { root.close-requested(); } }
-                }
-            }
-        }
-    }
 }

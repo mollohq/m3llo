@@ -3,7 +3,7 @@ import { CutButtonShape, CutMask } from "./cut.slint";
 import { UserAvatar } from "./avatar.slint";
 import { StatValue } from "./stat.slint";
 import { CardLabel } from "./head2head.slint";
-import { BoardShell, Kicker, ZoneButton } from "./feed_board.slint";
+import { BoardShell, ZoneButton } from "./feed_board.slint";
 import { QuestGift, QuestRow } from "../types.slint";
 import { SealedUi } from "./sealed.slint";
 
@@ -12,8 +12,9 @@ import { SealedUi } from "./sealed.slint";
 //  mello-backlog/mockups/feed-quests.html, approved 7 November 2026).
 //
 //  It stands on the Stage for the first 14 days. On top a reward track:
-//  five gifts on a rail, the last one big. Under it the five steps. A done
-//  step unlocks its gift sealed; the owner opens it. The rows never seal.
+//  four gifts on a rail. Under it the five steps. Each of the first four
+//  steps unlocks its gift sealed; the owner opens it. Step 5 has no gift.
+//  The rows never seal.
 // ============================================================
 
 /// One gift tile: a two-corner tile. Locked: dim cells. Ready: the field
@@ -24,9 +25,9 @@ component GiftTile inherits Rectangle {
 
     property <bool> ready: root.gift.state == "ready";
     property <bool> open: root.gift.state == "open";
-    property <length> n: root.gift.big ? 14px : 10px;
-    property <length> key: root.gift.big ? 14px : 11px;
-    property <length> field: root.width - (root.gift.big ? 24px : 20px);
+    property <length> n: 10px;
+    property <length> key: 11px;
+    property <length> field: root.width - 20px;
 
     background: transparent;
 
@@ -99,17 +100,6 @@ component GiftTile inherits Rectangle {
         font-size: 20px;
         color: Theme.text-primary;
     }
-    if root.open && root.gift.content == "plus": VerticalLayout {
-        alignment: center;
-        spacing: 2px;
-        HorizontalLayout {
-            alignment: center;
-            Text { text: "m"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.text-primary; }
-            Text { text: "3"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.live; }
-            Text { text: "llo+"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.text-primary; } // i18n: none (the brand name m3llo+)
-        }
-        Kicker { text: root.gift.text; horizontal-alignment: center; color: Theme.live; }
-    }
 }
 
 /// A gift on the track: the tile, lifted under the pointer when the owner can
@@ -123,7 +113,7 @@ component GiftColumn inherits Rectangle {
     property <bool> away: root.gift.key != "" && SealedUi.active-key == root.gift.key
         && SealedUi.active-slot == root.slot-id;
     property <bool> opens: root.gift.state == "ready" && root.gift.can-open && SealedUi.active-kind == "";
-    property <length> size: root.gift.big ? 96px : 72px;
+    property <length> size: 72px;
     property <bool> hover: false;
 
     width: 96px;
@@ -134,7 +124,7 @@ component GiftColumn inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (96px - self.height) / 2;
         width: root.size; height: root.size;
-        n: root.gift.big ? 14px : 10px;
+        n: 10px;
         stroke: Theme.card-border;
         stroke-width: Theme.keyline;
     }
@@ -179,7 +169,7 @@ component GiftColumn inherits Rectangle {
     }
 }
 
-/// Five gifts on a rail. The rail fills to the last done step.
+/// Four gifts on a rail. The rail fills to the last done step with a gift.
 component QuestTrack inherits Rectangle {
     in property <[QuestGift]> gifts;
     in property <float> fill;

@@ -471,9 +471,6 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
     locale::apply(&settings.borrow().language);
     locale::apply_theme(&app, &locale::ui_language());
     about::show_build(&app);
-    // m3llo+ has no purchase flow yet: the zone feed's locked weeks and strip
-    // open the coming soon modal and record the intent.
-    app.on_zones_plus_clicked(|| log::info!("feed: m3llo+ clicked (no purchase flow yet)"));
     #[cfg(target_os = "windows")]
     platform::set_exe_icon(&app);
 

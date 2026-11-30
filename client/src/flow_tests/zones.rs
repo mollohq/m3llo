@@ -120,66 +120,6 @@ fn the_zones_payload_drives_every_zone() {
     assert!(z.people);
 }
 
-/// A locked week of the payload shows sealed with its teasers, and the
-/// carousel's history tile counts it.
-#[test]
-fn a_locked_week_of_the_payload_is_sealed_with_teasers() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.emit(Event::FeedLoaded {
-        response: zones_response(serde_json::json!({
-            "board": {"mode": "tabs"},
-            "history": [{"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": true,
-                         "clip_count": 5, "stream_count": 1,
-                         "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64},
-                                     {"kind": "stream", "actor_name": "Ida", "duration_seconds": 4320.0, "ts": 1_792_500_000_000_i64}]}],
-            "history_next": 0
-        })),
-    });
-    let z = h.app().get_feed_zones();
-    let week = z.history.row_data(0).expect("a week");
-    assert!(week.locked && week.seal.sealed);
-    assert_eq!(week.label.as_str(), "Week 44");
-    assert_eq!(week.teasers.row_count(), 2);
-    assert_eq!(
-        week.teasers.row_data(1).map(|t| t.duration.to_string()),
-        Some("1 h 12".into())
-    );
-    assert_eq!(week.more, 4, "six items, two teasers shown");
-    assert_eq!(week.clips.row_count(), 0, "nothing plays in a locked week");
-    assert!(!z.history_more);
-}
-
-/// A locked week with a clip counts its game sessions in "+N". A game session
-/// has no teaser. A locked week with a recap and no clip or stream is the
-/// week card alone: the server sends no session count for it.
-#[test]
-fn a_locked_week_counts_its_game_sessions() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.emit(Event::FeedLoaded {
-        response: zones_response(serde_json::json!({
-            "board": {"mode": "tabs"},
-            "history": [
-                {"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": true,
-                 "clip_count": 1, "stream_count": 0, "session_count": 5,
-                 "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64}]},
-                {"week_start": 1_791_763_200_000_i64, "week_number": 43, "locked": true,
-                 "clip_count": 0, "stream_count": 0, "session_count": 0}],
-            "history_next": 0
-        })),
-    });
-    let z = h.app().get_feed_zones();
-    let week = z.history.row_data(0).expect("week 44");
-    assert_eq!(week.teasers.row_count(), 1);
-    assert_eq!(week.more, 5, "six items, one teaser shown");
-    let quiet = z.history.row_data(1).expect("week 43");
-    assert!(quiet.locked && quiet.seal.sealed);
-    assert_eq!(quiet.teasers.row_count(), 0);
-    assert_eq!(quiet.more, 0, "the week card and nothing beside it");
-    assert_eq!(quiet.clips.row_count(), 0, "nothing shows in a locked week");
-}
-
 /// An open week shows its game sessions as session cards after its clips. A
 /// week with no recap shows its counts: a week of game sessions only leads
 /// with them.
@@ -230,8 +170,7 @@ fn an_open_week_shows_its_game_sessions() {
 fn crew_history_pages_by_week() {
     let mut h = Harness::new();
     zones_on(&mut h, 12);
-    let week =
-        |start: i64| serde_json::json!({"week_start": start, "locked": true, "clip_count": 1});
+    let week = |start: i64| serde_json::json!({"week_start": start, "clip_count": 1, "items": [clip_json(&format!("c{start}"), "voice")]});
     h.emit(Event::FeedLoaded {
         response: zones_response(serde_json::json!({
             "board": {"mode": "tabs"},
@@ -267,17 +206,6 @@ fn crew_history_pages_by_week() {
     let z = h.app().get_feed_zones();
     assert_eq!(z.history.row_count(), 2, "the page appends its week");
     assert!(!z.history_more, "the last page");
-}
-
-/// The m3llo+ coming soon modal closes with its Close button.
-#[test]
-fn the_coming_soon_modal_closes() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.app().set_plus_soon_open(true);
-    h.pump();
-    h.click_label("CLOSE");
-    assert!(!h.app().get_plus_soon_open());
 }
 
 /// A poster on a card stays on it when the zones are built again. The Stage

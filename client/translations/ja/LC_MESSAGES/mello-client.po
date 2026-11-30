@@ -143,43 +143,9 @@ msgstr "ボイスを始める"
 msgid "JOIN"
 msgstr "参加"
 
-#. which shows as it is.
-#: client/ui/components/feed_board.slint
-msgid "Locked clip, m3llo+"
-msgstr "ロック中のクリップ、m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked stream, m3llo+"
-msgstr "ロック中の配信、m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked {}, m3llo+"
-msgstr "ロック中の{}、m3llo+"
-
 #: client/ui/components/feed_board.slint
 msgid "CLIP"
 msgstr "クリップ"
-
-#: client/ui/components/feed_board.slint
-msgid "STREAM"
-msgstr "配信"
-
-#: client/ui/components/feed_board.slint
-msgid "Unlock your crew's full story"
-msgstr "クルーの全記録を解放"
-
-#: client/ui/components/feed_board.slint
-msgid "Keep every clip and recap forever with m3llo+. {n} week so far."
-msgid_plural "Keep every clip and recap forever with m3llo+. {n} weeks so far."
-msgstr[0] "m3llo+ ならクリップもまとめもずっと残る。今のところ{n}週分。"
-
-#: client/ui/components/feed_board.slint
-msgid "Coming soon"
-msgstr "近日公開"
-
-#: client/ui/components/feed_board.slint
-msgid "Every clip and recap of your crew, kept forever."
-msgstr "クルーのクリップとまとめを全部、ずっと保存。"
 
 #: client/ui/components/feed_board.slint
 msgid "CLOSE"
@@ -3796,16 +3762,6 @@ msgstr "クエスト  ·  {}"
 msgid "FIRST WEEK"
 msgstr "結成1週目"
 
-#. 30 days of m3llo+. "D" is the short form of "days".
-#: client/ui/tr.slint
-msgid "M3LLO+ 30 D"
-msgstr "m3llo+ 30日"
-
-#. The gift of the last step: 30 days of m3llo+.
-#: client/ui/tr.slint
-msgid "30 DAYS"
-msgstr "30日"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3871,10 +3827,6 @@ msgid "Founding week"
 msgstr "結成1週目"
 
 #: client/ui/tr.slint
-msgid "For the crew"
-msgstr "クルーみんなに"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "リンクを設定"
 
@@ -3918,11 +3870,6 @@ msgstr[0] "{n}枠"
 #: client/ui/tr.slint
 msgid "Open in Crew history for every member"
 msgstr "クルーの歴史で全メンバーに公開"
-
-#. The gift of the last step, on two lines.
-#: client/ui/tr.slint
-msgid "30 days of m3llo+\nfor every member in the crew"
-msgstr "m3llo+ 30日分\nクルーのメンバー全員に"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

@@ -202,25 +202,13 @@ global Hist {
             prev: Crew.you, prev-value: "03:14", holder: Crew.sara, holder-value: "03:40",
             age: "6 days ago", headline: "Sara took Night Owl from you", detail: "03:40 beats 03:14." } } };
     out property <FeedCardData> recap-sealed: { id: "recap_45", card-type: "recap", recap-week: "Week 45", recap-seal: Data.week-seal };
-    out property <[HistoryWeek]> locked: [
-        { label: "Week 44", label-upper: "WEEK 44", age: "Last week", locked: true, seal: Data.week-seal, more: 9,
-          teasers: [
-            { person: Crew.leo, kind: "clip", duration: "0:30", code: SealedFixtures.carry-code },
-            { person: Crew.ida, kind: "stream", duration: "1 h 12 min", code: SealedFixtures.owl-code },
-          ] },
-        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago", locked: true, seal: { key: "plus:43", sealed: true, seed: 911, bright: SealedFixtures.recap-bright, dim: SealedFixtures.recap-dim }, more: 4,
-          teasers: [
-            { person: Crew.sara, kind: "VOICE", duration: "0:24", code: SealedFixtures.marathon-code },
-            { person: Crew.max, kind: "clip", duration: "0:28", code: SealedFixtures.owl-code },
-          ] },
-    ];
     out property <[HistoryWeek]> open: [
-        { label: "Week 44", label-upper: "WEEK 44", age: "Last week", locked: false,
+        { label: "Week 44", label-upper: "WEEK 44", age: "Last week",
           big: { value: "38", unit: "h", tail: "05", label: "HANGOUT" },
           stats: [ { value: "22", label: "CLIPS" }, { value: "3", unit: "h", tail: "58", label: "LONGEST" }, { value: "5", label: "GAMES" } ],
           has-top: true, top: { name: "Counter-Strike 2", art: Crew.cs2 },
           clips: [Hist.g3, Hist.v2, Hist.g2] },
-        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago", locked: false,
+        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago",
           big: { value: "29", unit: "h", tail: "40", label: "HANGOUT" },
           stats: [ { value: "17", label: "CLIPS" }, { value: "2", unit: "h", tail: "10", label: "LONGEST" }, { value: "4", label: "GAMES" } ],
           has-top: true, top: { name: "Rocket League", art: Crew.rl },
@@ -229,25 +217,14 @@ global Hist {
     /// Weeks with game sessions, open: a week with a clip and sessions, and
     /// a quiet week (game sessions only, no recap).
     out property <[HistoryWeek]> open-sessions: [
-        { label: "Week 44", label-upper: "WEEK 44", age: "Last week", locked: false,
+        { label: "Week 44", label-upper: "WEEK 44", age: "Last week",
           big: { value: "38", unit: "h", tail: "05", label: "HANGOUT" },
           stats: [ { value: "22", label: "CLIPS" }, { value: "3", unit: "h", tail: "58", label: "LONGEST" }, { value: "5", label: "GAMES" } ],
           has-top: true, top: { name: "Counter-Strike 2", art: Crew.cs2 },
           clips: [Hist.g3, Hist.p-cs, Hist.p-drg] },
-        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago", locked: false,
+        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago",
           big: { value: "3", label: "SESSIONS" },
           clips: [Hist.p-drg, Hist.p-rl, Hist.p-cs] },
-    ];
-    /// Without m3llo+. Week 44: a game session has no teaser, the week
-    /// counts it in "+N". Week 43 has a recap and game sessions only: the
-    /// week card alone. A week of game sessions with no recap is not sent.
-    out property <[HistoryWeek]> locked-sessions: [
-        { label: "Week 44", label-upper: "WEEK 44", age: "Last week", locked: true, seal: Data.week-seal, more: 30,
-          teasers: [
-            { person: Crew.leo, kind: "clip", duration: "0:18", code: SealedFixtures.carry-code },
-            { person: Crew.sara, kind: "VOICE", duration: "0:30", code: SealedFixtures.owl-code },
-          ] },
-        { label: "Week 43", label-upper: "WEEK 43", age: "2 weeks ago", locked: true, seal: { key: "plus:43", sealed: true, seed: 911, bright: SealedFixtures.recap-bright, dim: SealedFixtures.recap-dim } },
     ];
 }
 
@@ -336,7 +313,7 @@ export component PreviewFeedSmall inherits Panel {
 }
 
 /// 3 · Forty members, a busy evening: game clip on stage, the carousel,
-/// three joined and a call, session cards, sealed history.
+/// three joined and a call, session cards, Crew history.
 export component PreviewFeedBig inherits Panel {
     height: 1500px;
     zones: {
@@ -351,7 +328,7 @@ export component PreviewFeedBig inherits Panel {
         joined: [Crew.elin, Crew.noah, Crew.saga], joined-line: "Elin, Noah and Saga joined", joined-sub: "invited by Max, 20:46", say-hi-card: "j1",
         voice: "call", channel: "Lounge", voice-line: "5 in the call", voice-people: [Crew.jonas, Crew.sara, Crew.ida, Crew.oskar], voice-more: 1,
         sessions: [Hist.s-drg, Hist.s-bg3, Hist.s-cs],
-        history: Hist.locked, history-more: true,
+        history: Hist.open, history-more: true,
     };
 }
 
@@ -396,8 +373,8 @@ export component PreviewFeedDormant inherits Panel {
     };
 }
 
-/// 7 · Crew history with m3llo+: every week open.
-export component PreviewFeedHistoryPlus inherits Panel {
+/// 7 · Crew history: every week open.
+export component PreviewFeedHistory inherits Panel {
     height: 1500px;
     zones: {
         you: Crew.bob,
@@ -408,11 +385,11 @@ export component PreviewFeedHistoryPlus inherits Panel {
         titles: Data.titles-today, title-count: 13,
         clips: [Hist.g1, Hist.v1, Hist.g2],
         sessions: [Hist.s-cs, Hist.s-drg, Hist.s-rl],
-        history: Hist.open, plus: true,
+        history: Hist.open,
     };
 }
 
-/// 7b · Crew history with m3llo+: game sessions in the weeks. Week 44 has a
+/// 7b · Crew history: game sessions in the weeks. Week 44 has a
 /// clip and sessions. Week 43 is a quiet week: game sessions only.
 export component PreviewFeedHistorySessions inherits Panel {
     height: 1620px;
@@ -425,24 +402,7 @@ export component PreviewFeedHistorySessions inherits Panel {
         titles: Data.titles-today, title-count: 13,
         clips: [Hist.g1, Hist.v1, Hist.g2],
         sessions: [Hist.s-cs, Hist.s-drg, Hist.s-rl],
-        history: Hist.open-sessions, plus: true,
-    };
-}
-
-/// 7c · Without m3llo+: a locked week counts its game sessions in "+N". A
-/// locked week with a recap and game sessions only is the week card alone.
-export component PreviewFeedHistorySessionsLocked inherits Panel {
-    height: 1700px;
-    zones: {
-        you: Crew.bob,
-        stage: "card", stage-card: Hist.hero-sara,
-        board: "tabs",
-        today-big: Base.today-big, today-stats: Base.today, today-has-top: true, today-top: Base.cs2,
-        week-big: Base.week-big, week-stats: Base.week-stats,
-        titles: Data.titles-today, title-count: 13,
-        clips: [Hist.g1, Hist.v1, Hist.g2],
-        sessions: [Hist.s-cs, Hist.s-drg, Hist.s-rl],
-        history: Hist.locked-sessions,
+        history: Hist.open-sessions,
     };
 }
 
@@ -492,7 +452,6 @@ global Q {
     out property <QuestGift> emoji-open: { key: "quest:call:c1", label: "CREW EMOJI", state: "open", content: "emoji", art: Crew.ida.avatar, has-art: true };
     out property <QuestGift> week-locked: { key: "quest:clip:c1", label: "DROP 4", state: "locked", dim: SealedFixtures.gift-locked-dim };
     out property <QuestGift> week-open: { key: "quest:clip:c1", label: "FIRST WEEK", state: "open", content: "week", text: "W45" };
-    out property <QuestGift> plus-locked: { key: "quest:session:c1", label: "DROP 5", state: "locked", big: true, dim: SealedFixtures.gift-locked-big-dim };
 
     out property <QuestRow> made: { name: "Crew made", done: true, meta: "bob_test_26" };
     out property <QuestRow> friend-todo: { name: "A friend joins", action: "invite" };
@@ -510,7 +469,7 @@ export component PreviewFeedQuests1 inherits Panel {
     zones: {
         you: Crew.bob,
         stage: "quests", quest-count: "1 / 5", quest-fill: 0,
-        quest-gifts: [Q.banner-ready, Q.link-locked, Q.emoji-locked, Q.week-locked, Q.plus-locked],
+        quest-gifts: [Q.banner-ready, Q.link-locked, Q.emoji-locked, Q.week-locked],
         quest-rows: [Q.made, Q.friend-todo, Q.call-todo, Q.clip-todo, Q.session-todo],
         board: "solo",
         solo-games: [
@@ -526,8 +485,8 @@ export component PreviewFeedQuests1 inherits Panel {
 export component PreviewFeedQuests2 inherits Panel {
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "2 / 5", quest-fill: 0.25,
-        quest-gifts: [Q.banner-open, Q.link-ready, Q.emoji-locked, Q.week-locked, Q.plus-locked],
+        stage: "quests", quest-count: "2 / 5", quest-fill: 0.333,
+        quest-gifts: [Q.banner-open, Q.link-ready, Q.emoji-locked, Q.week-locked],
         quest-rows: [Q.made, Q.friend-done, Q.call-todo, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "0", unit: "min", label: "HANGOUT" },
@@ -542,8 +501,8 @@ export component PreviewFeedQuests2 inherits Panel {
 export component PreviewFeedQuests3 inherits Panel {
     zones: {
         you: Crew.ida,
-        stage: "quests", quest-count: "3 / 5", quest-fill: 0.5,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-member, Q.week-locked, Q.plus-locked],
+        stage: "quests", quest-count: "3 / 5", quest-fill: 0.667,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-member, Q.week-locked],
         quest-rows: [Q.made, { name: "A friend joins", done: true, person: Crew.ida, has-person: true, title: "You joined" }, { name: "First call", done: true, meta: "You and b0bben · General" }, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },
@@ -557,8 +516,8 @@ export component PreviewFeedQuests3 inherits Panel {
 export component PreviewFeedQuests4 inherits Panel {
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "4 / 5", quest-fill: 0.75,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.week-open, Q.plus-locked],
+        stage: "quests", quest-count: "4 / 5", quest-fill: 1,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.week-open],
         quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-done, Q.session-off],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },
@@ -605,7 +564,7 @@ export component PreviewFeedGapWeek inherits Panel {
         titles: Gap.titles, title-count: 7,
         people: true, voice: "idle", channel: "General", voice-line: "Empty. Last call 20 November",
         sessions: [Hist.s-voice, Hist.s-cs, Hist.s-drg],
-        history: Hist.locked,
+        history: Hist.open,
     };
 }
 
@@ -674,7 +633,7 @@ export component PreviewFeedGapFifty inherits Panel {
         joined: [Crew.elin, Crew.noah, Crew.saga], joined-line: "Elin, Noah and Saga joined", joined-sub: "invited by Max, 20:46", say-hi-card: "j1",
         voice: "call", channel: "Lounge", voice-line: "9 in the call", voice-people: [Crew.jonas, Crew.sara, Crew.ida, Crew.oskar], voice-more: 5,
         sessions: [Hist.s-drg, Hist.s-bg3, Hist.s-cs],
-        history: Hist.locked,
+        history: Hist.open,
     };
 }
 
@@ -684,7 +643,7 @@ export component PreviewFeedGapNarrow inherits PreviewFeedGapWeek {
 }
 
 /// Gap 7 · Bob's week in a 30 day free window: more sessions, no week
-/// before the window yet, so no m3llo+ strip.
+/// before the window yet.
 export component PreviewFeedGapWeek30 inherits Panel {
     height: 1300px;
     strip: Strip.three;
@@ -719,7 +678,7 @@ export component PreviewFeedGapClips30 inherits Panel {
         clips: [Hist.g1, Hist.v1, Hist.g2, Hist.v2, Hist.g3],
         people: true, voice: "idle", channel: "General", voice-line: "Empty. Last call 20 November",
         sessions: [Hist.s-hs, Hist.s-cs, Hist.s-drg, Hist.s-rl, Hist.s-bg3, Hist.p-cs],
-        history: Hist.locked,
+        history: Hist.open,
     };
 }
 
@@ -729,8 +688,8 @@ export component PreviewFeedGapQuestsCall inherits Panel {
     height: 1200px;
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "3 / 5", quest-fill: 0.5,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-locked, Q.week-locked, Q.plus-locked],
+        stage: "quests", quest-count: "3 / 5", quest-fill: 0.667,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-locked, Q.week-locked],
         quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },
@@ -759,6 +718,6 @@ export component PreviewFeedGapWeekOpen inherits Panel {
         titles: Gap.titles, title-count: 7,
         people: true, voice: "idle", channel: "General", voice-line: "Empty. Last call 20 November",
         sessions: [Hist.s-voice, Hist.s-cs, Hist.s-drg],
-        history: Hist.locked,
+        history: Hist.open,
     };
 }

@@ -59,10 +59,7 @@ fn a_new_crew_shows_the_quest_card_ahead_of_the_stage() {
     assert_eq!(z.stage.as_str(), "quests");
     assert_eq!(z.quest_count.as_str(), "1 / 5");
     assert_eq!(z.quest_rows.row_count(), 5);
-    assert_eq!(
-        gift_states(&h),
-        ["ready", "locked", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&h), ["ready", "locked", "locked", "locked"]);
     assert_eq!(
         z.clips.row_count(),
         2,
@@ -106,10 +103,7 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     h.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps.clone(), serde_json::json!({})),
     });
-    assert_eq!(
-        gift_states(&h),
-        ["ready", "ready", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&h), ["ready", "ready", "locked", "locked"]);
     clock_at(&h, 0);
     h.click_label("Sealed gift, open it");
     let ui = |h: &Harness| {
@@ -164,10 +158,7 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     clock_at(&h, 2600);
     h.pump();
     assert_eq!(ui(&h), "");
-    assert_eq!(
-        gift_states(&h),
-        ["open", "ready", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&h), ["open", "ready", "locked", "locked"]);
     assert_eq!(
         h.app()
             .get_feed_zones()
@@ -181,20 +172,14 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     h.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps.clone(), serde_json::json!({})),
     });
-    assert_eq!(
-        gift_states(&h),
-        ["open", "ready", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&h), ["open", "ready", "locked", "locked"]);
     // So does a restart: the key is in the settings.
     let mut next = h.restart();
     on_crew(&mut next);
     next.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps, serde_json::json!({})),
     });
-    assert_eq!(
-        gift_states(&next),
-        ["open", "ready", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&next), ["open", "ready", "locked", "locked"]);
 }
 
 /// At `ends_ms` the server stops sending `quests`. The card goes and the
@@ -251,10 +236,7 @@ fn a_member_never_gets_a_key() {
             serde_json::json!({"invite_name": "brawlbros"}),
         ),
     });
-    assert_eq!(
-        gift_states(&h),
-        ["ready", "open", "locked", "locked", "locked"]
-    );
+    assert_eq!(gift_states(&h), ["ready", "open", "locked", "locked"]);
     assert!(
         h.controls_labelled("Sealed gift, open it").is_empty(),
         "only the owner opens a gift"

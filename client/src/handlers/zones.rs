@@ -14,16 +14,12 @@ use std::rc::Rc;
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::app_context::AppContext;
-use crate::{
-    BoardGame, BoardStat, BoardTitle, FeedCardData, H2hPerson, HistoryWeek, LockedTeaser, ZonesData,
-};
+use crate::{BoardGame, BoardStat, BoardTitle, FeedCardData, H2hPerson, HistoryWeek, ZonesData};
 
 /// The octagons of the People zone: the first five of a crew.
 const FIRST_FIVE: usize = 5;
 /// People in the voice part before "+N".
 const VOICE_PEOPLE: usize = 5;
-/// Locked teasers in a week row before "+N".
-const TEASERS: usize = 2;
 
 /// The quest card of the active crew, or `None` when it goes
 /// (`quests::build`). Reads the client state the card needs.
@@ -70,17 +66,6 @@ fn quest_card(
             person: &person,
             banner_art,
             emoji_art: super::quests::media_image(ctx, &q.gifts.first_emoji_url),
-            game_art: &|id: &str| {
-                (!id.is_empty())
-                    .then(|| {
-                        crate::game_icons::resolve_art_worker(
-                            ctx,
-                            &[id.to_string()],
-                            mello_core::art::ArtSlot::Header,
-                        )
-                    })
-                    .flatten()
-            },
             tr: &tr,
         },
     )
@@ -116,14 +101,13 @@ pub(crate) fn refresh(ctx: &AppContext) {
     let mut z = build_from_zones(ctx, &zones);
     keep_posters(&ctx.app.get_feed_zones(), &mut z);
     log::debug!(
-        "feed zones: stage={} board={} clips={} people={} sessions={} history={} plus={}",
+        "feed zones: stage={} board={} clips={} people={} sessions={} history={}",
         z.stage,
         z.board,
         z.clips.row_count(),
         z.people,
         z.sessions.row_count(),
-        z.history.row_count(),
-        z.plus
+        z.history.row_count()
     );
     ctx.app.set_feed_zones(z);
 }
@@ -285,7 +269,6 @@ fn build_from_zones(ctx: &AppContext, zs: &mello_core::crew_events::FeedZones) -
     let you = super::clip::live_person(ctx, &viewer);
     let mut z = ZonesData {
         you: you.clone(),
-        plus: zs.plus,
         ..Default::default()
     };
 
@@ -549,21 +532,13 @@ fn build_from_zones(ctx: &AppContext, zs: &mello_core::crew_events::FeedZones) -
         }
     }
 
-    // ── Crew history: the pages loaded so far.
-    let person = |id: &str, name: &str| -> H2hPerson {
-        match members.iter().find(|m| m.id == id) {
-            Some(m) => super::clip::live_person(ctx, m),
-            None => H2hPerson {
-                id: id.into(),
-                name: name.into(),
-                initials: crate::converters::make_initials(name).into(),
-                ..Default::default()
-            },
-        }
-    };
+    // ── Crew history: the pages loaded so far. A week with no item and no
+    // recap has nothing to show: it is not drawn. That is a locked week of a
+    // server with the history gate on (CREW-FEED-ZONES.md section 7.1).
     z.history = model(
         zs.history
             .iter()
+            .filter(|w| !w.items.is_empty() || w.recap.is_some())
             .map(|w| {
                 let mut h = HistoryWeek {
                     label: if w.week_number > 0 {
@@ -578,48 +553,23 @@ fn build_from_zones(ctx: &AppContext, zs: &mello_core::crew_events::FeedZones) -
                     )
                     .into(),
                     age: crate::l10n_format::recap_age(&tr, w.week_start, now_ms).into(),
-                    locked: w.locked,
                     ..Default::default()
                 };
-                if w.locked {
-                    h.seal = locked_seal(w.week_start);
-                    h.teasers = model(
-                        w.teasers
-                            .iter()
-                            .take(TEASERS)
-                            .map(|t| LockedTeaser {
-                                person: person(&t.actor_id, &t.actor_name),
-                                // The id: the tile writes it (`LockedTeaserTile`).
-                                kind: t.kind.as_str().into(),
-                                duration: teaser_length(&tr, &t.kind, t.duration_seconds).into(),
-                                code: crate::sealed::cells_path(&crate::sealed::belt_cells(
-                                    crate::sealed::recap_seed(t.ts),
-                                ))
-                                .into(),
-                            })
-                            .collect(),
-                    );
-                    // A game session has no teaser: it is in the count. The
-                    // server sends the number only next to a clip or stream.
-                    let total = (w.clip_count + w.stream_count + w.session_count).max(0) as usize;
-                    h.more = total.saturating_sub(h.teasers.row_count()) as i32;
+                if let Some(r) = w.recap.as_ref().map(card) {
+                    let mut tmp = ZonesData::default();
+                    week_numbers(&tr, &mut tmp, &r);
+                    h.big = tmp.week_big;
+                    h.stats = tmp.week_stats;
+                    h.has_top = tmp.week_has_top;
+                    h.top = tmp.week_top;
                 } else {
-                    if let Some(r) = w.recap.as_ref().map(card) {
-                        let mut tmp = ZonesData::default();
-                        week_numbers(&tr, &mut tmp, &r);
-                        h.big = tmp.week_big;
-                        h.stats = tmp.week_stats;
-                        h.has_top = tmp.week_has_top;
-                        h.top = tmp.week_top;
-                    } else {
-                        (h.big, h.stats) = week_counts(
-                            &tr,
-                            i64::from(w.clip_count + w.stream_count),
-                            i64::from(w.session_count),
-                        );
-                    }
-                    h.clips = model(w.items.iter().map(card).collect());
+                    (h.big, h.stats) = week_counts(
+                        &tr,
+                        i64::from(w.clip_count + w.stream_count),
+                        i64::from(w.session_count),
+                    );
                 }
+                h.clips = model(w.items.iter().map(card).collect());
                 h
             })
             .collect(),
@@ -690,31 +640,6 @@ fn week_counts(
         (false, true) => (played, model(Vec::new())),
         (true, true) => (media, model(vec![played])),
         _ => (media, model(Vec::new())),
-    }
-}
-
-/// The sealed look of a locked week: the recap field of the week, its own key.
-fn locked_seal(week_start: i64) -> crate::RecapSeal {
-    let seed = crate::sealed::recap_seed(week_start);
-    let levels = crate::sealed::recap_levels(seed);
-    let (bright, dim) = crate::sealed::recap_field(&levels);
-    crate::RecapSeal {
-        key: format!("plus:{week_start}").into(),
-        sealed: true,
-        seed,
-        bright: bright.into(),
-        dim: dim.into(),
-        levels: model(levels),
-    }
-}
-
-/// "0:30" for a clip, "1 h 04" or "48 min" for a stream.
-fn teaser_length(tr: &crate::Tr<'_>, kind: &str, seconds: f64) -> String {
-    let secs = seconds.max(0.0).round() as i64;
-    if kind == "stream" {
-        minutes_text(tr, secs / 60)
-    } else {
-        crate::l10n_format::duration_clock(tr, secs)
     }
 }
 

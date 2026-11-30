@@ -10490,8 +10490,6 @@ mod zones;
 
 // ---- head2head is always two columns wide ----
 
-// ---- Crew history and the m3llo+ upsell ----------------------------------
-
 // ---------------------------------------------------------------------------
 // About: the ABOUT tab, the credits and the Third-party notices view
 // ---------------------------------------------------------------------------

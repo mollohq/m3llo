@@ -364,8 +364,6 @@ struct ZonesSnap {
     history: Vec<HistoryWeekSnap>,
     /// The server has another page of history.
     history_more: bool,
-    /// The viewer has m3llo+.
-    plus: bool,
 }
 
 #[derive(Serialize)]
@@ -428,12 +426,8 @@ struct PeopleSnap {
 #[derive(Serialize)]
 struct HistoryWeekSnap {
     label: String,
-    locked: bool,
-    /// The cards of an open week.
+    /// The cards of the week.
     clips: usize,
-    /// The teasers of a locked week, and the "+N" after them.
-    teasers: usize,
-    more: i32,
 }
 
 /// The quest card: the count, each gift and each step.
@@ -574,14 +568,10 @@ fn read_zones(app: &MainWindow) -> ZonesSnap {
             .iter()
             .map(|w| HistoryWeekSnap {
                 label: w.label.to_string(),
-                locked: w.locked,
                 clips: w.clips.row_count(),
-                teasers: w.teasers.row_count(),
-                more: w.more,
             })
             .collect(),
         history_more: z.history_more,
-        plus: z.plus,
     }
 }
 
@@ -1909,9 +1899,7 @@ mod tests {
             }]),
             history: model(vec![crate::HistoryWeek {
                 label: "Week 4".into(),
-                locked: true,
-                teasers: model(vec![crate::LockedTeaser::default()]),
-                more: 5,
+                clips: model(vec![crate::FeedCardData::default()]),
                 ..Default::default()
             }]),
             history_more: true,
@@ -1944,12 +1932,9 @@ mod tests {
                    "channel": "Lounge"})
         );
         assert_eq!(z["installed"], json!(["Deep Rock Galactic"]));
-        assert_eq!(
-            z["history"],
-            json!([{"label": "Week 4", "locked": true, "clips": 0, "teasers": 1, "more": 5}])
-        );
+        assert_eq!(z["history"], json!([{"label": "Week 4", "clips": 1}]));
         assert_eq!(z["history_more"], true);
-        assert_eq!(z["plus"], false);
+        assert!(z.get("plus").is_none());
     }
 
     /// The QA harness asserts the member volume and the local mute.

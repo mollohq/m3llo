@@ -8,7 +8,7 @@ import { SessionPreviewCard } from "./session_preview_card.slint";
 import { GameClipCard } from "./game_clip_card.slint";
 import { BeltHero, TitleChip, H2hHue } from "../components/head2head.slint";
 import { QuestCard } from "../components/feed_quests.slint";
-import { FeedBoard, PeopleZone, StageOwnBelts, MostInstalledCard, BoardDormantStrip, ZonesData, HistoryWeek, LockedTeaserTile, PlusStrip, BoardShell, Kicker } from "../components/feed_board.slint";
+import { FeedBoard, PeopleZone, StageOwnBelts, MostInstalledCard, BoardDormantStrip, ZonesData, HistoryWeek, BoardShell, Kicker } from "../components/feed_board.slint";
 import { BeltSlot, SealedRecap, SealedUi, SealedFmt, Ease, RecapCentre } from "../components/sealed.slint";
 import { SealedStage } from "./sealed_stage.slint";
 import { YouStrip } from "./you_strip.slint";
@@ -2004,9 +2004,8 @@ component ClipCarousel inherits Rectangle {
     }
 }
 
-/// One past week of Crew history: the week, then what happened in it. Open
-/// with m3llo+ (the numbers and a clip carousel); sealed without it (the
-/// sealed recap and locked teasers).
+/// One past week of Crew history: the week, then what happened in it (the
+/// numbers and a clip carousel).
 component HistoryRow inherits Rectangle {
     in property <HistoryWeek> week;
     in property <length> cw;
@@ -2019,17 +2018,10 @@ component HistoryRow inherits Rectangle {
     in property <int> clip-duration-ms;
     callback play-clicked(string);
     callback seek-clip-ms(int);
-    callback plus-clicked();
 
     HorizontalLayout {
         spacing: 12px;
-        if root.week.locked: SealedRecap {
-            width: root.cw;
-            seal: root.week.seal;
-            week: root.week.label;
-            clicked => { root.plus-clicked(); }
-        }
-        if !root.week.locked: FeedBoard {
+        FeedBoard {
             width: root.cw;
             mode: "past";
             past-label: root.week.label-upper;
@@ -2040,27 +2032,7 @@ component HistoryRow inherits Rectangle {
             top-game: root.week.top;
             show-titles: false;
         }
-        if root.week.locked: HorizontalLayout {
-            spacing: 12px;
-            for t in root.week.teasers: LockedTeaserTile {
-                horizontal-stretch: 1;
-                item: t;
-                clicked => { root.plus-clicked(); }
-            }
-            if root.week.more > 0: Rectangle {
-                width: 80px;
-                horizontal-stretch: 0;
-                BoardShell { width: parent.width; height: parent.height; corner: "tr"; }
-                Text {
-                    text: "+" + root.week.more;
-                    font-family: Theme.font-display;
-                    font-weight: Theme.weight-display;
-                    font-size: 16px;
-                    color: Theme.text-body;
-                }
-            }
-        }
-        if !root.week.locked: ClipCarousel {
+        ClipCarousel {
             clips: root.week.clips;
             per-page: 2;
             playing-path: root.playing-path;
@@ -2203,8 +2175,6 @@ export component CrewFeed inherits Rectangle {
     callback stop-watching-clicked();
     callback session-seen(string);
     callback session-preview-request-frame(/* session_id */ string, /* index */ int);
-    /// A locked week or the m3llo+ strip.
-    callback plus-clicked();
     callback you-strip-clicked();
     /// The feed scrolled near the end and the server has more history.
     callback history-more();
@@ -2242,9 +2212,8 @@ export component CrewFeed inherits Rectangle {
     // in the more button, which opens the board to every belt.
     property <length> board-max: zones.board == "sealed" || zones.board == "past" || zones.board == "solo"
         ? rh * 2 + 12px : rh * 3 + 24px;
-    property <length> left-h4: left-h3 + (plus-left ? (left-h3 > 0px ? 12px : 0px) + 88px : 0px);
-    property <length> board-h: zones.board == "sealed" || zones.board == "solo" || left-h4 <= 0px ? board-max
-        : Math.max(rh * 2 + 12px, Math.min(board-max, left-h4));
+    property <length> board-h: zones.board == "sealed" || zones.board == "solo" || left-h3 <= 0px ? board-max
+        : Math.max(rh * 2 + 12px, Math.min(board-max, left-h3));
     property <bool> has-clips: zones.clips.length > 0;
     // The clip row stands beside the board while the left column is shorter.
     property <bool> clips-left: has-board && has-clips && stage-h + 12px + rh <= board-max;
@@ -2253,7 +2222,7 @@ export component CrewFeed inherits Rectangle {
         && left-h + (left-h > 0px ? 12px : 0px) + PeopleStack.height(zones, false) <= board-max;
     // The zones under the top block move up beside the board in feed order,
     // each while it fits and every zone before it stands there too:
-    // Sessions, then the installed games, then the m3llo+ strip. A zone
+    // Sessions, then the installed games. A zone
     // never moves past one that waits under the board.
     property <bool> order-ok: (!has-clips || clips-left) && (!zones.people || people-left);
     property <length> left-h2: left-h + (people-left ? (left-h > 0px ? 12px : 0px) + PeopleStack.height(zones, false) : 0px);
@@ -2265,11 +2234,6 @@ export component CrewFeed inherits Rectangle {
     property <length> left-h3: left-h2
         + (sessions-left ? (left-h2 > 0px ? 12px : 0px) + rh : 0px)
         + (installed-left ? (left-h2 > 0px ? 12px : 0px) + installed-h : 0px);
-    property <bool> has-plus-strip: zones.history.length > 0 && !zones.plus;
-    property <bool> plus-left: has-board && has-plus-strip && order-ok
-        && (zones.sessions.length == 0 || sessions-left)
-        && (zones.sessions.length > 0 || zones.installed.length == 0 || installed-left)
-        && left-h3 + (left-h3 > 0px ? 12px : 0px) + 88px <= board-max;
     /// The more button opened the board: it shows every belt.
     in-out property <bool> belts-open: false;
     // Tab of the board: Week when today has nothing.
@@ -2433,11 +2397,6 @@ export component CrewFeed inherits Rectangle {
                             height: root.installed-h;
                             games: zones.installed;
                         }
-                        if root.plus-left: PlusStrip {
-                            height: 88px;
-                            weeks: zones.history.length;
-                            clicked => { root.plus-clicked(); }
-                        }
                     }
 
                     if zones.board == "sealed": RecapSlot {
@@ -2523,14 +2482,9 @@ export component CrewFeed inherits Rectangle {
                     games: zones.installed;
                 }
 
-                // Crew history: every week before the last 7 days (m3llo+).
+                // Crew history: every week before the last 7 days.
                 hist := VerticalLayout {
                     spacing: 12px;
-                    if root.has-plus-strip && !root.plus-left: PlusStrip {
-                        height: 88px;
-                        weeks: zones.history.length;
-                        clicked => { root.plus-clicked(); }
-                    }
                     for w in zones.history: HistoryRow {
                         height: root.rh;
                         week: w;
@@ -2544,7 +2498,6 @@ export component CrewFeed inherits Rectangle {
                         clip-duration-ms: root.clip-duration-ms;
                         play-clicked(path) => { root.card-clicked(path); }
                         seek-clip-ms(m) => { root.seek-clip-ms(m); }
-                        plus-clicked => { root.plus-clicked(); }
                     }
                 }
             }
