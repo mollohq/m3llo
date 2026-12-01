@@ -131,6 +131,11 @@ pub struct Settings {
     /// "System": the OS language (specs/features/LOCALIZATION.md). The
     /// `MELLO_LANG` environment variable comes before it.
     pub language: String,
+    /// The cursor that replaces the default arrow of the main window: the
+    /// id of a row of `CursorCatalog` ("tool_sword_a"). Empty is "System":
+    /// the arrow of the OS, which follows its large-cursor setting. On this
+    /// device only (`cursor.rs`).
+    pub cursor: String,
 }
 
 impl Default for Settings {
@@ -201,6 +206,7 @@ impl Default for Settings {
             sound_clips: true,
             sound_crew: true,
             language: String::new(),
+            cursor: String::new(),
         }
     }
 }
@@ -488,6 +494,23 @@ mod tests {
         assert!(old.openh264_enabled);
         let off: Settings = toml::from_str("openh264_enabled = false").expect("deserialize");
         assert!(!off.openh264_enabled);
+    }
+
+    /// The system cursor is the default, also for a settings file from
+    /// before the cursor choice. A choice survives the file.
+    #[test]
+    fn the_cursor_defaults_to_system_also_for_old_settings_files() {
+        assert_eq!(Settings::default().cursor, "");
+        let old: Settings = toml::from_str("dark_theme = false\n").expect("old file parses");
+        assert_eq!(old.cursor, "");
+
+        let saved = Settings {
+            cursor: "tool_wand".into(),
+            ..Default::default()
+        };
+        let file = toml::to_string(&saved).expect("serialize");
+        let loaded: Settings = toml::from_str(&file).expect("deserialize");
+        assert_eq!(loaded.cursor, "tool_wand");
     }
 
     #[test]

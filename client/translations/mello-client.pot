@@ -27,6 +27,60 @@ msgstr ""
 msgid "Clip position"
 msgstr ""
 
+#. The name of a cursor picture.
+#: client/ui/components/cursor_picker.slint
+msgid "SWORD"
+msgstr ""
+
+#. The name of a cursor picture.
+#: client/ui/components/cursor_picker.slint
+msgid "LONG SWORD"
+msgstr ""
+
+#. The name of a cursor picture.
+#: client/ui/components/cursor_picker.slint
+msgid "AXE"
+msgstr ""
+
+#. The name of a cursor picture: an axe with two blades.
+#: client/ui/components/cursor_picker.slint
+msgid "DOUBLE AXE"
+msgstr ""
+
+#. The name of a cursor picture.
+#: client/ui/components/cursor_picker.slint
+msgid "HAMMER"
+msgstr ""
+
+#. The name of a cursor picture: the weapon that shoots arrows.
+#: client/ui/components/cursor_picker.slint
+msgid "BOW"
+msgstr ""
+
+#. The name of a cursor picture: a magic wand.
+#: client/ui/components/cursor_picker.slint
+msgid "WAND"
+msgstr ""
+
+#. The name of a cursor picture: an armoured glove.
+#: client/ui/components/cursor_picker.slint
+msgid "GAUNTLET"
+msgstr ""
+
+#. The name of a cursor picture: a pointer arrow.
+#: client/ui/components/cursor_picker.slint
+msgid "ARROW"
+msgstr ""
+
+#. The name of a cursor picture: the aim mark of a shooter game.
+#: client/ui/components/cursor_picker.slint
+msgid "CROSSHAIR"
+msgstr ""
+
+#: client/ui/components/cursor_picker.slint
+msgid "SYSTEM"
+msgstr ""
+
 #: client/ui/components/feed_board.slint
 msgid "Sealed recap, open it"
 msgstr ""
@@ -2245,6 +2299,10 @@ msgstr ""
 msgid ""
 "Use GPU for rendering UI elements. Disabling this may resolve visual "
 "glitches."
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "Cursor"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint

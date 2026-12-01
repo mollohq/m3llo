@@ -6,6 +6,7 @@ import { AvatarCard } from "../components/avatar_card.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
 import { ZoneButton } from "../components/feed_board.slint";
+import { CursorPicker } from "../components/cursor_picker.slint";
 
 // ─── Reusable: Device Dropdown ─────────────────────────────────────────────
 export component DeviceDropdown inherits Rectangle {
@@ -750,6 +751,8 @@ component GeneralTab inherits VerticalLayout {
     in-out property <bool> auto-connect: false;
     in-out property <bool> minimize-on-join: false;
     in-out property <bool> hw-acceleration: true;
+    // The cursor in use: an id of `CursorCatalog`. "" is System.
+    in-out property <string> cursor: "";
     // HUD settings. The section shows only while the HUD ships
     // (hud_manager::HUD_AVAILABLE); it is off while the overlay is redesigned.
     in property <bool> hud-available: false;
@@ -762,6 +765,7 @@ component GeneralTab inherits VerticalLayout {
     callback setting-changed-auto-connect(bool);
     callback setting-changed-minimize-on-join(bool);
     callback setting-changed-hw-acceleration(bool);
+    callback setting-changed-cursor(string);
     callback setting-changed-hud-enabled(bool);
     callback setting-changed-hud-overlay-opacity(float);
     callback setting-changed-hud-clip-toasts(bool);
@@ -837,6 +841,32 @@ component GeneralTab inherits VerticalLayout {
                 description: @tr("Use GPU for rendering UI elements. Disabling this may resolve visual glitches.");
                 checked <=> root.hw-acceleration;
                 toggled(v) => { setting-changed-hw-acceleration(v); }
+            }
+
+            // The cursor of the main window (components/cursor_picker.slint).
+            VerticalLayout {
+                padding-top: 14px;
+                padding-bottom: 14px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 14px;
+
+                Text {
+                    font-family: Theme.font-display;
+                    text: @tr("Cursor");
+                    font-size: 15px;
+                    font-weight: Theme.weight-display;
+                    color: Theme.text-primary;
+                    letter-spacing: 0.3px;
+                }
+
+                CursorPicker {
+                    selected: root.cursor;
+                    picked(id) => {
+                        root.cursor = id;
+                        setting-changed-cursor(id);
+                    }
+                }
             }
         }
     }
@@ -3344,6 +3374,7 @@ export component SettingsModal inherits Rectangle {
     in-out property <bool> auto-connect: false;
     in-out property <bool> minimize-on-join: false;
     in-out property <bool> hw-acceleration: true;
+    in-out property <string> cursor: "";
     in property <bool> show-openh264: false;
     in-out property <bool> openh264-enabled: true;
     // The UI language: the choices, the saved tag ("" is System), the name
@@ -3507,6 +3538,7 @@ export component SettingsModal inherits Rectangle {
     callback setting-changed-auto-connect(bool);
     callback setting-changed-minimize-on-join(bool);
     callback setting-changed-hw-acceleration(bool);
+    callback setting-changed-cursor(string);
     callback setting-changed-openh264-enabled(bool);
     // HUD callbacks
     callback setting-changed-hud-enabled(bool);
@@ -4086,12 +4118,14 @@ export component SettingsModal inherits Rectangle {
                             auto-connect <=> root.auto-connect;
                             minimize-on-join <=> root.minimize-on-join;
                             hw-acceleration <=> root.hw-acceleration;
+                            cursor <=> root.cursor;
                             setting-changed-start-on-boot(v) => { root.setting-changed-start-on-boot(v); }
                             setting-changed-start-minimized(v) => { root.setting-changed-start-minimized(v); }
                             setting-changed-close-to-tray(v) => { root.setting-changed-close-to-tray(v); }
                             setting-changed-auto-connect(v) => { root.setting-changed-auto-connect(v); }
                             setting-changed-minimize-on-join(v) => { root.setting-changed-minimize-on-join(v); }
                             setting-changed-hw-acceleration(v) => { root.setting-changed-hw-acceleration(v); }
+                            setting-changed-cursor(id) => { root.setting-changed-cursor(id); }
                             hud-enabled <=> root.settings-hud-enabled;
                             hud-overlay-opacity <=> root.settings-hud-overlay-opacity;
                             hud-clip-toasts <=> root.settings-hud-clip-toasts;
@@ -4331,6 +4365,7 @@ component SettingsPreview inherits Rectangle {
     in property <string> stream-warning: "";
     in property <bool> language-restart: false;
     in property <bool> grid-expanded: false;
+    in property <string> cursor: "";
 
     width: 1000px;
     height: 780px;
@@ -4340,6 +4375,7 @@ component SettingsPreview inherits Rectangle {
         width: parent.width;
         height: parent.height;
         active-tab: root.tab;
+        cursor: root.cursor;
         content-scroll: root.scroll;
         notices-open: root.notices-open;
         show-openh264: true;
@@ -4422,6 +4458,9 @@ export component PreviewProfileShort inherits SettingsPreview { tab: 0; height: 
 export component PreviewGeneral inherits SettingsPreview { tab: 1; }
 // The lower sections: APPEARANCE.
 export component PreviewGeneralLower inherits SettingsPreview { tab: 1; scroll: 380px; }
+// The Cursor row, with System in use and with a cursor in use.
+export component PreviewGeneralCursor inherits SettingsPreview { tab: 1; scroll: 520px; }
+export component PreviewGeneralCursorWand inherits SettingsPreview { tab: 1; scroll: 520px; cursor: "tool_wand"; }
 export component PreviewAudio inherits SettingsPreview { tab: 2; }
 export component PreviewAudioVideo inherits SettingsPreview { tab: 2; scroll: 1400px; }
 export component PreviewAudioSounds inherits SettingsPreview { tab: 2; scroll: 470px; }

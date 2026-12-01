@@ -98,6 +98,9 @@ export { TextRules }
 // The messages that Rust shows (specs/features/LOCALIZATION.md).
 import { Tr } from "tr.slint";
 export { Tr }
+// The cursor pictures and click points; Rust applies the choice (cursor.rs).
+import { CursorCatalog, CursorOption } from "components/cursor_picker.slint";
+export { CursorCatalog, CursorOption }
 export { ChatFocus, BeltReveal, RecapSeal, Clock, SealedUi, CrewData, MemberData, ChatMessageData, AudioDeviceData, SoundSettings, VoiceChannelData, VoiceChannelMember, CaptureSourceData, DiscoverCrewData, SearchUserData, FeedCardData, TitleHeld, H2hPairRow, H2hPerson, Head2headData, RecapLbRow, RecapAwardRow, RecapBeltMovedRow, RecapBeltHeldRow, RecapHeldTitle, RecentGameTile, BeltHeroData, HeroStreamData, StreamCardData, YouStripData, GameStatsCardData, GameIntegrationData, InstalledGameData, NoticeEntryData, TesterData, InvitePersonData, Theme, VideoRect, FeedView, ForceUpdateWindow }
 
 export component MainWindow inherits Window {
@@ -345,6 +348,8 @@ export component MainWindow inherits Window {
     in-out property <bool> settings-auto-connect: false;
     in-out property <bool> settings-minimize-on-join: false;
     in-out property <bool> settings-hw-acceleration: true;
+    // The cursor of this window: an id of `CursorCatalog`. "" is System.
+    in-out property <string> settings-cursor: "";
     in property <bool> settings-show-openh264: false;
     in-out property <bool> settings-openh264-enabled: true;
     /// The UI language (specs/features/LOCALIZATION.md section 9): the
@@ -828,6 +833,7 @@ export component MainWindow inherits Window {
     callback setting-changed-auto-connect(bool);
     callback setting-changed-minimize-on-join(bool);
     callback setting-changed-hw-acceleration(bool);
+    callback setting-changed-cursor(string);
     callback setting-changed-openh264-enabled(bool);
     callback setting-changed-language(/* language tag, "" is System */ string);
     // The restart panel of the Language row: keep the language of this run,
@@ -1950,6 +1956,7 @@ export component MainWindow inherits Window {
         auto-connect <=> root.settings-auto-connect;
         minimize-on-join <=> root.settings-minimize-on-join;
         hw-acceleration <=> root.settings-hw-acceleration;
+        cursor <=> root.settings-cursor;
         show-openh264: root.settings-show-openh264;
         openh264-enabled <=> root.settings-openh264-enabled;
         languages: root.settings-languages;
@@ -2068,6 +2075,10 @@ export component MainWindow inherits Window {
         setting-changed-hw-acceleration(v) => {
             root.settings-show-saved = true;
             root.setting-changed-hw-acceleration(v);
+        }
+        setting-changed-cursor(id) => {
+            root.settings-show-saved = true;
+            root.setting-changed-cursor(id);
         }
         setting-changed-openh264-enabled(v) => {
             root.settings-show-saved = true;
