@@ -89,20 +89,96 @@ func readOgBadges(ctx context.Context, nk runtime.NakamaModule, userIDs []string
 
 // ogShown says if the user shows the badge to others.
 func ogShown(badges map[string]OgBadge, userID string) bool {
-	_, ok := badges[userID]
-	return ok
+	b, ok := badges[userID]
+	return ok && !b.Hidden
 }
 
 // ogState is the user's own badge as crew state says it: "shown", "hidden",
 // or "" for none.
 func ogState(badges map[string]OgBadge, userID string) string {
-	if _, ok := badges[userID]; !ok {
+	b, ok := badges[userID]
+	switch {
+	case !ok:
 		return ""
+	case b.Hidden:
+		return "hidden"
 	}
 	return "shown"
 }
 
 // SetOgBadgeHiddenRPC: {hidden}. The user shows or hides their own badge.
+// They keep it either way. A hidden badge is in no crew's member payload, so
+// the open crews of the user load their members again.
 func SetOgBadgeHiddenRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
-	return "{}", nil
+	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	if !ok || userID == "" {
+		return "", runtime.NewError("authentication required", 16)
+	}
+	var req struct {
+		Hidden bool `json:"hidden"`
+	}
+	if err := json.Unmarshal([]byte(payload), &req); err != nil {
+		return "", runtime.NewError("invalid request", 3)
+	}
+	for attempt := 0; ; attempt++ {
+		objects, err := nk.StorageRead(ctx, []*runtime.StorageRead{{Collection: OgBadgeCollection, Key: OgBadgeKey, UserID: userID}})
+		if err != nil {
+			return "", errInternal
+		}
+		if len(objects) == 0 {
+			return "", runtime.NewError("no og badge", 9)
+		}
+		var b OgBadge
+		if err := json.Unmarshal([]byte(objects[0].GetValue()), &b); err != nil {
+			return "", errInternal
+		}
+		b.Hidden = req.Hidden
+		value, _ := json.Marshal(b)
+		_, err = nk.StorageWrite(ctx, []*runtime.StorageWrite{{
+			Collection:      OgBadgeCollection,
+			Key:             OgBadgeKey,
+			UserID:          userID,
+			Value:           string(value),
+			Version:         objects[0].GetVersion(),
+			PermissionRead:  1,
+			PermissionWrite: 0,
+		}})
+		if err == nil {
+			break
+		}
+		if attempt == 2 {
+			logger.Warn("og badge: hide of %s failed after 3 tries: %v", userID, err)
+			return "", errInternal
+		}
+		retryWait(attempt)
+	}
+	logger.Info("og badge: %s set hidden=%v", userID, req.Hidden)
+	for _, crewID := range userCrewIDs(ctx, nk, userID) {
+		InvalidateCrewState(crewID)
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftOG)
+	}
+	out, _ := json.Marshal(map[string]bool{"hidden": req.Hidden})
+	return string(out), nil
+}
+
+// userCrewIDs lists the crews the user is a member of, every page.
+func userCrewIDs(ctx context.Context, nk runtime.NakamaModule, userID string) []string {
+	var ids []string
+	cursor := ""
+	for {
+		groups, next, err := nk.UserGroupsList(ctx, userID, groupUsersPage, nil, cursor)
+		if err != nil {
+			return ids
+		}
+		for _, g := range groups {
+			// 0 superadmin, 1 admin, 2 member; 3 is a join request.
+			if g.GetState().GetValue() <= 2 {
+				ids = append(ids, g.GetGroup().GetId())
+			}
+		}
+		if next == "" {
+			return ids
+		}
+		cursor = next
+	}
 }

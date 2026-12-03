@@ -495,6 +495,9 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("report_invite_copied", ReportInviteCopiedRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("set_og_badge_hidden", SetOgBadgeHiddenRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("admin_media_reports_list", AdminMediaReportsListRPC); err != nil {
 		return err
 	}
