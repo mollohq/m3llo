@@ -271,3 +271,89 @@ func TestFirstClipOpensTheCursorsInCrewStateAtOnce(t *testing.T) {
 	}
 	t.Fatalf("no crew_gifts event for the cursors to the owner: %+v", feedNotes)
 }
+
+// Hide my badge: the user keeps the badge and does not show it. No crew's
+// member payload has it, and the user can show it again.
+
+func setOgHiddenT(t *testing.T, nk *fakeQuestsNk, user string, hidden bool) error {
+	t.Helper()
+	payload := `{"hidden":false}`
+	if hidden {
+		payload = `{"hidden":true}`
+	}
+	_, err := rpcT(t, SetOgBadgeHiddenRPC, nk, user, payload)
+	return err
+}
+
+func badgeAndSecondCrew(t *testing.T) *fakeQuestsNk {
+	t.Helper()
+	nk := giftsCrew(t)
+	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
+	nk.groups["c2"] = &api.Group{Id: "c2", Name: "second"}
+	nk.addMember("c2", "mira", "Mira")
+	nk.setRole("c2", "mira", 0)
+	nk.addMember("c2", "ida", "Ida")
+	questsMarkSession(context.Background(), testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
+	return nk
+}
+
+func TestAHiddenBadgeIsInNoCrewPayload(t *testing.T) {
+	nk := badgeAndSecondCrew(t)
+	if err := setOgHiddenT(t, nk, "ida", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, crew := range []string{"gc", "c2"} {
+		got, _ := ogFlags(t, nk, crew, "own")
+		if got["ida"] {
+			t.Fatalf("crew %s shows ida's hidden badge", crew)
+		}
+	}
+	if got, _ := ogFlags(t, nk, "gc", "own"); !got["own"] {
+		t.Fatal("hiding ida's badge hid the owner's")
+	}
+	if _, st := ogFlags(t, nk, "c2", "ida"); st.MyOGBadge != "hidden" {
+		t.Fatalf("ida's own badge = %q, want hidden", st.MyOGBadge)
+	}
+	if b := ogBadgeT(t, nk, "ida"); b == nil || !b.Hidden || b.CrewID != "gc" {
+		t.Fatalf("ida's record = %+v, want the badge kept and hidden", b)
+	}
+
+	if err := setOgHiddenT(t, nk, "ida", false); err != nil {
+		t.Fatal(err)
+	}
+	got, st := ogFlags(t, nk, "c2", "ida")
+	if !got["ida"] || st.MyOGBadge != "shown" {
+		t.Fatalf("after show: flags %v, own %q, want ida shown", got, st.MyOGBadge)
+	}
+}
+
+func TestHidingWithNoBadgeIsRefused(t *testing.T) {
+	nk := badgeAndSecondCrew(t)
+	if err := setOgHiddenT(t, nk, "mira", true); err == nil {
+		t.Fatal("mira has no badge, the hide is refused")
+	}
+	if ogBadgeT(t, nk, "mira") != nil {
+		t.Fatal("a refused hide wrote a record")
+	}
+}
+
+// The open crews of the user hear of the change, so the members reload.
+func TestHidingTellsTheOpenCrewsOfTheUser(t *testing.T) {
+	nk := badgeAndSecondCrew(t)
+	openCrew("mira", "c2")
+	t.Cleanup(func() { removeCrewSubscriber("c2", "mira") })
+	feedNotesMu.Lock()
+	feedNotes = nil
+	feedNotesMu.Unlock()
+	if err := setOgHiddenT(t, nk, "ida", true); err != nil {
+		t.Fatal(err)
+	}
+	feedNotesMu.Lock()
+	defer feedNotesMu.Unlock()
+	for _, n := range feedNotes {
+		if n.userID == "mira" && n.code == NotifyCrewEvent && n.content["crew_id"] == "c2" && n.content["event"] == "crew_gifts" {
+			return
+		}
+	}
+	t.Fatalf("no crew_gifts event to mira in c2: %+v", feedNotes)
+}

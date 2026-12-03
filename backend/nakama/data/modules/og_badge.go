@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -99,4 +100,9 @@ func ogState(badges map[string]OgBadge, userID string) string {
 		return ""
 	}
 	return "shown"
+}
+
+// SetOgBadgeHiddenRPC: {hidden}. The user shows or hides their own badge.
+func SetOgBadgeHiddenRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	return "{}", nil
 }
