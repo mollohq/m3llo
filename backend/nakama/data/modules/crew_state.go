@@ -184,8 +184,11 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 	onlineCount := 0
 	callerRole := 2 // default to member if not found
 	var memberInfos []*CrewMemberInfo
+	var quests *CrewQuests
 	if includeMembers {
 		memberInfos = make([]*CrewMemberInfo, 0, len(members))
+		// The founders carry the OG badge (gift 5 of the quests).
+		quests, _ = readCrewQuests(ctx, nk, crewID)
 	}
 	for _, m := range members {
 		u := m.GetUser()
@@ -203,6 +206,7 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 				Avatar:   u.GetAvatarUrl(),
 				Role:     int(m.GetState().GetValue()),
 				Presence: p,
+				Founder:  isCrewFounder(quests, u.GetId()),
 			})
 		}
 	}

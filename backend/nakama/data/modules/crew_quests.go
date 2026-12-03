@@ -377,13 +377,67 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		UserIDs:    ids,
 		Names:      names,
 	}
+	// Gift 5, the OG badge: the members at this moment are the founders of
+	// the crew. They are read before the write, and written with the step.
+	founders, err := crewMembersAll(ctx, nk, crewID)
+	if err != nil {
+		logger.Warn("crew_quests founders of crew %s: %v", crewID, err)
+	}
 	done := questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
-		return setQuestSession(&q.Steps, gs)
+		if !setQuestSession(&q.Steps, gs) {
+			return false
+		}
+		q.Founders = founders
+		return true
 	})
+	if done && len(founders) > 0 {
+		InvalidateCrewState(crewID)
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, "founders")
+	}
 	// Gift 5 (m3llo+ for every member at this moment) only while the Crew
 	// history gate is on. With the gate off every member reads Crew history,
 	// and the step is done with no grant.
 	if done && crewHistoryGate {
 		questsGrantPlus(ctx, logger, nk, crewID)
 	}
+}
+
+// crewMembersAll lists the user ids of every joined member of the crew, in
+// the order Nakama lists them. A crew has no member cap, and Nakama lists at
+// most 100 members for each call: read every page.
+func crewMembersAll(ctx context.Context, nk runtime.NakamaModule, crewID string) ([]string, error) {
+	var ids []string
+	cursor := ""
+	for {
+		members, next, err := nk.GroupUsersList(ctx, crewID, groupUsersPage, nil, cursor)
+		if err != nil {
+			return ids, err
+		}
+		for _, m := range members {
+			// 0 superadmin, 1 admin, 2 member; 3 is a join request.
+			if m.GetState().GetValue() > 2 {
+				continue
+			}
+			if id := m.GetUser().GetId(); id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if next == "" {
+			return ids, nil
+		}
+		cursor = next
+	}
+}
+
+// isCrewFounder says if the user is in the founders of the record.
+func isCrewFounder(q *CrewQuests, userID string) bool {
+	if q == nil {
+		return false
+	}
+	for _, id := range q.Founders {
+		if id == userID {
+			return true
+		}
+	}
+	return false
 }
