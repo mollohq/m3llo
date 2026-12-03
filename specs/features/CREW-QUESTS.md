@@ -1,8 +1,9 @@
 # CREW-QUESTS
 
 > **Component:** Crew quests (server `crew_quests.go`, `crew_gifts.go`,
-> `entitlements.go`; client `handlers/quests.rs`, `callbacks/quests.rs`,
-> `feed_quests.slint`)
+> `og_badge.go`, `entitlements.go`; client `handlers/quests.rs`,
+> `callbacks/quests.rs`, `feed_quests.slint`, `og_ribbon.slint`,
+> `cursor_picker.slint`, `cursor.rs`)
 > **Status:** built
 > **Related:** `CREW-FEED-ZONES.md` (the Stage, Crew history), `SEALED-REVEAL.md`
 > (the sealed gift), `TEXT-CHAT.md` (crew emoji), `CREW-INVITES.md` (the custom
@@ -10,8 +11,8 @@
 > (the stores)
 
 A new crew gets a quest card on the Stage for its first 14 days. The card has
-five steps and four gifts. Each of the first four steps unlocks a gift. Step 5
-has no gift. The owner opens a gift with the sealed reveal.
+five steps and five gifts. Each step unlocks a gift. The owner opens a gift
+with the sealed reveal.
 
 ## 1. Steps and gifts
 
@@ -20,15 +21,15 @@ has no gift. The owner opens a gift with the sealed reveal.
 | 1 | Crew made | `create_crew` | none | Crew banner |
 | 2 | A friend joins | The first member who is not the owner joins | Invite (opens the invite modal) | Custom invite link |
 | 3 | First call | A second person joins a voice room of the crew. A browser guest counts | Start voice (joins the default channel) | Five crew emoji |
-| 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Founding week |
-| 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | None |
+| 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Cursors |
+| 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | OG badge |
 
 - Crew made is done at the start, so the card opens at 1 / 5.
 - Step 3 has no length. A re-join of the channel a user is in does not count.
 - A step done after the 14 days still unlocks its gift. Only the card ends.
 - A crew made before quests has no record and no card. Its banner, invite
-  link and crew emoji are open in Crew settings. The founding week stays a
-  quest gift.
+  link and crew emoji are open in Crew settings, and it opens the cursors for
+  its members. It gives no OG badge.
 
 ## 2. The quest record
 
@@ -42,7 +43,7 @@ has no gift. The owner opens a gift with the sealed reveal.
 | `steps.call` | `done_ms`, `user_ids`, `names`, `guests` (a count), `channel_id`, `channel_name` |
 | `steps.clip` | `done_ms`, `clip_id`, `clip_type`, `clipper_id`, `clipper_name`, `game` |
 | `steps.session` | `done_ms`, `game_id`, `game_name`, `game_igdb_id`, `minutes`, `user_ids`, `names` |
-| `plus_granted` | The members who got the grant of step 5. Empty while the history gate is off (section 3.5) |
+| `plus_granted` | The members who got the m3llo+ grant of step 5. Empty while the history gate is off (section 3.6) |
 | `invite_copied_ms` | The first copy of an invite link. Not a step |
 | `invite_opened_ms` | The first open of the invite page in a browser. Not a step |
 | `invite_opened_call` | True when a member was in voice at that open |
@@ -69,8 +70,11 @@ has no gift. The owner opens a gift with the sealed reveal.
 |---|---|
 | banner | Always |
 | link, emoji | The crew has no quest record, or its step 2 (link) or step 3 (emoji) is done |
-| week | The crew has a quest record and its step 4 is done |
-| plus | The crew has a quest record and its step 5 is done. No RPC reads it |
+| cursors | The crew has no quest record, or its step 4 is done |
+| week, plus | The founding week and m3llo+, kept with the inactive Crew history gate. No RPC reads them |
+
+The OG badge (section 3.5) is the user's, not the crew's, so `giftOpen` does
+not decide it.
 
 Opening is the owner's moment on the device. The server checks only that the
 step is done, so a gift works on a device where it was never opened.
@@ -112,24 +116,43 @@ The random code keeps working. The invite modal shares the custom link first.
 
 How chat uses them is in `TEXT-CHAT.md`.
 
-### 3.4 Founding week
+### 3.4 Cursors
 
-The Crew history weeks that overlap the first 7 days after `made_ms` never
-lock, for every member, once step 4 is done (`CREW-FEED-ZONES.md` section 7).
-That is one week, or two when the crew was made late in a UTC week. The
-payload marks such a week `founding`.
+| Item | Value |
+|---|---|
+| The cursors | Ten cursors of Kenney's Cursor Pack 1.1 (CC0, Outline style), in `CursorCatalog` |
+| Who | A user has them while any crew they are in opens them (`giftOpen`, cursors). System, the cursor of the OS, is always there |
+| Stored | Nothing on the server. The choice is in the settings of the device (`cursor`) |
+| Crew state | `cursors`: the crew opens them. The sidebar state carries it too, so the client sees every crew of the user |
 
-### 3.5 The grant of step 5 (off)
+The first clip of a crew clears its cached crew state and sends `crew_gifts`
+(gift `cursors`) to the members who have the crew open.
 
-The server has a grant for step 5 that is off with the Crew history gate
-(`crewHistoryGate`, `CREW-FEED-ZONES.md` section 7.1). With the gate off,
-step 5 is marked done and sends `feed_changed`, and nothing is granted: no
-`user_plus` record is written and `plus_granted` stays empty.
+### 3.5 The OG badge
 
-With the gate on, every member at that moment gets a `user_plus/{user_id}`
-record of 30 days (`entitlements.go`), once per user.
+The badge belongs to the user, in every crew.
 
-### 3.6 Reports
+| Item | Value |
+|---|---|
+| Record | `og_badges/og` of the user: `crew_id`, `at_ms` (the crew whose step 5 gave it, and when), `hidden`. System-written, the user reads it |
+| Who | Every member of a crew (state 0 to 2) at the moment its step 5 is done. A member who joins later gets none from that crew |
+| Once | The write only creates: a user who has the badge keeps the first one, also after leaving that crew |
+| End | `ogBadgeGrantOpen` decides if step 5 still gives it. It is open: the end rule is not set |
+| Hide | `set_og_badge_hidden {hidden}`. The user keeps the badge. A user with no badge is refused (code 9) |
+| Crew state | A member has `og` while their badge is shown. `my_og_badge` is the caller's own badge: `shown`, `hidden` or empty. Both read the records of the members in one storage read |
+
+After step 5, and after a hide or a show, the open crews get `crew_gifts`
+(gift `og`), so the members load again.
+
+### 3.6 The m3llo+ grant of step 5 (off)
+
+The server has a m3llo+ grant for step 5 that is off with the Crew history
+gate (`crewHistoryGate`, `CREW-FEED-ZONES.md` section 7.1). With the gate off,
+no `user_plus` record is written and `plus_granted` stays empty. With the gate
+on, every member at that moment gets a `user_plus/{user_id}` record of 30 days
+(`entitlements.go`), once per user. The OG badge does not use it.
+
+### 3.7 Reports
 
 `report_crew_media {crew_id, kind, name?}` records a report of an uploaded
 banner or a crew emoji in `media_reports/{id}`. A member reports from the
@@ -144,7 +167,7 @@ absent for a crew with no record and after `ends_ms`.
 |---|---|
 | `owner_id`, `made_ms`, `ends_ms` | From the record |
 | `steps` | From the record |
-| `gifts` | What each gift holds now: `banner_url`, `banner_game_id`, `invite_name`, `emoji_count`, `first_emoji_url`, `founding_weeks`. The server also sends `plus_granted`; the client does not read it |
+| `gifts` | What each gift holds now: `banner_url`, `banner_game_id`, `invite_name`, `emoji_count`, `first_emoji_url`. The server also sends `founding_weeks` and `plus_granted`; the client does not read them |
 
 The server still picks its `stage` while `quests` is present, and keeps the
 Stage entry in Clips, so the Stage is ready the moment the card goes.
@@ -154,20 +177,24 @@ Stage entry in Clips, so the Stage is ready the moment the card goes.
 The card stands on the Stage after a live stream and ahead of the server's
 Stage (`CREW-FEED-ZONES.md` section 2).
 
-- A gift track of four tiles on top, then the five step rows.
-- A gift that is not open shows `DROP 1` to `DROP 4`. An open gift shows its
-  name: BANNER, INVITE LINK, CREW EMOJI, FIRST WEEK.
+- A gift track of five tiles on top, the last one big, then the five step
+  rows.
+- A gift that is not open shows `DROP 1` to `DROP 5`. An open gift shows its
+  name: BANNER, INVITE LINK, CREW EMOJI, CURSORS, OG BADGE.
 - A gift is `locked` (its step is not done), `ready` (done, not opened) or
   `open`.
 - Only the owner opens a gift. A member sees a gift open once it holds
-  content (a banner, a name, an emoji), and ready before that.
+  content (a banner, a name, an emoji), and ready before that. The cursors
+  and the badge are open for a member once their step is done.
+- An open tile draws the gift: the banner, the link icon, the first emoji,
+  a cursor, the viewer's avatar with the badge. An open banner or emoji gift
+  with nothing in it draws a banner outline or the emoji icon.
 - A done row shows what happened: the crew name, who joined, who was in the
   call and the channel, who clipped and the game, the session length.
 - An open row has its action: Invite, Start voice, the clip key, or Settings.
 
-The card goes when every step is done and, for the owner, the four gifts are
-opened. The client does not read a key of step 5 in the sealed store. It goes
-for everyone when the server stops sending `quests`.
+The card goes when every step is done and, for the owner, the five gifts are
+opened. It goes for everyone when the server stops sending `quests`.
 
 ## 6. The sealed gift
 
@@ -179,7 +206,8 @@ A ready gift opens with the sealed reveal in the centre of the feed
 | Banner | `QUEST · CREW MADE` | The crew name, the date | A banner preview | Game art, Upload |
 | Link | `QUEST · A FRIEND JOINS` | Who joined, who invited them | The suggested link | Set the link |
 | Emoji | `QUEST · FIRST CALL` | Who was in the call, the guests, the channel | Five empty slots | Add emoji |
-| Week | `QUEST · FIRST CLIP` | Who clipped, the game | The week, `W45` | none |
+| Cursors | `QUEST · FIRST CLIP` | Who clipped, the game | Five of the cursors | Pick a cursor (Settings, PROFILE) |
+| OG badge | `QUEST · FIRST SESSION` | The length and the game, who played | The viewer's avatar with the badge | none |
 
 - The opened state is per device and per gift: the key
   `quest:{step}:{crew_id}` in the sealed store (`SEALED-REVEAL.md` section 4).
@@ -197,6 +225,14 @@ A ready gift opens with the sealed reveal in the centre of the feed
   emoji, each with Remove for the adder and the owner.
 - **Crew header.** 88 px with the banner, a band of it at `center 30%` under a
   black wash, the crew name over it.
+- **The OG badge.** A gold ribbon with "OG" on the top of the avatar
+  (`og_ribbon.slint`). Its top is the top of the avatar, so it takes no
+  space. Its ends go a little past the sides of the avatar and fold back.
+  It shows only on a big avatar: the control bar, chat, the You strip and
+  Settings. Never in a recap, the voice list or a row of small avatars.
+- **Settings, PROFILE.** `Show my OG badge`, for a user who has the badge.
+  Then the Cursor row: System and the ten cursors. Until a crew of the user
+  opens them, a cursor is dim, takes no press, and the row says so.
 
 ## 8. Test hooks
 
@@ -211,20 +247,27 @@ A ready gift opens with the sealed reveal in the centre of the feed
 An `e2e` build reads the image pickers' file from `MELLO_E2E_PICK_FILE`
 instead of a dialog.
 
+`MELLO_OG_RIBBON=b` starts the client with the second look of the ribbon:
+straight ends instead of ends that follow the corners of the avatar.
+
 ## 9. Tests
 
 - Go: `crew_quests_test.go` (the record, each writer, the window, the call
   rules), `crew_gifts_test.go` (each gift, `giftOpen`, the invite name rules,
-  the grant of step 5 with the gate on, reports), `crew_history_gate_test.go`
-  (step 5 grants nothing with the gate off), `admin_media_reports_test.go`,
+  the m3llo+ grant of step 5 with the gate on, reports),
+  `crew_history_gate_test.go` (step 5 grants no m3llo+ with the gate off),
+  `crew_founders_test.go` (the OG badge, its hide, the cursors in crew
+  state), `admin_media_reports_test.go`,
   `guest_sessions_test.go` (`report_invite_step`: the first report wins, a
   client session is refused, no `feed_changed`).
-- Harness: `client/src/flow_tests/quests.rs`.
-- Previews: `PreviewFeedQuests1-4`, `PreviewRevealQuest1-4`.
+- Harness: `client/src/flow_tests/quests.rs`, `client/src/cursor.rs`.
+- Previews: `PreviewFeedQuests1-7`, `PreviewRevealQuest1-5`,
+  `og_badge_preview.slint`, the cursor picker `Preview` and `PreviewLocked`.
 - Journey: `qa/journeys/feed-quests.ts` (flow FEED-13).
 
 ## 10. Out of scope
 
-- iOS shows no quest card. The iOS feed skips the Stage kind.
+- iOS shows no quest card. The iOS feed skips the Stage kind. iOS has no
+  badge and no cursors.
 - A crew emoji inside a sentence shows as `:name:` text.
 - A push or a desktop notification when a step is done.

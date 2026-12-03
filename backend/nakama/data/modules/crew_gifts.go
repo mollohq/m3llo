@@ -20,11 +20,14 @@ import (
 //	banner  crew made     always open
 //	link    a friend joins
 //	emoji   first call
-//	week    first clip    the founding week never locks in Crew history
-//	plus    first session m3llo+ for 30 days for every member
+//	cursors first clip    the cursors, for every member (gift 4)
+//	og      first session the OG badge of each member, per user (og_badge.go)
 //
 // A crew made before quests shipped has no record. It gets the banner, the
-// link and the emoji at once, and no week and no m3llo+.
+// link, the emoji and the cursors at once, and gives no OG badge.
+//
+// week (the founding week) and plus (m3llo+ for 30 days) were gifts 4 and 5.
+// They stay with the inactive Crew history gate (crew_history_gate.go).
 
 const (
 	giftBanner = "banner"
@@ -754,7 +757,8 @@ func CrewEmojiRemoveRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, 
 }
 
 // ---------------------------------------------------------------------------
-// Gift 4: the founding week
+// The founding week (once gift 4). It stays with the inactive Crew history
+// gate: with the gate off every week is open.
 // ---------------------------------------------------------------------------
 
 // foundingWeeks are the starts of the Crew history weeks that overlap the

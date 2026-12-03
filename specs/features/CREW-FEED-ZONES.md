@@ -196,8 +196,9 @@ With the gate on, the server sends a viewer with no live `user_plus` record
 - A locked week shows nothing of a game session. A locked week with game
   sessions and no recap, clip or stream is not sent.
 - The founding week of a crew is open for every member once its quest step 4
-  is done: the weeks that overlap the first 7 days of the crew
-  (`CREW-QUESTS.md` section 3.4). Such a week carries `founding: true`.
+  is done: the weeks that overlap the first 7 days of the crew. Such a week
+  carries `founding: true`. It is not a quest gift now: gift 4 is the cursors
+  (`CREW-QUESTS.md` section 3.4).
 - For a locked week the server reads the clip count and the session count
   from the week rollup and the teaser clips. It reads no clip and no session
   row of the week.
