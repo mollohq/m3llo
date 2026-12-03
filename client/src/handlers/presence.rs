@@ -218,6 +218,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 state.counts.total,
                 state.voice_channels.len()
             );
+            note_cursors(ctx, &state.crew_id, state.cursors);
 
             let crews = ctx.app.get_crews();
             // The crew emoji of the active crew, kept after the crews.
@@ -551,7 +552,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                         .collect();
                     ctx.app
                         .set_members(Rc::new(slint::VecModel::from(member_data)).into());
-                    apply_founders(ctx, members, &local_uid);
+                    apply_og(ctx, members, &state.my_og_badge);
                     crate::callbacks::refresh_mention_members(ctx);
                     super::clip::rebuild_roster_cards(ctx);
                 }
@@ -644,6 +645,9 @@ pub fn handle(ctx: &AppContext, event: Event) {
             let mut catchup_requests: Vec<String> = Vec::new();
 
             for sc in &sidebar_crews {
+                ctx.cursor_crews
+                    .borrow_mut()
+                    .insert(sc.crew_id.clone(), sc.cursors);
                 let c = if let Some(c) = updated.iter_mut().find(|c| c.id == sc.crew_id.as_str()) {
                     c
                 } else {
@@ -835,6 +839,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 }
             }
             crate::converters::sync_crews(&ctx.app, updated);
+            refresh_cursor_lock(ctx);
 
             for crew_id in catchup_requests {
                 let _ = ctx.cmd_tx.send(Command::CrewCatchup {
@@ -958,25 +963,49 @@ fn stream_line(tr: &crate::Tr<'_>, streamer: &str, title: &str) -> slint::Shared
     }
 }
 
-/// The founders of the active crew carry the OG badge (crew quests gift 5):
-/// on the viewer's own avatar (`OgBadge.me`) and on their chat rows.
-fn apply_founders(
-    ctx: &AppContext,
-    members: &[mello_core::crew_state::CrewMember],
-    local_uid: &str,
-) {
-    let founders: std::collections::HashSet<String> = members
+/// The OG badge (crew quests gift 5) is the user's, the same in every crew.
+/// The viewer's own badge comes from crew state (`my_og_badge`): the control
+/// bar, the You strip, Settings and its switch. The members who show it get
+/// it on their chat rows.
+fn apply_og(ctx: &AppContext, members: &[mello_core::crew_state::CrewMember], my_og_badge: &str) {
+    let og = ctx.app.global::<crate::OgBadge>();
+    og.set_me(my_og_badge == "shown");
+    og.set_has(!my_og_badge.is_empty());
+    og.set_hidden(my_og_badge == "hidden");
+    let shown: std::collections::HashSet<String> = members
         .iter()
-        .filter(|m| m.founder)
+        .filter(|m| m.og)
         .map(|m| m.user_id.clone())
         .collect();
-    ctx.app
-        .global::<crate::OgBadge>()
-        .set_me(founders.contains(local_uid));
-    let changed = *ctx.founders.borrow() != founders;
-    if changed {
-        log::info!("[og] {} founders in the active crew", founders.len());
-        *ctx.founders.borrow_mut() = founders;
+    if *ctx.og_members.borrow() != shown {
+        log::info!(
+            "[og] {} members show the badge in the active crew",
+            shown.len()
+        );
+        *ctx.og_members.borrow_mut() = shown;
         super::chat::refresh_chat_ui(ctx);
+    }
+}
+
+/// Note what a crew says of the cursors (crew quests gift 4) and unlock them
+/// while any crew of the user opens them. System is always there.
+pub(crate) fn note_cursors(ctx: &AppContext, crew_id: &str, open: bool) {
+    ctx.cursor_crews
+        .borrow_mut()
+        .insert(crew_id.to_string(), open);
+    refresh_cursor_lock(ctx);
+}
+
+/// Unlock the cursors while any crew in the crews list opens them.
+pub(crate) fn refresh_cursor_lock(ctx: &AppContext) {
+    let crews = ctx.app.get_crews();
+    let map = ctx.cursor_crews.borrow();
+    let unlocked = (0..crews.row_count())
+        .filter_map(|i| crews.row_data(i))
+        .any(|c| map.get(c.id.as_str()).copied().unwrap_or(false));
+    let cat = ctx.app.global::<crate::CursorCatalog>();
+    if cat.get_unlocked() != unlocked {
+        log::info!("[cursors] unlocked={unlocked}");
+        cat.set_unlocked(unlocked);
     }
 }

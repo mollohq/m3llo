@@ -469,6 +469,16 @@ pub fn wire(ctx: &AppContext) {
             settings.save();
         });
     }
+    // Settings, Profile: show or hide the user's own OG badge in every crew
+    // (crew quests gift 5). The server keeps the choice with the badge.
+    {
+        let tx = ctx.cmd_tx.clone();
+        ctx.app
+            .global::<crate::OgBadge>()
+            .on_show_changed(move |show| {
+                let _ = tx.send(Command::SetOgBadgeHidden { hidden: !show });
+            });
+    }
     // The cursor of the main window (cursor.rs). It applies at once.
     {
         let s = ctx.settings.clone();

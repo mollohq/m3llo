@@ -2,7 +2,9 @@ import { Theme } from "../theme.slint";
 import { CutButtonShape } from "cut.slint";
 
 // ============================================================
-//  The cursor choice of Settings (GENERAL, APPEARANCE). A first try.
+//  The cursor choice of Settings (PROFILE). A first try. Gift 4 of the
+//  crew quests: a crew opens the cursors with its first clip, and a user
+//  has them while any crew they are in opens them. System is always there.
 //
 //  The pictures are ten cursors of Kenney's Cursor Pack 1.1 (CC0,
 //  ../cursors/License.txt), in the "Outline" style: the black edge keeps
@@ -25,6 +27,9 @@ export struct CursorOption {
 }
 
 export global CursorCatalog {
+    /// A crew of the user opens the cursors (crew state `cursors`). Rust
+    /// sets it. Until then only System can be picked.
+    in-out property <bool> unlocked: false;
     out property <[CursorOption]> options: [
         // The name of a cursor picture.
         { id: "tool_sword_a", name: @tr("SWORD"), image: @image-url("../cursors/tool_sword_a.svg"), hot-x: 3, hot-y: 3 },
@@ -56,7 +61,11 @@ component CursorTile inherits Rectangle {
     in property <image> picture;
     in property <bool> has-picture: true;
     in property <bool> selected: false;
+    /// Not open yet: the picture is dim and the tile does not take a click.
+    in property <bool> locked: false;
     callback clicked();
+
+    property <bool> hover: ta.has-hover && !root.locked;
 
     height: 76px;
     background: transparent;
@@ -65,7 +74,7 @@ component CursorTile inherits Rectangle {
         width: parent.width;
         height: parent.height;
         n: Theme.cut;
-        fill: root.selected ? Theme.action-line : (ta.has-hover ? Theme.graphic-med : Theme.graphic-light);
+        fill: root.selected ? Theme.action-line : (root.hover ? Theme.graphic-med : Theme.graphic-light);
     }
     CutButtonShape {
         width: parent.width;
@@ -74,7 +83,7 @@ component CursorTile inherits Rectangle {
         inset: Theme.keyline;
         fill: Theme.bg-app;
     }
-    if root.selected || ta.has-hover: CutButtonShape {
+    if root.selected || root.hover: CutButtonShape {
         width: parent.width;
         height: parent.height;
         n: Theme.cut;
@@ -89,6 +98,7 @@ component CursorTile inherits Rectangle {
         height: 32px;
         x: (parent.width - self.width) / 2;
         y: 12px;
+        opacity: root.locked ? 0.3 : 1;
     }
 
     Text {
@@ -97,7 +107,7 @@ component CursorTile inherits Rectangle {
         font-size: Theme.font-xs;
         font-weight: Theme.weight-label;
         letter-spacing: Theme.track-label;
-        color: root.selected ? Theme.text-primary : Theme.text-secondary;
+        color: root.selected ? Theme.text-primary : root.locked ? Theme.text-tertiary : Theme.text-secondary;
         width: parent.width;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -111,6 +121,8 @@ component CursorTile inherits Rectangle {
         accessible-label: root.name;
         accessible-checkable: true;
         accessible-checked: root.selected;
+        accessible-enabled: !root.locked;
+        enabled: !root.locked;
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -150,12 +162,15 @@ export component CursorPicker inherits Rectangle {
         name: option.name;
         picture: option.image;
         selected: root.selected == option.id;
+        locked: !CursorCatalog.unlocked;
         clicked => { root.picked(option.id); }
     }
 }
 
 // The picker on the ground of the Settings content, with the wand in use.
 export component Preview inherits Rectangle {
+    in property <bool> unlocked: true;
+    init => { CursorCatalog.unlocked = root.unlocked; }
     width: 760px;
     height: picker.height + 2 * Theme.pad;
     background: Theme.surface;
@@ -164,6 +179,9 @@ export component Preview inherits Rectangle {
         x: Theme.pad;
         y: Theme.pad;
         width: parent.width - 2 * Theme.pad;
-        selected: "tool_wand";
+        selected: root.unlocked ? "tool_wand" : "";
     }
 }
+
+// No crew of the user has done its first clip: only System can be picked.
+export component PreviewLocked inherits Preview { unlocked: false; }

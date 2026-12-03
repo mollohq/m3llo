@@ -559,6 +559,26 @@ export component PreviewFeedQuests6 inherits Panel {
     };
 }
 
+/// Quests 7 · The owner opened the banner and the emoji and set neither:
+/// each tile draws its fallback (Bob's note, 2026-12-03).
+export component PreviewFeedQuests7 inherits Panel {
+    zones: {
+        you: Crew.bob,
+        stage: "quests", quest-count: "3 / 5", quest-fill: 0.5,
+        quest-gifts: [
+            { key: "quest:made:c1", label: "BANNER", state: "open", content: "art" },
+            Q.link-open,
+            { key: "quest:call:c1", label: "CREW EMOJI", state: "open", content: "emoji" },
+            Q.cursors-locked, Q.badge-locked,
+        ],
+        quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-todo, Q.session-todo],
+        board: "tabs",
+        today-big: { value: "34", unit: "min", label: "HANGOUT" },
+        week-big: { value: "34", unit: "min", label: "HANGOUT" }, week-stats: Base.week-stats,
+        people: true, members: [Crew.bob, Crew.ida], open-seats: 3,
+    };
+}
+
 // ── The left column beside a tall board (Bob, v0.8.0, 2026-11-22) ──────
 //
 // A week with sessions and belts and no stream or clip: the board is three

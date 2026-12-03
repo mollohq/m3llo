@@ -23,8 +23,16 @@ import { Theme } from "../theme.slint";
 
 /// The badge state that Rust sets.
 export global OgBadge {
-    /// The signed-in user is a founder of the active crew.
+    /// The signed-in user shows the badge (crew state `my_og_badge`). The
+    /// badge is the user's: it is the same in every crew.
     in-out property <bool> me: false;
+    /// The user has the badge, shown or hidden: Settings, Profile has the
+    /// switch.
+    in-out property <bool> has: false;
+    /// The user hides the badge: no one sees it.
+    in-out property <bool> hidden: false;
+    /// The switch of Settings, Profile: show (true) or hide the badge.
+    callback show-changed(bool);
     /// Look B: straight ends.
     in-out property <bool> straight: false;
 }

@@ -124,25 +124,31 @@ mod tests {
         assert!(picture(h.app(), "tool_wand").is_some());
     }
 
-    /// A press on a tile of the GENERAL tab saves that cursor and marks the
-    /// tile. A press on SYSTEM saves the system cursor again.
-    #[test]
-    fn a_press_on_a_cursor_tile_saves_the_cursor() {
-        let mut h = Harness::new();
+    /// Open Settings on the PROFILE tab, scrolled down to the Cursor row.
+    fn profile_at_the_cursors(h: &mut Harness) {
         h.app().set_settings_open(true);
         h.pump();
-        h.click_label("GENERAL");
         // The Cursor row is under the fold of the page: scroll the page with
-        // the pointer on its first row.
-        let first_row = h.controls_labelled("Launch on system startup")[0].absolute_position();
+        // the pointer on the Language row.
+        let row = h.controls_labelled("Language")[0].absolute_position();
         h.app()
             .window()
             .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
-                position: slint::LogicalPosition::new(first_row.x + 10.0, first_row.y + 10.0),
+                position: slint::LogicalPosition::new(row.x + 10.0, row.y + 10.0),
                 delta_x: 0.0,
                 delta_y: -5000.0,
             });
         h.pump();
+    }
+
+    /// A press on a tile of the PROFILE tab saves that cursor and marks the
+    /// tile, once a crew opens the cursors. A press on SYSTEM saves the system
+    /// cursor again.
+    #[test]
+    fn a_press_on_a_cursor_tile_saves_the_cursor() {
+        let mut h = Harness::new();
+        h.app().global::<crate::CursorCatalog>().set_unlocked(true);
+        profile_at_the_cursors(&mut h);
 
         h.click_label("WAND");
         assert_eq!(h.settings().borrow().cursor, "tool_wand");
@@ -158,6 +164,23 @@ mod tests {
         h.click_label("SYSTEM");
         assert_eq!(h.settings().borrow().cursor, "");
         assert_eq!(checked(&h, "SYSTEM"), Some(true));
+    }
+
+    /// Until a crew opens the cursors, a cursor tile takes no press: System
+    /// is the one choice (crew quests gift 4).
+    #[test]
+    fn a_locked_cursor_tile_takes_no_press() {
+        let mut h = Harness::new();
+        profile_at_the_cursors(&mut h);
+        let wand = h.controls_labelled("WAND");
+        assert!(
+            wand.iter().all(|e| !e.accessible_enabled().unwrap_or(true)),
+            "a locked tile is not enabled"
+        );
+        assert!(h.controls_labelled("SYSTEM")[0]
+            .accessible_enabled()
+            .unwrap_or(true));
+        assert_eq!(h.settings().borrow().cursor, "");
     }
 
     /// Settings shows the saved cursor when it opens, and RESET TO DEFAULTS

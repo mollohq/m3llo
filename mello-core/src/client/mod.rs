@@ -904,6 +904,9 @@ impl Client {
             Command::SetInviteName { crew_id, name } => {
                 self.handle_set_invite_name(&crew_id, &name).await;
             }
+            Command::SetOgBadgeHidden { hidden } => {
+                self.handle_set_og_badge_hidden(hidden).await;
+            }
             Command::UploadCrewEmoji {
                 crew_id,
                 name,

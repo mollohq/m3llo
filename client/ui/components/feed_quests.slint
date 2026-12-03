@@ -17,6 +17,26 @@ import { SealedUi } from "./sealed.slint";
 //  Gift 4 is the cursors, gift 5 the OG badge.
 // ============================================================
 
+/// What an open gift with nothing in it draws: the banner gift with no
+/// banner (or art not loaded yet) is a banner-shaped outline, the emoji gift
+/// with no emoji is the emoji icon.
+component GiftFallback inherits Rectangle {
+    in property <string> content;
+    if root.content == "art": CutButtonShape {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 40px; height: 22px;
+        n: 6px;
+        stroke: Theme.text-primary;
+        stroke-width: 1.5px;
+    }
+    if root.content == "emoji": Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 30px; height: 30px;
+        source: @image-url("../icons/smile.svg");
+        colorize: Theme.text-primary;
+    }
+}
+
 /// One gift tile: a two-corner tile. Locked: dim cells. Ready: the field
 /// and, for the owner, the red key and a white keyline. Open: the gift.
 component GiftTile inherits Rectangle {
@@ -80,6 +100,10 @@ component GiftTile inherits Rectangle {
         Image { source: root.gift.art; width: parent.width; height: parent.height; image-fit: cover; }
         CutMask { width: parent.width; height: parent.height; n: root.n - 1px; corner: "tl"; fill: Theme.graphic-med; }
         CutMask { width: parent.width; height: parent.height; n: root.n - 1px; corner: "br"; fill: Theme.graphic-med; }
+    }
+    if root.open && (root.gift.content == "art" || root.gift.content == "emoji") && !root.gift.has-art: GiftFallback {
+        width: parent.width; height: parent.height;
+        content: root.gift.content;
     }
     if root.open && root.gift.content == "link": Image {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;

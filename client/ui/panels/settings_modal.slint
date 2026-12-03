@@ -7,7 +7,7 @@ import { AvatarCard } from "../components/avatar_card.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
 import { ZoneButton } from "../components/feed_board.slint";
-import { CursorPicker } from "../components/cursor_picker.slint";
+import { CursorPicker, CursorCatalog } from "../components/cursor_picker.slint";
 
 // ─── Reusable: Device Dropdown ─────────────────────────────────────────────
 export component DeviceDropdown inherits Rectangle {
@@ -752,8 +752,6 @@ component GeneralTab inherits VerticalLayout {
     in-out property <bool> auto-connect: false;
     in-out property <bool> minimize-on-join: false;
     in-out property <bool> hw-acceleration: true;
-    // The cursor in use: an id of `CursorCatalog`. "" is System.
-    in-out property <string> cursor: "";
     // HUD settings. The section shows only while the HUD ships
     // (hud_manager::HUD_AVAILABLE); it is off while the overlay is redesigned.
     in property <bool> hud-available: false;
@@ -766,7 +764,6 @@ component GeneralTab inherits VerticalLayout {
     callback setting-changed-auto-connect(bool);
     callback setting-changed-minimize-on-join(bool);
     callback setting-changed-hw-acceleration(bool);
-    callback setting-changed-cursor(string);
     callback setting-changed-hud-enabled(bool);
     callback setting-changed-hud-overlay-opacity(float);
     callback setting-changed-hud-clip-toasts(bool);
@@ -844,31 +841,6 @@ component GeneralTab inherits VerticalLayout {
                 toggled(v) => { setting-changed-hw-acceleration(v); }
             }
 
-            // The cursor of the main window (components/cursor_picker.slint).
-            VerticalLayout {
-                padding-top: 14px;
-                padding-bottom: 14px;
-                padding-left: 20px;
-                padding-right: 20px;
-                spacing: 14px;
-
-                Text {
-                    font-family: Theme.font-display;
-                    text: @tr("Cursor");
-                    font-size: 15px;
-                    font-weight: Theme.weight-display;
-                    color: Theme.text-primary;
-                    letter-spacing: 0.3px;
-                }
-
-                CursorPicker {
-                    selected: root.cursor;
-                    picked(id) => {
-                        root.cursor = id;
-                        setting-changed-cursor(id);
-                    }
-                }
-            }
         }
     }
 
@@ -1678,6 +1650,9 @@ component ProfileTab inherits VerticalLayout {
     callback language-selected(string);
     callback language-keep-clicked();
     callback language-restart-clicked();
+    // The cursor in use: an id of `CursorCatalog`. "" is System.
+    in-out property <string> cursor: "";
+    callback setting-changed-cursor(string);
 
     // ── PROFILE HEADER ──
     HorizontalLayout {
@@ -1695,8 +1670,7 @@ component ProfileTab inherits VerticalLayout {
                 muted: true;
                 size: 96px;
                 bg-color: Theme.bg-app;
-                // The OG badge of the active crew: Settings is for the
-                // account, and the badge is for a crew.
+                // The OG badge: the user's own, in every crew.
                 og: OgBadge.me;
             }
 
@@ -2041,6 +2015,51 @@ component ProfileTab inherits VerticalLayout {
             keep-name: root.language-keep-name;
             keep-clicked => { root.language-keep-clicked(); }
             restart-clicked => { root.language-restart-clicked(); }
+        }
+    }
+
+    // ── OG BADGE ── (gift 5 of the crew quests, og_ribbon.slint). Only for a
+    // user who has it. Off: no one sees it, and the user keeps it.
+    if OgBadge.has: ToggleRow {
+        title: @tr("Show my OG badge");
+        description: @tr("The gold OG on your avatar, in every crew");
+        checked: !OgBadge.hidden;
+        toggled(v) => { OgBadge.show-changed(v); }
+    }
+
+    // ── CURSOR ── The cursor of the main window
+    // (components/cursor_picker.slint).
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 14px;
+
+        Text {
+            font-family: Theme.font-display;
+            text: @tr("Cursor");
+            font-size: 15px;
+            font-weight: Theme.weight-display;
+            color: Theme.text-primary;
+            letter-spacing: 0.3px;
+        }
+
+        // Until a crew of the user posts its first clip.
+        if !CursorCatalog.unlocked: Text {
+            text: @tr("Your crew's first clip unlocks these");
+            font-family: Theme.font-body;
+            font-weight: Theme.weight-sentence;
+            font-size: 13px;
+            color: Theme.text-dim;
+        }
+
+        CursorPicker {
+            selected: root.cursor;
+            picked(id) => {
+                root.cursor = id;
+                setting-changed-cursor(id);
+            }
         }
     }
 }
@@ -4111,6 +4130,8 @@ export component SettingsModal inherits Rectangle {
                             language-selected(tag) => { root.setting-changed-language(tag); }
                             language-keep-clicked => { root.language-keep-clicked(); }
                             language-restart-clicked => { root.language-restart-clicked(); }
+                            cursor <=> root.cursor;
+                            setting-changed-cursor(id) => { root.setting-changed-cursor(id); }
                         }
 
                         general-tab := GeneralTab {
@@ -4122,14 +4143,12 @@ export component SettingsModal inherits Rectangle {
                             auto-connect <=> root.auto-connect;
                             minimize-on-join <=> root.minimize-on-join;
                             hw-acceleration <=> root.hw-acceleration;
-                            cursor <=> root.cursor;
                             setting-changed-start-on-boot(v) => { root.setting-changed-start-on-boot(v); }
                             setting-changed-start-minimized(v) => { root.setting-changed-start-minimized(v); }
                             setting-changed-close-to-tray(v) => { root.setting-changed-close-to-tray(v); }
                             setting-changed-auto-connect(v) => { root.setting-changed-auto-connect(v); }
                             setting-changed-minimize-on-join(v) => { root.setting-changed-minimize-on-join(v); }
                             setting-changed-hw-acceleration(v) => { root.setting-changed-hw-acceleration(v); }
-                            setting-changed-cursor(id) => { root.setting-changed-cursor(id); }
                             hud-enabled <=> root.settings-hud-enabled;
                             hud-overlay-opacity <=> root.settings-hud-overlay-opacity;
                             hud-clip-toasts <=> root.settings-hud-clip-toasts;

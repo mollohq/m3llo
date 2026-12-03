@@ -43,6 +43,12 @@ pub struct CrewState {
     /// Crew quests gift 3: the crew's own emoji, five at most.
     #[serde(default)]
     pub emoji: Vec<CrewEmoji>,
+    /// Gift 4 of the quests: the crew opens the cursors for its members.
+    #[serde(default)]
+    pub cursors: bool,
+    /// The caller's own OG badge: "shown", "hidden", or "" for none.
+    #[serde(default)]
+    pub my_og_badge: String,
 }
 
 /// The crew banner: the wide art of a game (`kind` "game", from the art
@@ -96,10 +102,10 @@ pub struct CrewMember {
     pub role: i32,
     #[serde(default)]
     pub presence: Option<UserPresence>,
-    /// The member was in the crew when step 5 of the quests was done: the
-    /// OG badge (CREW-QUESTS.md section 3.5).
+    /// The member shows the OG badge (CREW-QUESTS.md section 3.5). The
+    /// badge is the user's, the same in every crew.
     #[serde(default)]
-    pub founder: bool,
+    pub og: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -267,6 +273,9 @@ pub struct CrewSidebarState {
     pub idle: bool,
     #[serde(default)]
     pub sfu_enabled: bool,
+    /// Gift 4 of the quests, as in `CrewState`.
+    #[serde(default)]
+    pub cursors: bool,
 }
 
 // ---------------------------------------------------------------------------

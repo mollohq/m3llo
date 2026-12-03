@@ -2302,10 +2302,6 @@ msgid ""
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
-msgid "Cursor"
-msgstr ""
-
-#: client/ui/panels/settings_modal.slint
 msgid "HUD"
 msgstr ""
 
@@ -2518,6 +2514,22 @@ msgstr ""
 
 #: client/ui/panels/settings_modal.slint
 msgid "Language"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "Show my OG badge"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "The gold OG on your avatar, in every crew"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "Cursor"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "Your crew's first clip unlocks these"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
@@ -4116,9 +4128,9 @@ msgstr[1] ""
 msgid "Pick yours in Settings"
 msgstr ""
 
-#. step 5 gets it.
+#. users of m3llo and can show the badge.
 #: client/ui/tr.slint
-msgid "Everyone in the crew right now gets it"
+msgid "One of the first on m3llo. Wear it proud."
 msgstr ""
 
 #. {0} is the names, {n} is the count of guests.

@@ -1172,3 +1172,118 @@ fn the_card_goes_with_five_gifts_opened() {
     assert_eq!(z.stage.as_str(), "card", "the server's Stage is back");
     assert_eq!(z.quest_gifts.row_count(), 0);
 }
+
+/// An opened gift always draws something on its tile. A banner gift with no
+/// banner (or one whose art is not loaded) and an emoji gift with no emoji
+/// drew an empty tile, on origin/main too (Bob, 2026-12-03: "some opened
+/// gifts dont show any icon"). They draw their fallback.
+#[test]
+fn an_opened_gift_with_nothing_in_it_draws_its_fallback() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    mark_gifts_opened(&h, &["made", "friend", "call"]);
+    let steps = serde_json::json!({"friend": {"user_id": "u-ida"}, "call": {"user_ids": ["u-ida", "user-1"]}});
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", steps, serde_json::json!({})),
+    });
+    assert_eq!(
+        gift_states(&h),
+        ["open", "open", "open", "locked", "locked"]
+    );
+    let fallbacks = ElementHandle::find_by_element_type_name(h.app(), "GiftFallback").count();
+    assert_eq!(
+        fallbacks, 2,
+        "the banner and the emoji tile draw a fallback"
+    );
+}
+
+// ── The OG badge is the user's, and the cursors open with a crew ─────────────
+
+/// The OG badge state of the window: (me, has, hidden).
+fn og(h: &Harness) -> (bool, bool, bool) {
+    let g = h.app().global::<crate::OgBadge>();
+    (g.get_me(), g.get_has(), g.get_hidden())
+}
+
+fn cursors_open(h: &Harness) -> bool {
+    h.app().global::<crate::CursorCatalog>().get_unlocked()
+}
+
+fn og_state(badge: &str, members: &[(&str, bool)]) -> mello_core::crew_state::CrewState {
+    mello_core::crew_state::CrewState {
+        crew_id: "crew-0".into(),
+        members: Some(
+            members
+                .iter()
+                .map(|(id, og)| mello_core::crew_state::CrewMember {
+                    user_id: (*id).into(),
+                    username: (*id).into(),
+                    og: *og,
+                    ..Default::default()
+                })
+                .collect(),
+        ),
+        my_og_badge: badge.into(),
+        ..Default::default()
+    }
+}
+
+/// The viewer's own badge and the switch in Settings, Profile follow crew
+/// state. The switch hides the badge on the server, for every crew.
+#[test]
+fn the_own_badge_and_its_switch_follow_crew_state() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.app().set_settings_open(true);
+    h.app().set_settings_active_tab(0);
+    assert!(
+        h.controls_labelled("Show my OG badge").is_empty(),
+        "no badge, no switch"
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("shown", &[("user-1", true), ("u-ida", false)]),
+    });
+    assert_eq!(og(&h), (true, true, false), "me, has, hidden");
+    assert!(!h.controls_labelled("Show my OG badge").is_empty());
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
+    });
+    assert_eq!(
+        og(&h),
+        (false, true, true),
+        "a hidden badge is not on the own avatar, and the user keeps it"
+    );
+
+    h.commands();
+    h.app().global::<crate::OgBadge>().invoke_show_changed(true);
+    assert!(
+        h.commands()
+            .iter()
+            .any(|c| matches!(c, Command::SetOgBadgeHidden { hidden: false })),
+        "the switch shows the badge again on the server"
+    );
+}
+
+/// The cursors stay locked until a crew of the user opens them, from crew
+/// state or the sidebar. System is always there.
+#[test]
+fn the_cursors_unlock_when_a_crew_opens_them() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    assert!(!cursors_open(&h));
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("user-1", false)]),
+    });
+    assert!(!cursors_open(&h), "the crew has not done step 4");
+    h.emit(Event::SidebarUpdated {
+        crews: vec![mello_core::crew_state::CrewSidebarState {
+            crew_id: "crew-0".into(),
+            name: "Crew 0".into(),
+            cursors: true,
+            ..Default::default()
+        }],
+    });
+    assert!(cursors_open(&h), "a crew of the user opens the cursors");
+}

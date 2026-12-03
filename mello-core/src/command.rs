@@ -617,6 +617,11 @@ pub enum Command {
         crew_id: String,
         name: String,
     },
+    /// Show (`hidden` false) or hide the user's own OG badge in every crew
+    /// (`set_og_badge_hidden`). The active crew loads its state again.
+    SetOgBadgeHidden {
+        hidden: bool,
+    },
     /// Upload an emoji image (square, 128 px) and add it as `:name:`.
     UploadCrewEmoji {
         crew_id: String,

@@ -71,8 +71,8 @@ pub struct ChatConvertOptions<'a> {
     /// The card of a Looking to play ask, by ask id. `None` when the client
     /// has no state of the ask: the message is a system line then.
     pub ask_card: &'a dyn Fn(&str) -> Option<crate::LookingToPlayCardData>,
-    /// The founders of the crew: their rows carry the OG badge.
-    pub founders: &'a std::collections::HashSet<String>,
+    /// The members who show the OG badge: their rows carry it.
+    pub og_members: &'a std::collections::HashSet<String>,
 }
 
 /// `color` as `#rrggbb` for a `<font color>` tag in styled text.
@@ -273,7 +273,7 @@ pub fn chat_messages_to_slint(
             })
             .collect();
 
-        let sender_og = opts.founders.contains(d.sender_id.as_str());
+        let sender_og = opts.og_members.contains(d.sender_id.as_str());
         out.push(ChatMessageData {
             message_id: d.message_id.into(),
             sender_id: d.sender_id.into(),

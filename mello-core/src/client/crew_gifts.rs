@@ -155,6 +155,20 @@ impl super::Client {
         }
     }
 
+    /// The user's own OG badge, shown or hidden in every crew. The active
+    /// crew loads its state again, which carries the badge as the server has
+    /// it now, also after a failure.
+    pub(super) async fn handle_set_og_badge_hidden(&self, hidden: bool) {
+        let payload = serde_json::json!({ "hidden": hidden });
+        match self.nakama.rpc("set_og_badge_hidden", &payload).await {
+            Ok(_) => log::info!("[og] badge hidden={hidden}"),
+            Err(e) => log::warn!("[og] set hidden={hidden} failed: {e}"),
+        }
+        if let Some(crew_id) = self.nakama.active_crew_id().map(str::to_string) {
+            self.handle_set_active_crew(&crew_id).await;
+        }
+    }
+
     pub(super) async fn handle_upload_crew_emoji(
         &self,
         crew_id: &str,

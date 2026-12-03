@@ -856,9 +856,9 @@ export global Tr {
     }
     /// Under the cursors of quest gift 4.
     out property <string> quest-cursors-line: @tr("Pick yours in Settings");
-    /// Under the OG badge of quest gift 5: every member in the crew at
-    /// step 5 gets it.
-    out property <string> quest-badge-line: @tr("Everyone in the crew right now gets it");
+    /// Under the OG badge of quest gift 5: the user is one of the first
+    /// users of m3llo and can show the badge.
+    out property <string> quest-badge-line: @tr("One of the first on m3llo. Wear it proud.");
     /// The people of the first call and the guests: {0} is the names
     /// ("You and Ida, +1 guest").
     pure public function quest-call-guests(names: string, guests: int) -> string {
