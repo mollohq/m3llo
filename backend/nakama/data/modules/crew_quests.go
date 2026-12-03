@@ -38,10 +38,6 @@ type CrewQuests struct {
 	Steps   CrewQuestsSteps `json:"steps"`
 	// PlusGranted lists the members who got m3llo+ from this crew's step 5.
 	PlusGranted []string `json:"plus_granted,omitempty"`
-	// Founders lists the members of the crew at the moment step 5 was done.
-	// Each one carries the OG badge of this crew (gift 5). Written once, with
-	// the step.
-	Founders []string `json:"founders,omitempty"`
 	// InviteCopiedMs is the first copy of an invite link, for the funnel.
 	InviteCopiedMs int64 `json:"invite_copied_ms,omitempty"`
 	// The invite page, for the funnel. None is a step, and each is the first
@@ -382,22 +378,17 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		UserIDs:    ids,
 		Names:      names,
 	}
-	// Gift 5, the OG badge: the members at this moment are the founders of
-	// the crew. They are read before the write, and written with the step.
-	founders, err := crewMembersAll(ctx, nk, crewID)
+	// Gift 5, the OG badge: the members at this moment get it (og_badge.go).
+	members, err := crewMembersAll(ctx, nk, crewID)
 	if err != nil {
-		logger.Warn("crew_quests founders of crew %s: %v", crewID, err)
+		logger.Warn("crew_quests members of crew %s for the og badge: %v", crewID, err)
 	}
 	done := questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
-		if !setQuestSession(&q.Steps, gs) {
-			return false
-		}
-		q.Founders = founders
-		return true
+		return setQuestSession(&q.Steps, gs)
 	})
-	if done && len(founders) > 0 {
+	if done && grantOgBadges(ctx, logger, nk, crewID, members, time.Now().UnixMilli()) > 0 {
 		InvalidateCrewState(crewID)
-		pushCrewGiftsChanged(ctx, logger, nk, crewID, "founders")
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftOG)
 	}
 	// Gift 5 (m3llo+ for every member at this moment) only while the Crew
 	// history gate is on. With the gate off every member reads Crew history,
@@ -432,17 +423,4 @@ func crewMembersAll(ctx context.Context, nk runtime.NakamaModule, crewID string)
 		}
 		cursor = next
 	}
-}
-
-// isCrewFounder says if the user is in the founders of the record.
-func isCrewFounder(q *CrewQuests, userID string) bool {
-	if q == nil {
-		return false
-	}
-	for _, id := range q.Founders {
-		if id == userID {
-			return true
-		}
-	}
-	return false
 }

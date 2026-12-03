@@ -191,11 +191,17 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 	onlineCount := 0
 	callerRole := 2 // default to member if not found
 	var memberInfos []*CrewMemberInfo
-	// The quest record: the founders carry the OG badge (gift 5), and step 4
-	// opens the cursors (gift 4).
+	// Step 4 of the quests opens the cursors (gift 4).
 	quests, _ := readCrewQuests(ctx, nk, crewID)
+	// The OG badges of the members (gift 5), in one read.
+	var badges map[string]OgBadge
 	if includeMembers {
 		memberInfos = make([]*CrewMemberInfo, 0, len(members))
+		ids := make([]string, 0, len(members))
+		for _, m := range members {
+			ids = append(ids, m.GetUser().GetId())
+		}
+		badges = readOgBadges(ctx, nk, ids)
 	}
 	for _, m := range members {
 		u := m.GetUser()
@@ -213,7 +219,7 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 				Avatar:   u.GetAvatarUrl(),
 				Role:     int(m.GetState().GetValue()),
 				Presence: p,
-				OG:       false,
+				OG:       ogShown(badges, u.GetId()),
 			})
 		}
 	}
@@ -334,6 +340,9 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 		InvitePolicy:   invitePolicy,
 		SFUEnabled:     sfuEnabledForCrew(ctx, nk, crewID),
 		Cursors:        giftOpen(quests, giftCursors),
+	}
+	if includeMembers && callerID != "" {
+		state.MyOGBadge = ogState(badges, callerID)
 	}
 	profile, _ := readCrewProfile(ctx, nk, crewID)
 	state.Banner = profile.Banner

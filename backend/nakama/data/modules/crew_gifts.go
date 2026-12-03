@@ -35,6 +35,8 @@ const (
 	// giftCursors is gift 4 of the quests now. giftWeek (the founding week)
 	// stays with the inactive Crew history gate.
 	giftCursors = "cursors"
+	// giftOG is gift 5, the OG badge (og_badge.go).
+	giftOG = "og"
 )
 
 // giftOpen reports whether a gift is unlocked for a crew with record q (nil
