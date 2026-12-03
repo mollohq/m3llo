@@ -360,9 +360,14 @@ func questsMarkClip(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 		ClipperName: clip.ClipperName,
 		Game:        clip.Game,
 	}
-	questsMark(ctx, logger, nk, crewID, questStepClip, func(q *CrewQuests) bool {
+	done := questsMark(ctx, logger, nk, crewID, questStepClip, func(q *CrewQuests) bool {
 		return setQuestClip(&q.Steps, c)
 	})
+	// Gift 4: crew state opens the cursors. The open crew loads it again.
+	if done {
+		InvalidateCrewState(crewID)
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftCursors)
+	}
 }
 
 // questsMarkSession is called when a game_session event is stored.

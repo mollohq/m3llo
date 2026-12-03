@@ -32,6 +32,9 @@ const (
 	giftEmoji  = "emoji"
 	giftWeek   = "week"
 	giftPlus   = "plus"
+	// giftCursors is gift 4 of the quests now. giftWeek (the founding week)
+	// stays with the inactive Crew history gate.
+	giftCursors = "cursors"
 )
 
 // giftOpen reports whether a gift is unlocked for a crew with record q (nil
@@ -46,6 +49,8 @@ func giftOpen(q *CrewQuests, gift string) bool {
 		return q == nil || q.Steps.Call != nil
 	case giftWeek:
 		return q != nil && q.Steps.Clip != nil
+	case giftCursors:
+		return q == nil || q.Steps.Clip != nil
 	case giftPlus:
 		return q != nil && q.Steps.Session != nil
 	}
