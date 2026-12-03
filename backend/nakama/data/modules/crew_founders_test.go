@@ -2,32 +2,52 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/heroiclabs/nakama-common/api"
 )
 
-// Gift 5 of the quests: the OG badge. Every member of the crew at the moment
-// step 5 is done is a founder of that crew. A member who joins later is not.
-// The tests use the default of crewHistoryGate (off): the badge has nothing
-// to do with the inactive m3llo+ grant.
+// Gift 5 of the quests: the OG badge. It belongs to the user. Every member of
+// a crew at the moment its step 5 is done gets the badge, once, and keeps it
+// in every crew, also after leaving that crew. A member who joins later gets
+// none from that crew. The tests use the default of crewHistoryGate (off):
+// the badge has nothing to do with the inactive m3llo+ grant.
 
-func founderFlags(t *testing.T, nk *fakeQuestsNk, crewID string) map[string]bool {
+// ogBadgeT is the badge record of a user, or nil.
+func ogBadgeT(t *testing.T, nk *fakeQuestsNk, userID string) *OgBadge {
+	t.Helper()
+	nk.mu.Lock()
+	v, ok := nk.storage[fakeStorageKey(OgBadgeCollection, OgBadgeKey, userID)]
+	nk.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	var b OgBadge
+	if err := json.Unmarshal([]byte(v), &b); err != nil {
+		t.Fatal(err)
+	}
+	return &b
+}
+
+// ogFlags is the OG flag of each member in the crew state of crewID, as
+// viewer sees it.
+func ogFlags(t *testing.T, nk *fakeQuestsNk, crewID, viewer string) (map[string]bool, *CrewState) {
 	t.Helper()
 	InvalidateCrewState(crewID)
-	st, err := ComputeCrewState(context.Background(), testLogger(), nk, crewID, true, "own")
+	st, err := ComputeCrewState(context.Background(), testLogger(), nk, crewID, true, viewer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]bool{}
 	for _, m := range st.Members {
-		out[m.UserID] = m.Founder
+		out[m.UserID] = m.OG
 	}
-	return out
+	return out, st
 }
 
-func TestFirstSessionMakesEveryMemberAFounder(t *testing.T) {
+func TestFirstSessionGivesEveryMemberTheBadge(t *testing.T) {
 	nk := giftsCrew(t)
 	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
 	nk.addMember("gc", "asker", "Asker")
@@ -35,14 +55,17 @@ func TestFirstSessionMakesEveryMemberAFounder(t *testing.T) {
 
 	questsMarkSession(context.Background(), testLogger(), nk, "gc", 1, GameSessionData{GameID: "g", GameName: "CS2", DurationMin: 40, PlayerIDs: []string{"own"}, PlayerNames: []string{"b0bben"}})
 
-	q := readQuestsT(t, nk, "gc")
-	if q.Steps.Session == nil {
-		t.Fatal("step 5 is not done")
+	for _, u := range []string{"own", "ida"} {
+		b := ogBadgeT(t, nk, u)
+		if b == nil || b.CrewID != "gc" || b.AtMs == 0 || b.Hidden {
+			t.Fatalf("badge of %s = %+v, want one from gc, shown", u, b)
+		}
 	}
-	if strings.Join(q.Founders, ",") != "own,ida" {
-		t.Fatalf("founders = %v, want [own ida]", q.Founders)
+	if ogBadgeT(t, nk, "asker") != nil {
+		t.Fatal("a join request got the badge")
 	}
 	// The m3llo+ code stays inactive.
+	q := readQuestsT(t, nk, "gc")
 	if len(q.PlusGranted) != 0 {
 		t.Fatalf("plus_granted = %v, want empty", q.PlusGranted)
 	}
@@ -51,34 +74,97 @@ func TestFirstSessionMakesEveryMemberAFounder(t *testing.T) {
 			t.Fatalf("a user_plus record was written: %s", k)
 		}
 	}
+	got, st := ogFlags(t, nk, "gc", "own")
+	if !got["own"] || !got["ida"] || got["asker"] {
+		t.Fatalf("og flags = %v, want own and ida", got)
+	}
+	if st.MyOGBadge != "shown" {
+		t.Fatalf("my_og_badge = %q, want shown", st.MyOGBadge)
+	}
 }
 
-func TestALaterMemberIsNoFounder(t *testing.T) {
+func TestALaterMemberGetsNoBadgeFromThatCrew(t *testing.T) {
 	nk := giftsCrew(t)
 	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
 	ctx := context.Background()
 
 	questsMarkSession(ctx, testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
 	nk.addMember("gc", "late", "Late")
-	// A second session does not write the step again, so the list stays.
 	questsMarkSession(ctx, testLogger(), nk, "gc", 2, GameSessionData{GameID: "g"})
 
-	q := readQuestsT(t, nk, "gc")
-	if strings.Join(q.Founders, ",") != "own,ida" {
-		t.Fatalf("founders = %v, want [own ida]", q.Founders)
+	if ogBadgeT(t, nk, "late") != nil {
+		t.Fatal("a member who joined after step 5 got the badge")
 	}
-	got := founderFlags(t, nk, "gc")
+	got, st := ogFlags(t, nk, "gc", "late")
 	if !got["own"] || !got["ida"] || got["late"] {
-		t.Fatalf("founder flags = %v, want own and ida only", got)
+		t.Fatalf("og flags = %v, want own and ida only", got)
+	}
+	if st.MyOGBadge != "" {
+		t.Fatalf("my_og_badge of the late member = %q, want empty", st.MyOGBadge)
 	}
 }
 
-func TestNoFounderBeforeStep5(t *testing.T) {
+func TestNoBadgeBeforeStep5(t *testing.T) {
 	nk := giftsCrew(t)
 	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
-	got := founderFlags(t, nk, "gc")
+	got, _ := ogFlags(t, nk, "gc", "own")
 	if len(got) != 2 || got["own"] || got["ida"] {
-		t.Fatalf("founder flags = %v, want two members and no founder", got)
+		t.Fatalf("og flags = %v, want two members and no badge", got)
+	}
+}
+
+// The badge is the user's: it shows in a crew where the user was not there
+// at step 5, and it stays after the user leaves the crew it came from.
+func TestTheBadgeGoesWithTheUserToEveryCrew(t *testing.T) {
+	nk := giftsCrew(t)
+	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
+	nk.groups["c2"] = &api.Group{Id: "c2", Name: "second"}
+	nk.addMember("c2", "mira", "Mira")
+	nk.setRole("c2", "mira", 0)
+	nk.addMember("c2", "ida", "Ida")
+	ctx := context.Background()
+
+	questsMarkSession(ctx, testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
+	got, st := ogFlags(t, nk, "c2", "ida")
+	if !got["ida"] || got["mira"] {
+		t.Fatalf("og flags in the second crew = %v, want ida only", got)
+	}
+	if st.MyOGBadge != "shown" {
+		t.Fatalf("ida's own badge in the second crew = %q, want shown", st.MyOGBadge)
+	}
+
+	// ida leaves the crew the badge came from.
+	var left []*api.GroupUserList_GroupUser
+	for _, m := range nk.members["gc"] {
+		if m.GetUser().GetId() != "ida" {
+			left = append(left, m)
+		}
+	}
+	nk.members["gc"] = left
+	if got, _ := ogFlags(t, nk, "c2", "ida"); !got["ida"] {
+		t.Fatal("ida lost the badge on leaving the crew it came from")
+	}
+}
+
+// The badge is written once: step 5 of a second crew changes nothing.
+func TestTheBadgeIsWrittenOnce(t *testing.T) {
+	nk := giftsCrew(t)
+	nk.addMember("c2", "ida", "Ida")
+	nk.addMember("c2", "mira", "Mira")
+	ctx := context.Background()
+	if err := writeCrewQuests(ctx, nk, newCrewQuests("c2", "mira", 5), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	questsMarkSession(ctx, testLogger(), nk, "gc", 1, GameSessionData{GameID: "g"})
+	first := ogBadgeT(t, nk, "ida")
+	questsMarkSession(ctx, testLogger(), nk, "c2", 2, GameSessionData{GameID: "g"})
+	again := ogBadgeT(t, nk, "ida")
+	if first == nil || again == nil || *again != *first {
+		t.Fatalf("ida's badge %+v became %+v, want it unchanged", first, again)
+	}
+	if b := ogBadgeT(t, nk, "mira"); b == nil || b.CrewID != "c2" {
+		t.Fatalf("mira's badge = %+v, want one from c2", b)
 	}
 }
 
@@ -100,11 +186,11 @@ func TestFirstSessionTellsTheOpenCrewOfTheBadge(t *testing.T) {
 		if n.userID != "own" || n.code != NotifyCrewEvent || n.content["event"] != "crew_gifts" {
 			continue
 		}
-		if d, ok := n.content["data"].(map[string]interface{}); ok && d["gift"] == "founders" {
+		if d, ok := n.content["data"].(map[string]interface{}); ok && d["gift"] == "og" {
 			return
 		}
 	}
-	t.Fatalf("no crew_gifts event for the founders to the owner: %+v", feedNotes)
+	t.Fatalf("no crew_gifts event for the badge to the owner: %+v", feedNotes)
 }
 
 // Gift 4 of the quests: the cursors. A crew opens them for its members once

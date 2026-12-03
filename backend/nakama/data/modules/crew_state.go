@@ -76,9 +76,9 @@ type CrewMemberInfo struct {
 	Avatar   string        `json:"avatar,omitempty"`
 	Role     int           `json:"role"`
 	Presence *UserPresence `json:"presence,omitempty"`
-	// Founder is true for a member who was in the crew when step 5 of the
-	// quests was done: the OG badge (gift 5).
-	Founder bool `json:"founder,omitempty"`
+	// OG is true for a member who shows the OG badge (gift 5 of the quests,
+	// og_badge.go).
+	OG bool `json:"og,omitempty"`
 }
 
 type ActiveGameEntry struct {
@@ -116,6 +116,9 @@ type CrewState struct {
 	Emoji      []CrewEmoji `json:"emoji,omitempty"`
 	// Cursors is gift 4: the crew opens the cursors for its members.
 	Cursors bool `json:"cursors,omitempty"`
+	// MyOGBadge is the caller's own OG badge: "shown", "hidden", or empty
+	// for none. Set for each request, as MyRole is.
+	MyOGBadge string `json:"my_og_badge,omitempty"`
 }
 
 // CrewSidebarState is a lighter view for the sidebar.
@@ -210,7 +213,7 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 				Avatar:   u.GetAvatarUrl(),
 				Role:     int(m.GetState().GetValue()),
 				Presence: p,
-				Founder:  isCrewFounder(quests, u.GetId()),
+				OG:       false,
 			})
 		}
 	}
