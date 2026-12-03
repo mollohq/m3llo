@@ -106,3 +106,82 @@ func TestFirstSessionTellsTheOpenCrewOfTheBadge(t *testing.T) {
 	}
 	t.Fatalf("no crew_gifts event for the founders to the owner: %+v", feedNotes)
 }
+
+// Gift 4 of the quests: the cursors. A crew opens them for its members once
+// step 4 is done. A crew with no quest record (made before quests) has them
+// open, as it has the link and the emoji. Crew state says it, so the client
+// can unlock the cursors for a user in any crew that has them.
+
+func crewStateT(t *testing.T, nk *fakeQuestsNk, crewID string, members bool) *CrewState {
+	t.Helper()
+	InvalidateCrewState(crewID)
+	st, err := ComputeCrewState(context.Background(), testLogger(), nk, crewID, members, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func TestCursorsOpenOnceStep4IsDone(t *testing.T) {
+	nk := giftsCrew(t)
+	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
+	if st := crewStateT(t, nk, "gc", false); st.Cursors || st.ToSidebar().Cursors {
+		t.Fatal("cursors open before step 4")
+	}
+	markStep(t, nk, "gc", func(q *CrewQuests) { q.Steps.Clip = &QuestClip{DoneMs: 1} })
+	st := crewStateT(t, nk, "gc", false)
+	if !st.Cursors {
+		t.Fatal("cursors closed after step 4")
+	}
+	if !st.ToSidebar().Cursors {
+		t.Fatal("the sidebar state does not carry the cursors")
+	}
+	if !crewStateT(t, nk, "gc", true).Cursors {
+		t.Fatal("the full state with members does not carry the cursors")
+	}
+}
+
+func TestCursorsOpenForACrewWithNoQuestRecord(t *testing.T) {
+	nk := newFakeQuestsNk()
+	nk.addMember("old", "own", "b0bben")
+	nk.setRole("old", "own", 0)
+	nk.groups["old"] = &api.Group{Id: "old", Name: "old crew"}
+	if !crewStateT(t, nk, "old", false).Cursors {
+		t.Fatal("a crew from before quests has the cursors open")
+	}
+}
+
+// The first clip tells the open crew, and the cached crew state is new.
+func TestFirstClipOpensTheCursorsInCrewStateAtOnce(t *testing.T) {
+	nk := giftsCrew(t)
+	nk.groups["gc"] = &api.Group{Id: "gc", Name: "bob_test_26"}
+	ctx := context.Background()
+	openCrew("own", "gc")
+	t.Cleanup(func() { removeCrewSubscriber("gc", "own") })
+	InvalidateCrewState("gc")
+	if st, _ := ComputeCrewState(ctx, testLogger(), nk, "gc", false, "own"); st == nil || st.Cursors {
+		t.Fatal("cursors open before step 4")
+	}
+	feedNotesMu.Lock()
+	feedNotes = nil
+	feedNotesMu.Unlock()
+
+	questsMarkClip(ctx, testLogger(), nk, "gc", StoredClip{ClipID: "c1", ClipType: "voice", ActorID: "ida", ClipperName: "Ida", Ts: 1})
+
+	// No InvalidateCrewState here: the cache must be new already.
+	st, _ := ComputeCrewState(ctx, testLogger(), nk, "gc", false, "own")
+	if st == nil || !st.Cursors {
+		t.Fatal("the cached crew state still has the cursors closed")
+	}
+	feedNotesMu.Lock()
+	defer feedNotesMu.Unlock()
+	for _, n := range feedNotes {
+		if n.userID != "own" || n.code != NotifyCrewEvent || n.content["event"] != "crew_gifts" {
+			continue
+		}
+		if d, ok := n.content["data"].(map[string]interface{}); ok && d["gift"] == "cursors" {
+			return
+		}
+	}
+	t.Fatalf("no crew_gifts event for the cursors to the owner: %+v", feedNotes)
+}

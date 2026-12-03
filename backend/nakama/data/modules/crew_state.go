@@ -114,6 +114,8 @@ type CrewState struct {
 	Banner     *CrewBanner `json:"banner,omitempty"`
 	InviteName string      `json:"invite_name,omitempty"`
 	Emoji      []CrewEmoji `json:"emoji,omitempty"`
+	// Cursors is gift 4: the crew opens the cursors for its members.
+	Cursors bool `json:"cursors,omitempty"`
 }
 
 // CrewSidebarState is a lighter view for the sidebar.
@@ -128,6 +130,8 @@ type CrewSidebarState struct {
 	RecentMessages []*MessagePreview        `json:"recent_messages,omitempty"`
 	Idle           bool                     `json:"idle,omitempty"`
 	SFUEnabled     bool                     `json:"sfu_enabled,omitempty"`
+	// Cursors is gift 4 of the quests, as in CrewState.
+	Cursors bool `json:"cursors,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
