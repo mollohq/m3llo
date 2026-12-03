@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { OgBadge } from "../components/og_ribbon.slint";
 import { YouStripData, ChaseBarData, H2hPerson } from "../types.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { CutShape } from "../components/cut.slint";
@@ -246,6 +247,7 @@ export component YouStrip inherits Rectangle {
                     avatar: root.data.viewer.avatar;
                     has-avatar: root.data.viewer.has-avatar;
                     color-index: root.data.viewer.hue-index;
+                    og: OgBadge.me;
                 }
                 VerticalLayout {
                     spacing: 4px;

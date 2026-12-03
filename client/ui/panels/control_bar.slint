@@ -1,4 +1,5 @@
 import { Theme, MelloTextInput } from "../theme.slint";
+import { OgBadge } from "../components/og_ribbon.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { GameArt } from "../components/game_art.slint";
 import { CutShape, CutButtonShape, OctAvatar, OctMask } from "../components/cut.slint";
@@ -271,6 +272,7 @@ export component ControlBar inherits Rectangle {
                     muted: true;
                     size: 40px;
                     bg-color: Theme.surface;
+                    og: OgBadge.me;
                 }
 
                 // presence dot

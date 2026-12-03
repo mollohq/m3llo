@@ -3103,10 +3103,6 @@ msgstr "SEMANA {}"
 msgid "Week {}"
 msgstr "Semana {}"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "S{}"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3787,10 +3783,6 @@ msgstr "RECOMPENSA {}"
 msgid "QUEST  ·  {}"
 msgstr "MISIÓN  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "PRIMERA SEMANA"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3852,10 +3844,6 @@ msgid "Crew emoji"
 msgstr "Emojis del squad"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "Semana de fundación"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "Elige el enlace"
 
@@ -3895,11 +3883,6 @@ msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n} hueco"
 msgstr[1] "{n} huecos"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "Ábrela en Historial del squad, para cada miembro"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

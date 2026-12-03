@@ -3088,10 +3088,6 @@ msgstr "第{}週"
 msgid "Week {}"
 msgstr "第{}週"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "第{}週"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3758,10 +3754,6 @@ msgstr "報酬 {}"
 msgid "QUEST  ·  {}"
 msgstr "クエスト  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "結成1週目"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3823,10 +3815,6 @@ msgid "Crew emoji"
 msgstr "クルー絵文字"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "結成1週目"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "リンクを設定"
 
@@ -3865,11 +3853,6 @@ msgstr "{}が招待"
 msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n}枠"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "クルーの歴史で全メンバーに公開"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { OctShape, OctFrame } from "./cut.slint";
+import { OgRibbon } from "./og_ribbon.slint";
 
 // ============================================================
 //  The user avatar. There is one of these, and every surface uses it.
@@ -32,6 +33,9 @@ export component UserAvatar inherits Rectangle {
     /// What is really behind the avatar. The corners are painted with it,
     /// so a wrong value shows as light wedges on the diagonals.
     in property <color> bg-color: Theme.card-bg;
+    /// The OG badge on the top (og_ribbon.slint). Only on a big avatar:
+    /// the control bar, chat, the You strip, Settings.
+    in property <bool> og: false;
 
     /// The cut keeps its proportion, so an 18px dot and a 40px avatar read
     /// as the same shape. 0.22 is the mockup's 4px on 18px.
@@ -84,6 +88,12 @@ export component UserAvatar inherits Rectangle {
         height: root.size;
         n: root.cut;
         fill: root.bg-color;
+    }
+
+    if root.og: OgRibbon {
+        size: root.size;
+        cut: root.cut;
+        ground: root.bg-color;
     }
 }
 

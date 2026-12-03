@@ -96,6 +96,10 @@ pub struct CrewMember {
     pub role: i32,
     #[serde(default)]
     pub presence: Option<UserPresence>,
+    /// The member was in the crew when step 5 of the quests was done: the
+    /// OG badge (CREW-QUESTS.md section 3.5).
+    #[serde(default)]
+    pub founder: bool,
 }
 
 // ---------------------------------------------------------------------------

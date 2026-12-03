@@ -371,8 +371,9 @@ pub struct QuestGifts {
     pub emoji_count: i32,
     #[serde(default)]
     pub first_emoji_url: String,
-    #[serde(default)]
-    pub founding_weeks: Vec<i64>,
+    // The server also sends `founding_weeks` and `plus_granted`. Gift 4 is
+    // the cursors now, and the founding week stays with the inactive Crew
+    // history gate: the client reads neither.
 }
 
 /// The one thing to watch: `kind` is `game_clip`, `stream_replay` (with an

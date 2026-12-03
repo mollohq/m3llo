@@ -203,11 +203,6 @@ export global Tr {
         @tr("Week {}", n)
     }
 
-    /// The short form of a week number, on a quest gift ("W45").
-    pure public function week-number-short(n: int) -> string {
-        @tr("W{}", n)
-    }
-
     /// The time of day on a 24-hour clock: {0} is the hour, {1} is the
     /// minute, each with two digits ("23:14", "00:14").
     pure public function time-24h(hour: string, minute: string) -> string {
@@ -803,7 +798,9 @@ export global Tr {
     out property <string> quest-gift-banner: @tr("BANNER");
     out property <string> quest-gift-invite-link: @tr("INVITE LINK");
     out property <string> quest-gift-crew-emoji: @tr("CREW EMOJI");
-    out property <string> quest-gift-first-week: @tr("FIRST WEEK");
+    out property <string> quest-gift-cursors: @tr("CURSORS");
+    /// The OG badge: "OG" is its name and stays as it is.
+    out property <string> quest-gift-og-badge: @tr("OG BADGE");
     /// The names of the steps.
     out property <string> quest-step-made: @tr("Crew made");
     out property <string> quest-step-friend: @tr("A friend joins");
@@ -825,17 +822,20 @@ export global Tr {
     out property <string> quest-name-banner: @tr("Crew banner");
     out property <string> quest-name-invite-link: @tr("Your invite link");
     out property <string> quest-name-crew-emoji: @tr("Crew emoji");
-    out property <string> quest-name-founding-week: @tr("Founding week");
+    out property <string> quest-name-cursors: @tr("Cursors");
+    out property <string> quest-name-og-badge: @tr("OG badge");
     /// The buttons of a reveal.
     out property <string> quest-action-game-art: @tr("Game art");
     out property <string> quest-action-upload: @tr("Upload");
     out property <string> quest-action-set-link: @tr("Set the link");
     out property <string> quest-action-add-emoji: @tr("Add emoji");
+    out property <string> quest-action-pick-cursor: @tr("Pick a cursor");
     /// The buttons of a reveal in upper case, as the buttons show them.
     out property <string> quest-action-game-art-upper: @tr("GAME ART");
     out property <string> quest-action-upload-upper: @tr("UPLOAD");
     out property <string> quest-action-set-link-upper: @tr("SET THE LINK");
     out property <string> quest-action-add-emoji-upper: @tr("ADD EMOJI");
+    out property <string> quest-action-pick-cursor-upper: @tr("PICK A CURSOR");
     /// The viewer joined the crew.
     out property <string> quest-you-joined: @tr("You joined");
     /// The viewer made the first clip.
@@ -854,8 +854,11 @@ export global Tr {
     pure public function quest-slots(n: int) -> string {
         @tr("{n} slot" | "{n} slots" % n)
     }
-    /// Where the founding week opens.
-    out property <string> quest-week-line: @tr("Open in Crew history for every member");
+    /// Under the cursors of quest gift 4.
+    out property <string> quest-cursors-line: @tr("Pick yours in Settings");
+    /// Under the OG badge of quest gift 5: every member in the crew at
+    /// step 5 gets it.
+    out property <string> quest-badge-line: @tr("Everyone in the crew right now gets it");
     /// The people of the first call and the guests: {0} is the names
     /// ("You and Ida, +1 guest").
     pure public function quest-call-guests(names: string, guests: int) -> string {

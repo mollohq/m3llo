@@ -450,8 +450,11 @@ global Q {
     out property <QuestGift> emoji-locked: { key: "quest:call:c1", label: "DROP 3", state: "locked", dim: SealedFixtures.gift-locked-dim };
     out property <QuestGift> emoji-member: { key: "quest:call:c1", label: "DROP 3", state: "ready", can-open: false, bright: SealedFixtures.gift-member-bright, dim: SealedFixtures.gift-member-dim };
     out property <QuestGift> emoji-open: { key: "quest:call:c1", label: "CREW EMOJI", state: "open", content: "emoji", art: Crew.ida.avatar, has-art: true };
-    out property <QuestGift> week-locked: { key: "quest:clip:c1", label: "DROP 4", state: "locked", dim: SealedFixtures.gift-locked-dim };
-    out property <QuestGift> week-open: { key: "quest:clip:c1", label: "FIRST WEEK", state: "open", content: "week", text: "W45" };
+    out property <QuestGift> cursors-locked: { key: "quest:clip:c1", label: "DROP 4", state: "locked", dim: SealedFixtures.gift-locked-dim };
+    out property <QuestGift> cursors-open: { key: "quest:clip:c1", label: "CURSORS", state: "open", content: "cursors" };
+    out property <QuestGift> badge-locked: { key: "quest:session:c1", label: "DROP 5", state: "locked", dim: SealedFixtures.gift-locked-big-dim };
+    out property <QuestGift> badge-ready: { key: "quest:session:c1", label: "DROP 5", state: "ready", can-open: true, bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim };
+    out property <QuestGift> badge-open: { key: "quest:session:c1", label: "OG BADGE", state: "open", content: "badge", text: "B0", art: Crew.bob.avatar, has-art: true };
 
     out property <QuestRow> made: { name: "Crew made", done: true, meta: "bob_test_26" };
     out property <QuestRow> friend-todo: { name: "A friend joins", action: "invite" };
@@ -469,7 +472,7 @@ export component PreviewFeedQuests1 inherits Panel {
     zones: {
         you: Crew.bob,
         stage: "quests", quest-count: "1 / 5", quest-fill: 0,
-        quest-gifts: [Q.banner-ready, Q.link-locked, Q.emoji-locked, Q.week-locked],
+        quest-gifts: [Q.banner-ready, Q.link-locked, Q.emoji-locked, Q.cursors-locked, Q.badge-locked],
         quest-rows: [Q.made, Q.friend-todo, Q.call-todo, Q.clip-todo, Q.session-todo],
         board: "solo",
         solo-games: [
@@ -485,8 +488,8 @@ export component PreviewFeedQuests1 inherits Panel {
 export component PreviewFeedQuests2 inherits Panel {
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "2 / 5", quest-fill: 0.333,
-        quest-gifts: [Q.banner-open, Q.link-ready, Q.emoji-locked, Q.week-locked],
+        stage: "quests", quest-count: "2 / 5", quest-fill: 0.25,
+        quest-gifts: [Q.banner-open, Q.link-ready, Q.emoji-locked, Q.cursors-locked, Q.badge-locked],
         quest-rows: [Q.made, Q.friend-done, Q.call-todo, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "0", unit: "min", label: "HANGOUT" },
@@ -501,8 +504,8 @@ export component PreviewFeedQuests2 inherits Panel {
 export component PreviewFeedQuests3 inherits Panel {
     zones: {
         you: Crew.ida,
-        stage: "quests", quest-count: "3 / 5", quest-fill: 0.667,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-member, Q.week-locked],
+        stage: "quests", quest-count: "3 / 5", quest-fill: 0.5,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-member, Q.cursors-locked, Q.badge-locked],
         quest-rows: [Q.made, { name: "A friend joins", done: true, person: Crew.ida, has-person: true, title: "You joined" }, { name: "First call", done: true, meta: "You and b0bben · General" }, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },
@@ -516,14 +519,43 @@ export component PreviewFeedQuests3 inherits Panel {
 export component PreviewFeedQuests4 inherits Panel {
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "4 / 5", quest-fill: 1,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.week-open],
+        stage: "quests", quest-count: "4 / 5", quest-fill: 0.75,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.cursors-open, Q.badge-locked],
         quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-done, Q.session-off],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },
         today-stats: [{ value: "1", label: "CLIPS" }, { value: "0", label: "SESSIONS" }, { value: "2", label: "ON" }],
         week-big: { value: "34", unit: "min", label: "HANGOUT" }, week-stats: Base.week-stats,
         people: true, members: [Crew.bob, Crew.ida], open-seats: 3,
+    };
+}
+
+/// Quests 5 · The owner at 5 / 5: the OG badge is ready.
+export component PreviewFeedQuests5 inherits Panel {
+    zones: {
+        you: Crew.bob,
+        stage: "quests", quest-count: "5 / 5", quest-fill: 1,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.cursors-open, Q.badge-ready],
+        quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-done, { name: "First session", done: true, meta: "You and Ida · Brawlhalla", value: "2 h", unit: "05" }],
+        board: "tabs",
+        today-big: { value: "2", unit: "h", tail: "05", label: "HANGOUT" },
+        today-stats: [{ value: "1", label: "CLIPS" }, { value: "1", label: "SESSIONS" }, { value: "2", label: "ON" }],
+        week-big: { value: "2", unit: "h", tail: "05", label: "HANGOUT" }, week-stats: Base.week-stats,
+        people: true, members: [Crew.bob, Crew.ida], open-seats: 3,
+    };
+}
+
+/// Quests 6 · A member at 5 / 5: every gift open, the badge on the tile.
+export component PreviewFeedQuests6 inherits Panel {
+    zones: {
+        you: Crew.ida,
+        stage: "quests", quest-count: "5 / 5", quest-fill: 1,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-open, Q.cursors-open, { key: "quest:session:c1", label: "OG BADGE", state: "open", content: "badge", text: "ID", art: Crew.ida.avatar, has-art: true }],
+        quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-done, { name: "First session", done: true, meta: "You and b0bben · Brawlhalla", value: "2 h", unit: "05" }],
+        board: "tabs",
+        today-big: { value: "2", unit: "h", tail: "05", label: "HANGOUT" },
+        week-big: { value: "2", unit: "h", tail: "05", label: "HANGOUT" }, week-stats: Base.week-stats,
+        people: true, members: [Crew.ida, Crew.bob], open-seats: 3,
     };
 }
 
@@ -688,8 +720,8 @@ export component PreviewFeedGapQuestsCall inherits Panel {
     height: 1200px;
     zones: {
         you: Crew.bob,
-        stage: "quests", quest-count: "3 / 5", quest-fill: 0.667,
-        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-locked, Q.week-locked],
+        stage: "quests", quest-count: "3 / 5", quest-fill: 0.5,
+        quest-gifts: [Q.banner-open, Q.link-open, Q.emoji-locked, Q.cursors-locked, Q.badge-locked],
         quest-rows: [Q.made, Q.friend-done, Q.call-done, Q.clip-todo, Q.session-todo],
         board: "tabs",
         today-big: { value: "34", unit: "min", label: "HANGOUT" },

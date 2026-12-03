@@ -66,6 +66,22 @@ fn quest_card(
             person: &person,
             banner_art,
             emoji_art: super::quests::media_image(ctx, &q.gifts.first_emoji_url),
+            game_art: &|id: &str| {
+                (!id.is_empty())
+                    .then(|| {
+                        crate::game_icons::resolve_art_worker(
+                            ctx,
+                            &[id.to_string()],
+                            mello_core::art::ArtSlot::Header,
+                        )
+                    })
+                    .flatten()
+            },
+            viewer_avatar: ctx
+                .app
+                .get_has_user_avatar()
+                .then(|| ctx.app.get_user_avatar()),
+            viewer_initials: &viewer.initials,
             tr: &tr,
         },
     )

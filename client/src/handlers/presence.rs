@@ -551,6 +551,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                         .collect();
                     ctx.app
                         .set_members(Rc::new(slint::VecModel::from(member_data)).into());
+                    apply_founders(ctx, members, &local_uid);
                     crate::callbacks::refresh_mention_members(ctx);
                     super::clip::rebuild_roster_cards(ctx);
                 }
@@ -954,5 +955,28 @@ fn stream_line(tr: &crate::Tr<'_>, streamer: &str, title: &str) -> slint::Shared
         (false, true) => tr.invoke_crew_card_streamer_streaming(streamer.into()),
         (true, false) => tr.invoke_crew_card_streaming_title(title.into()),
         (true, true) => tr.get_crew_card_streaming(),
+    }
+}
+
+/// The founders of the active crew carry the OG badge (crew quests gift 5):
+/// on the viewer's own avatar (`OgBadge.me`) and on their chat rows.
+fn apply_founders(
+    ctx: &AppContext,
+    members: &[mello_core::crew_state::CrewMember],
+    local_uid: &str,
+) {
+    let founders: std::collections::HashSet<String> = members
+        .iter()
+        .filter(|m| m.founder)
+        .map(|m| m.user_id.clone())
+        .collect();
+    ctx.app
+        .global::<crate::OgBadge>()
+        .set_me(founders.contains(local_uid));
+    let changed = *ctx.founders.borrow() != founders;
+    if changed {
+        log::info!("[og] {} founders in the active crew", founders.len());
+        *ctx.founders.borrow_mut() = founders;
+        super::chat::refresh_chat_ui(ctx);
     }
 }

@@ -1,4 +1,5 @@
 import { Theme, MelloInputField, MelloScrollArea, TextRules } from "../theme.slint";
+import { OgBadge } from "../components/og_ribbon.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { CutShape, CutButtonShape, CutCard } from "../components/cut.slint";
 import { AudioDeviceData, GameIntegrationData, InstalledGameData, NoticeEntryData, SoundSettings, TesterData } from "../types.slint";
@@ -1694,6 +1695,9 @@ component ProfileTab inherits VerticalLayout {
                 muted: true;
                 size: 96px;
                 bg-color: Theme.bg-app;
+                // The OG badge of the active crew: Settings is for the
+                // account, and the badge is for a crew.
+                og: OgBadge.me;
             }
 
             Rectangle {

@@ -118,6 +118,9 @@ pub struct AppContext {
     pub crew_emoji: Rc<RefCell<Vec<mello_core::crew_state::CrewEmoji>>>,
     /// The viewer owns the active crew: every crew emoji can be removed.
     pub crew_emoji_owner: Rc<Cell<bool>>,
+    /// The founders of the active crew, from crew state: the members who
+    /// carry the OG badge (crew quests gift 5).
+    pub founders: Rc<RefCell<std::collections::HashSet<String>>>,
     /// The last crew feed, so cards that name members (head2head, invite) can
     /// be built again when the member list arrives after the feed.
     pub last_feed: Rc<RefCell<Option<mello_core::crew_events::FeedResponse>>>,
@@ -274,6 +277,7 @@ impl AppContext {
             media_images: Rc::new(RefCell::new(HashMap::new())),
             crew_emoji: Rc::new(RefCell::new(Vec::new())),
             crew_emoji_owner: Rc::new(Cell::new(false)),
+            founders: Rc::new(RefCell::new(Default::default())),
             last_feed: Rc::new(RefCell::new(None)),
             zones_history_pending: Rc::new(Cell::new(0)),
             live_games: Rc::new(RefCell::new(Default::default())),
@@ -361,6 +365,7 @@ impl Clone for AppContext {
             media_images: self.media_images.clone(),
             crew_emoji: self.crew_emoji.clone(),
             crew_emoji_owner: self.crew_emoji_owner.clone(),
+            founders: self.founders.clone(),
             last_feed: self.last_feed.clone(),
             zones_history_pending: self.zones_history_pending.clone(),
             live_games: self.live_games.clone(),

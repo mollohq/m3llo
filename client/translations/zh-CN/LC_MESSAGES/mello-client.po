@@ -3088,10 +3088,6 @@ msgstr "第 {} 周"
 msgid "Week {}"
 msgstr "第{}周"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "第{}周"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3758,10 +3754,6 @@ msgstr "奖励 {}"
 msgid "QUEST  ·  {}"
 msgstr "任务  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "首周"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3823,10 +3815,6 @@ msgid "Crew emoji"
 msgstr "小队表情"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "建队首周"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "设置链接"
 
@@ -3865,11 +3853,6 @@ msgstr "由{}邀请"
 msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n}个栏位"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "在小队历史中对所有成员开放"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

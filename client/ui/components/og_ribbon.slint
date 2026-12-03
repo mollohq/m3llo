@@ -1,0 +1,109 @@
+import { Theme } from "../theme.slint";
+
+// ============================================================
+//  The OG badge: a gold ribbon with "OG" on the top of an avatar
+//  (gift 5 of the crew quests, CREW-QUESTS.md section 3.5). Mock by Bob,
+//  _renders/og-ribbon/og-ribbon-banner-folds.svg, 3 December 2026.
+//
+//  The top of the ribbon is the top of the avatar, so the badge takes no
+//  space of its own. Its ends go a little past the sides of the avatar and
+//  fold back behind it.
+//
+//  The mock draws a 72 unit avatar with a cut of 21. The avatar here cuts
+//  0.22 of its size (avatar.slint), so the ends are set from the real cut:
+//  with a cut of 21 the points are the points of the mock.
+//
+//  Two looks, Bob has not chosen yet:
+//    A (default): the ends follow the corners of the avatar.
+//    B: straight ends. MELLO_OG_RIBBON=b at start (lib.rs).
+//
+//  Only where the avatar is big: the control bar, chat, the You strip and
+//  Settings. Never in recaps, the voice list or a row of small avatars.
+// ============================================================
+
+/// The badge state that Rust sets.
+export global OgBadge {
+    /// The signed-in user is a founder of the active crew.
+    in-out property <bool> me: false;
+    /// Look B: straight ends.
+    in-out property <bool> straight: false;
+}
+
+/// The ribbon over an avatar of `size`, with the cut `cut` of that avatar.
+/// `ground` is the colour behind the avatar: the keyline around the ribbon.
+export component OgRibbon inherits Rectangle {
+    in property <length> size;
+    in property <length> cut;
+    in property <color> ground: Theme.card-bg;
+
+    // One unit of the mock.
+    property <length> u: root.size / 72;
+    property <float> c: root.cut / root.u;
+    property <bool> b: OgBadge.straight;
+    // The left end of the ribbon at its foot, and at its head.
+    property <float> foot: root.b ? root.c - 18 : root.c - 19.2;
+    property <float> head: root.b ? root.foot : root.c - 4.2;
+    // The fold: how far it runs in and down from the foot.
+    property <float> fold: root.b ? 3 : 4.2;
+    // The paths draw in a box wider than the avatar: the ends and the
+    // keyline go past its sides.
+    property <float> m: 6;
+
+    width: root.size;
+    height: root.size;
+    background: transparent;
+
+    // The folds, behind the ribbon.
+    Path {
+        x: -root.m * root.u;
+        y: -root.m * root.u;
+        width: (72 + 2 * root.m) * root.u;
+        height: (24 + root.m) * root.u;
+        viewbox-x: -root.m;
+        viewbox-y: -root.m;
+        viewbox-width: 72 + 2 * root.m;
+        viewbox-height: 24 + root.m;
+        fill: Theme.og-gold-fold;
+        MoveTo { x: root.foot; y: 15; }
+        LineTo { x: root.foot + root.fold; y: 15; }
+        LineTo { x: root.foot; y: 15 + root.fold; }
+        Close { }
+        MoveTo { x: 72 - root.foot; y: 15; }
+        LineTo { x: 72 - root.foot - root.fold; y: 15; }
+        LineTo { x: 72 - root.foot; y: 15 + root.fold; }
+        Close { }
+    }
+
+    // The ribbon, with a keyline in the ground colour.
+    Path {
+        x: -root.m * root.u;
+        y: -root.m * root.u;
+        width: (72 + 2 * root.m) * root.u;
+        height: (24 + root.m) * root.u;
+        viewbox-x: -root.m;
+        viewbox-y: -root.m;
+        viewbox-width: 72 + 2 * root.m;
+        viewbox-height: 24 + root.m;
+        fill: Theme.og-gold;
+        stroke: root.ground;
+        stroke-width: 1.5 * root.u;
+        MoveTo { x: root.head; y: 0; }
+        LineTo { x: 72 - root.head; y: 0; }
+        LineTo { x: 72 - root.foot; y: 15; }
+        LineTo { x: root.foot; y: 15; }
+        Close { }
+    }
+
+    Text {
+        y: 0;
+        width: root.size;
+        height: 15 * root.u;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "OG"; // i18n: none (the name of the badge)
+        font-family: Theme.font-display;
+        font-weight: Theme.weight-display-bold;
+        font-size: 12 * root.u;
+        color: Theme.og-gold-ink;
+    }
+}

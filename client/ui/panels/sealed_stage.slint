@@ -329,7 +329,7 @@ global QuestCard {
     // actions) stands in the middle between the moment (to 118) and the foot
     // (from 482), as the mockup centres it.
     public pure function gift-h(r: QuestReveal) -> length {
-        return r.content == "art" ? 125px : r.content == "link" ? 84px : r.content == "emoji" ? 48px : 150px;
+        return r.content == "art" ? 125px : r.content == "link" || r.content == "cursors" ? 84px : r.content == "emoji" ? 48px : 150px;
     }
     public pure function top(r: QuestReveal) -> length {
         let block = 24px + gift-h(r) + 18px + 36px + line-h(r) + (r.action1 != "" ? 46px : 0px);
@@ -388,10 +388,10 @@ component QuestFace inherits Rectangle {
     in property <QuestReveal> reveal;
 
     property <color> hue: H2hHue.of(root.reveal.hue-index);
-    property <bool> wide: root.reveal.content == "art" || root.reveal.content == "link";
-    // The week is a square gift: it stands in the middle, with its name and
-    // line under it.
-    property <bool> square: root.reveal.content == "week";
+    property <bool> wide: root.reveal.content == "art" || root.reveal.content == "link" || root.reveal.content == "cursors";
+    // The OG badge is a square gift: it stands in the middle, with its name
+    // and line under it.
+    property <bool> square: root.reveal.content == "badge";
 
     CutShape { width: parent.width; height: parent.height; n: 24px; corner: "bl"; fill: root.hue; }
     CutShape { width: parent.width; height: parent.height; n: 24px; corner: "bl"; inset: 2px; fill: Theme.card-bg; }
@@ -497,12 +497,31 @@ component QuestFace inherits Rectangle {
                 }
             }
         }
-        if root.reveal.content == "week": Text {
-            width: parent.width; height: parent.height;
-            horizontal-alignment: center; vertical-alignment: center;
-            text: root.reveal.gift-text;
-            font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 52px;
-            color: Theme.text-primary;
+        // A few of the cursors (components/cursor_picker.slint has all ten).
+        if root.reveal.content == "cursors": HorizontalLayout {
+            alignment: center;
+            spacing: 14px;
+            for c in [
+                @image-url("../cursors/tool_sword_a.svg"),
+                @image-url("../cursors/tool_axe.svg"),
+                @image-url("../cursors/tool_bow.svg"),
+                @image-url("../cursors/tool_wand.svg"),
+                @image-url("../cursors/pointer_scifi_a.svg"),
+            ]: Rectangle {
+                width: 36px;
+                Image { y: (parent.height - self.height) / 2; width: 36px; height: 36px; source: c; }
+            }
+        }
+        // The viewer's avatar with the badge on it.
+        if root.reveal.content == "badge": UserAvatar {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            size: 96px;
+            initials: root.reveal.gift-text;
+            avatar: root.reveal.gift-art;
+            has-avatar: root.reveal.gift-has-art;
+            muted: true;
+            bg-color: Theme.surface;
+            og: true;
         }
     }
 

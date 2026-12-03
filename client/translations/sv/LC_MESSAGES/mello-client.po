@@ -3103,10 +3103,6 @@ msgstr "VECKA {}"
 msgid "Week {}"
 msgstr "Vecka {}"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "v{}"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3787,10 +3783,6 @@ msgstr "DROPP {}"
 msgid "QUEST  ·  {}"
 msgstr "UPPDRAG  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "FÖRSTA VECKAN"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3852,10 +3844,6 @@ msgid "Crew emoji"
 msgstr "Crewemoji"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "Grundarveckan"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "Välj länken"
 
@@ -3895,11 +3883,6 @@ msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n} plats"
 msgstr[1] "{n} platser"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "Öppna i crewhistoriken för alla medlemmar"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

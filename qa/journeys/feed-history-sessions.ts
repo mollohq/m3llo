@@ -7,7 +7,7 @@
 // bob joins the crew after that. Every member reads every week of Crew
 // history (the history gate is off, section 7.1), so bob gets both weeks
 // open, each with its session card, with no quest gift. alice's quest card
-// marks step 5 done and has four gifts: step 5 has no gift.
+// marks step 5 done and has five gifts: gift 5 is the OG badge.
 //
 // Not covered: a clip or a stream in a past week. No hook puts one there.
 
@@ -62,11 +62,11 @@ export const openWeeks = journey({
     const { runId, launch, step, expect } = ctx;
     const { alice, crew, code } = await crewWithPastSessions(ctx);
 
-    await step("the first session of the crew is quest step 5: the row is done, and the card has four gifts", async () => {
+    await step("the first session of the crew is quest step 5: the row is done, and the card has five gifts", async () => {
       const s = await alice.waitFor("First session is done", (st) => !!st.feed_zones.quests?.rows[4]?.done, 30_000);
       const q = s.feed_zones.quests!;
       expect(q.rows.length === 5, `five steps, got ${q.rows.length}`);
-      expect(q.gifts.length === 4, `four gifts, got ${q.gifts.length}`);
+      expect(q.gifts.length === 5, `five gifts, got ${q.gifts.length}`);
     });
 
     const bob = await launch("bob", `mello://join/${code}`);

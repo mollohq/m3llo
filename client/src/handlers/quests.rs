@@ -1,8 +1,9 @@
 //! The quest card of a new crew (plans/crew-quests.md).
 //!
 //! The server sends `zones.quests` while the card's 14 days run. This module
-//! turns it into the card: four gifts on a track, five step rows, the count
-//! and the rail. Step 5 (the first session) has a row and no gift. The opened state of a gift is on the device (`sealed.rs`,
+//! turns it into the card: five gifts on a track, five step rows, the count
+//! and the rail. Gift 4 is the cursors, gift 5 the OG badge. The opened
+//! state of a gift is on the device (`sealed.rs`,
 //! key `quest:<step>:<crew>`), so the client decides when the card goes:
 //! when every step is done and, for the owner, every gift is opened.
 //!
@@ -13,8 +14,6 @@ use slint::Image;
 
 use crate::sealed;
 use crate::{H2hPerson, QuestGift, QuestReveal, QuestRow};
-
-const DAY_MS: i64 = 86_400_000;
 
 /// An image of the media bucket (a banner, a crew emoji), from the cache.
 /// The first ask sends `FetchMediaImage`; the answer builds the zones again.
@@ -182,22 +181,22 @@ pub(crate) fn handle(ctx: &crate::app_context::AppContext, event: mello_core::ev
     }
 }
 
-/// The steps in order. Each of the first `GIFTS` steps unlocks the gift at
-/// the same index. The last step has no gift.
+/// The steps in order. Each step unlocks the gift at the same index.
 const STEPS: [&str; 5] = ["made", "friend", "call", "clip", "session"];
-/// The gifts on the track, one for each of the first four steps.
-const GIFTS: usize = 4;
+/// The gifts on the track, one for each step.
+const GIFTS: usize = 5;
 /// The name of a gift, shown once it is open. Until then it is "DROP 1" to
-/// "DROP 4": what is in it stays a surprise.
+/// "DROP 5": what is in it stays a surprise.
 fn gift_name(tr: &crate::Tr<'_>, i: usize) -> slint::SharedString {
     match i {
         0 => tr.get_quest_gift_banner(),
         1 => tr.get_quest_gift_invite_link(),
         2 => tr.get_quest_gift_crew_emoji(),
-        _ => tr.get_quest_gift_first_week(),
+        3 => tr.get_quest_gift_cursors(),
+        _ => tr.get_quest_gift_og_badge(),
     }
 }
-const CONTENT: [&str; GIFTS] = ["art", "link", "emoji", "week"];
+const CONTENT: [&str; GIFTS] = ["art", "link", "emoji", "cursors", "badge"];
 
 /// The quest card as the zones draw it.
 #[derive(Debug, Default, Clone)]
@@ -224,6 +223,11 @@ pub(crate) struct Input<'a> {
     pub banner_art: Option<Image>,
     /// The first crew emoji, when it is loaded.
     pub emoji_art: Option<Image>,
+    /// The header art of a game by id, when the art cache has it.
+    pub game_art: &'a dyn Fn(&str) -> Option<Image>,
+    /// The viewer's own avatar and initials: the OG badge draws on them.
+    pub viewer_avatar: Option<Image>,
+    pub viewer_initials: &'a str,
     /// The messages of the UI, for dates and durations.
     pub tr: &'a crate::Tr<'a>,
 }
@@ -251,8 +255,8 @@ fn done(q: &ZoneQuests) -> [bool; 5] {
 }
 
 /// A member sees a done gift open once it holds something on the server:
-/// the owner opened it and used it. The week holds its gift when the step
-/// is done.
+/// the owner opened it and used it. The cursors and the OG badge hold their
+/// gift when the step is done.
 fn has_content(i: usize, g: &QuestGifts) -> bool {
     match i {
         0 => !g.banner_url.is_empty(),
@@ -263,12 +267,11 @@ fn has_content(i: usize, g: &QuestGifts) -> bool {
 }
 
 /// The card, or `None` when it goes: every step done and, for the owner,
-/// every gift opened. A key of step 5 in the sealed store (from a client
-/// that had a gift for it) is not read.
+/// every gift opened.
 pub(crate) fn build(q: &ZoneQuests, inp: &Input) -> Option<Card> {
     let done = done(q);
     let owner = !q.owner_id.is_empty() && q.owner_id == inp.viewer_id;
-    let opened: Vec<bool> = STEPS[..GIFTS]
+    let opened: Vec<bool> = STEPS
         .iter()
         .map(|s| (inp.opened)(&gift_key(s, inp.crew_id)))
         .collect();
@@ -294,8 +297,8 @@ pub(crate) fn build(q: &ZoneQuests, inp: &Input) -> Option<Card> {
         session_row(q, inp),
     ];
     // The rail runs from the first gift to the last: it fills to the last
-    // done step that has a gift.
-    let last = done[..GIFTS].iter().rposition(|d| *d).unwrap_or(0);
+    // done step.
+    let last = done.iter().rposition(|d| *d).unwrap_or(0);
     Some(Card {
         count: inp.tr.invoke_quest_count(count_done as i32, 5).into(),
         fill: last as f32 / (GIFTS - 1) as f32,
@@ -345,10 +348,7 @@ fn gift(i: usize, q: &ZoneQuests, inp: &Input, done: bool, owner: bool, opened: 
                     g.has_art = true;
                 }
             }
-            3 => {
-                let week = q.gifts.founding_weeks.first().copied().unwrap_or(q.made_ms);
-                g.text = inp.tr.invoke_week_number_short(iso_week(week) as i32);
-            }
+            4 => set_viewer_art(&mut g.art, &mut g.has_art, &mut g.text, inp),
             _ => {}
         }
     }
@@ -433,7 +433,7 @@ fn reveal(i: usize, q: &ZoneQuests, inp: &Input, g: &QuestGift, done: usize) -> 
             r.action1_label = inp.tr.get_quest_action_add_emoji();
             r.action1_label_upper = inp.tr.get_quest_action_add_emoji_upper();
         }
-        _ => {
+        3 => {
             if let Some(c) = &q.steps.clip {
                 r.hue_index = hue_of(&c.clipper_id);
                 r.moment_title = if c.clipper_id == inp.viewer_id {
@@ -443,16 +443,50 @@ fn reveal(i: usize, q: &ZoneQuests, inp: &Input, g: &QuestGift, done: usize) -> 
                 };
                 r.moment_sub = c.game.clone().into();
             }
-            r.name = inp.tr.get_quest_name_founding_week();
-            r.gift_text = g.text.clone();
-            if r.gift_text.is_empty() {
-                let week = q.gifts.founding_weeks.first().copied().unwrap_or(q.made_ms);
-                r.gift_text = inp.tr.invoke_week_number_short(iso_week(week) as i32);
+            r.name = inp.tr.get_quest_name_cursors();
+            r.gift_line = inp.tr.get_quest_cursors_line();
+            r.action1 = "cursor".into();
+            r.action1_label = inp.tr.get_quest_action_pick_cursor();
+            r.action1_label_upper = inp.tr.get_quest_action_pick_cursor_upper();
+        }
+        _ => {
+            if let Some(s) = &q.steps.session {
+                if let Some(o) = other(&s.user_ids) {
+                    r.hue_index = hue_of(&o);
+                }
+                if let Some(art) = (inp.game_art)(&s.game_id) {
+                    r.moment_art = art;
+                    r.moment_has_art = true;
+                }
+                let span = crate::l10n_format::duration_h_mm(inp.tr, i64::from(s.minutes));
+                r.moment_title = if s.game_name.is_empty() {
+                    span
+                } else {
+                    crate::l10n_format::dot_pair(inp.tr, &span, &s.game_name)
+                }
+                .into();
+                r.moment_sub = names_line(&s.user_ids, &s.names, inp).into();
             }
-            r.gift_line = inp.tr.get_quest_week_line();
+            r.name = inp.tr.get_quest_name_og_badge();
+            r.gift_line = inp.tr.get_quest_badge_line();
+            set_viewer_art(&mut r.gift_art, &mut r.gift_has_art, &mut r.gift_text, inp);
         }
     }
     r
+}
+
+/// The viewer's avatar, or the initials, for the OG badge to sit on.
+fn set_viewer_art(
+    art: &mut Image,
+    has_art: &mut bool,
+    text: &mut slint::SharedString,
+    inp: &Input,
+) {
+    if let Some(a) = &inp.viewer_avatar {
+        *art = a.clone();
+        *has_art = true;
+    }
+    *text = inp.viewer_initials.into();
 }
 
 /// The name of a step, in `STEPS` order.
@@ -490,45 +524,6 @@ fn suggest_invite_name(crew_name: &str) -> String {
         out.push('x');
     }
     out
-}
-
-/// The date of a day count (H. Hinnant, civil_from_days): year, month, day.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-
-/// The ISO week number of a time in ms (UTC): the week of its Thursday,
-/// counted from the week of 4 January.
-fn iso_week(ms: i64) -> i64 {
-    let days = ms.div_euclid(DAY_MS);
-    // 1970-01-01 was a Thursday: day 0 is weekday 3 when Monday is 0.
-    let thursday = days - (days + 3).rem_euclid(7) + 3;
-    let jan1 = days_from_civil(civil_year(thursday), 1, 1);
-    (thursday - jan1) / 7 + 1
-}
-
-/// The year of a day count.
-fn civil_year(days: i64) -> i64 {
-    civil_from_days(days).0
-}
-
-/// The day count of a date (H. Hinnant, days_from_civil).
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = if m > 2 { m - 3 } else { m + 9 };
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 fn row(inp: &Input, step: usize) -> QuestRow {
@@ -680,6 +675,8 @@ mod tests {
     use mello_core::crew_events::{QuestFriend, QuestSession};
     use std::collections::HashSet;
 
+    const DAY_MS: i64 = 86_400_000;
+
     fn quests(owner: &str) -> ZoneQuests {
         ZoneQuests {
             owner_id: owner.into(),
@@ -700,6 +697,9 @@ mod tests {
             person: &|_| None,
             banner_art: None,
             emoji_art: None,
+            game_art: &|_| None,
+            viewer_avatar: None,
+            viewer_initials: "B0",
             tr: crate::l10n_format::test_tr(),
         }
     }
@@ -714,14 +714,17 @@ mod tests {
         let c = build(&quests("own"), &input("own", &none)).expect("the card shows");
         assert_eq!(c.count, "1 / 5");
         assert_eq!(c.fill, 0.0);
-        assert_eq!(states(&c), ["ready", "locked", "locked", "locked"]);
-        assert_eq!(c.rows.len(), 5, "five steps, four gifts");
+        assert_eq!(
+            states(&c),
+            ["ready", "locked", "locked", "locked", "locked"]
+        );
+        assert_eq!(c.rows.len(), 5, "five steps, five gifts");
         assert!(c.gifts[0].can_open, "the owner opens the banner");
         assert!(!c.gifts[0].bright.is_empty(), "a ready gift has its field");
         let labels: Vec<String> = c.gifts.iter().map(|g| g.label.to_string()).collect();
         assert_eq!(
             labels,
-            ["DROP 1", "DROP 2", "DROP 3", "DROP 4"],
+            ["DROP 1", "DROP 2", "DROP 3", "DROP 4", "DROP 5"],
             "a gift is a mystery until it is open"
         );
         assert_eq!(c.rows[1].action, "invite");
@@ -740,14 +743,14 @@ mod tests {
             ..Default::default()
         });
         let c = build(&q, &input("own", &opened)).expect("card");
-        assert_eq!(states(&c), ["open", "ready", "locked", "locked"]);
+        assert_eq!(states(&c), ["open", "ready", "locked", "locked", "locked"]);
         assert_eq!(c.gifts[0].label, "BANNER", "an open gift shows its name");
         assert_eq!(
             c.gifts[1].label, "DROP 2",
             "a ready gift is still a mystery"
         );
         assert_eq!(c.count, "2 / 5");
-        assert_eq!(c.fill, 1.0 / 3.0, "the rail of four gifts, to the second");
+        assert_eq!(c.fill, 0.25, "the rail of five gifts, to the second");
         assert_eq!(c.rows[1].title, "Ida joined");
         assert!(c.rows[1].done);
     }
@@ -772,7 +775,7 @@ mod tests {
         q.gifts.banner_url = "https://art.example/steam-1/hero".into();
         q.gifts.invite_name = "brawlbros".into();
         let c = build(&q, &input("ida", &none)).expect("card");
-        assert_eq!(states(&c), ["open", "open", "ready", "locked"]);
+        assert_eq!(states(&c), ["open", "open", "ready", "locked", "locked"]);
         assert!(c.gifts.iter().all(|g| !g.can_open), "only the owner opens");
         assert_eq!(c.rows[1].title, "You joined");
         assert_eq!(c.rows[2].meta, "You and b0bben · General");
@@ -796,8 +799,13 @@ mod tests {
         assert_eq!(c.fill, 1.0);
         let four = |k: &str| some.contains(k) || k == "quest:clip:c1";
         assert!(
-            build(&q, &input("own", &four)).is_none(),
-            "the four gifts opened: the card goes, with no key for step 5"
+            build(&q, &input("own", &four)).is_some(),
+            "four gifts opened: the OG badge waits for the owner"
+        );
+        let all = |_: &str| true;
+        assert!(
+            build(&q, &input("own", &all)).is_none(),
+            "the five gifts opened: the card goes"
         );
         let none = |_: &str| false;
         assert!(
@@ -817,17 +825,67 @@ mod tests {
     }
 
     #[test]
-    fn the_open_week_shows_its_text() {
+    fn gifts_four_and_five_are_the_cursors_and_the_og_badge() {
         let all = |_: &str| true;
         let mut q = quests("own");
         q.steps.clip = Some(Default::default());
         q.steps.session = Some(Default::default());
-        // Monday 2 November 2026 is in ISO week 45.
-        q.gifts.founding_weeks = vec![1_793_577_600_000];
         let c = build(&q, &input("own", &all)).expect("steps 2 and 3 are not done");
-        assert_eq!(c.gifts.len(), 4, "step 5 has no gift");
-        assert_eq!(c.gifts[3].text, "W45");
+        assert_eq!(c.gifts.len(), 5);
+        assert_eq!(states(&c)[3..], ["open", "open"]);
+        assert_eq!(
+            (c.gifts[3].label.as_str(), c.gifts[3].content.as_str()),
+            ("CURSORS", "cursors")
+        );
+        assert_eq!(
+            (c.gifts[4].label.as_str(), c.gifts[4].content.as_str()),
+            ("OG BADGE", "badge")
+        );
+        assert_eq!(c.gifts[4].text, "B0", "the badge sits on the viewer");
         assert!(c.rows[4].done, "the row of step 5 is done");
+    }
+
+    #[test]
+    fn a_member_sees_the_cursors_and_the_badge_open_when_the_steps_are_done() {
+        let none = |_: &str| false;
+        let mut q = quests("own");
+        q.steps.clip = Some(Default::default());
+        q.steps.session = Some(Default::default());
+        let c = build(&q, &input("ida", &none)).expect("card");
+        assert_eq!(states(&c)[3..], ["open", "open"]);
+    }
+
+    #[test]
+    fn the_faces_of_gifts_four_and_five() {
+        let mut q = quests("own");
+        q.steps.clip = Some(mello_core::crew_events::QuestClip {
+            clipper_id: "own".into(),
+            game: "Brawlhalla".into(),
+            ..Default::default()
+        });
+        q.steps.session = Some(QuestSession {
+            minutes: 125,
+            game_name: "Brawlhalla".into(),
+            user_ids: vec!["own".into(), "ida".into()],
+            names: vec!["b0bben".into(), "Ida".into()],
+            ..Default::default()
+        });
+        let none = |_: &str| false;
+        let c = build(&q, &input("own", &none)).expect("card");
+        let cursors = &c.gifts[3].reveal;
+        assert_eq!(cursors.label, "QUEST  ·  FIRST CLIP");
+        assert_eq!(cursors.moment_title, "You clipped");
+        assert_eq!(cursors.name, "Cursors");
+        assert_eq!(cursors.content, "cursors");
+        assert_eq!(cursors.action1, "cursor");
+        let badge = &c.gifts[4].reveal;
+        assert_eq!(badge.label, "QUEST  ·  FIRST SESSION");
+        assert_eq!(badge.moment_title, "2 h 05 · Brawlhalla");
+        assert_eq!(badge.moment_sub, "You and Ida");
+        assert_eq!(badge.name, "OG badge");
+        assert_eq!(badge.content, "badge");
+        assert_eq!(badge.gift_text, "B0");
+        assert_eq!(badge.action1, "", "the badge has no action");
     }
 
     #[test]
@@ -872,16 +930,6 @@ mod tests {
         let none = |_: &str| false;
         let c = build(&quests("own"), &input("ida", &none)).expect("card");
         assert!(c.gifts.iter().all(|g| g.reveal.step.is_empty()));
-    }
-
-    #[test]
-    fn iso_weeks() {
-        // 2026-11-02 (Mon) and 2026-11-08 (Sun) are week 45; 2021-01-03 is
-        // week 53 of 2020; 2024-12-30 is week 1 of 2025.
-        assert_eq!(iso_week(1_793_577_600_000), 45);
-        assert_eq!(iso_week(1_794_096_000_000), 45);
-        assert_eq!(iso_week(1_609_632_000_000), 53);
-        assert_eq!(iso_week(1_735_516_800_000), 1);
     }
 
     #[test]

@@ -1,0 +1,104 @@
+import { Theme } from "../theme.slint";
+import { OgBadge } from "../components/og_ribbon.slint";
+import { UserAvatar } from "../components/avatar.slint";
+import { Preview as ControlBarPreview } from "../panels/control_bar.slint";
+import { Preview as YouStripPreview } from "../panels/you_strip.slint";
+import { Preview as SettingsProfilePreview } from "../panels/settings_modal.slint";
+import { ChatPanel } from "../panels/chat_panel.slint";
+
+// ============================================================
+//  The OG badge (gift 5 of the crew quests) where it shows: the control
+//  bar, chat, the You strip and Settings. Look A is the default; look B
+//  has straight ends (OgBadge.straight, MELLO_OG_RIBBON=b in the app).
+//
+//    slint-viewer --component PreviewOgSizesA --screenshot out.png \
+//      client/ui/previews/og_badge_preview.slint
+// ============================================================
+
+component Label inherits Text {
+    font-family: Theme.font-label;
+    font-weight: Theme.weight-label;
+    font-size: 11px;
+    letter-spacing: Theme.track-label;
+    color: Theme.text-tertiary;
+}
+
+/// The avatar sizes of the four places, on their real grounds.
+component Sizes inherits Rectangle {
+    in property <bool> straight;
+    in property <string> title;
+    width: 640px;
+    height: 260px;
+    background: Theme.bg-app;
+    init => { OgBadge.straight = root.straight; }
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 24px;
+        Label { text: root.title; }
+        HorizontalLayout {
+            spacing: 36px;
+            alignment: start;
+            for s in [
+                { size: 96px, name: "SETTINGS 96", ground: Theme.bg-app },
+                { size: 44px, name: "YOU 44", ground: Theme.card-bg },
+                { size: 40px, name: "BAR 40", ground: Theme.surface },
+                { size: 28px, name: "CHAT 28", ground: Theme.surface },
+            ]: VerticalLayout {
+                spacing: 14px;
+                alignment: end;
+                Rectangle {
+                    width: 120px; height: 120px;
+                    background: s.ground;
+                    UserAvatar {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        size: s.size;
+                        initials: "B0";
+                        avatar: @image-url("fixtures/avatars/b0bben.svg");
+                        has-avatar: true;
+                        bg-color: s.ground;
+                        og: true;
+                    }
+                }
+                Label { text: s.name; }
+            }
+        }
+    }
+}
+
+export component PreviewOgSizesA inherits Sizes { straight: false; title: "A  ENDS FOLLOW THE CORNERS"; }
+export component PreviewOgSizesB inherits Sizes { straight: true; title: "B  STRAIGHT ENDS"; }
+
+export component PreviewOgControlBar inherits ControlBarPreview {
+    init => { OgBadge.me = true; }
+}
+
+export component PreviewOgYouStrip inherits YouStripPreview {
+    init => { OgBadge.me = true; }
+}
+
+export component PreviewOgSettings inherits SettingsProfilePreview {
+    init => { OgBadge.me = true; }
+}
+
+/// Chat: b0bben and Ida are founders, Leo joined after step 5.
+export component PreviewOgChat inherits Rectangle {
+    width: 380px;
+    height: 620px;
+    background: Theme.surface;
+    ChatPanel {
+        width: parent.width;
+        height: parent.height;
+        messages: [
+            { message-id: "1", sender-id: "u-ida", sender-name: "Ida", sender-initials: "ID", sender-avatar: @image-url("fixtures/avatars/ida.svg"), has-sender-avatar: true, sender-og: true,
+              text: "who is on tonight", display-text: "who is on tonight", display-time: "20:41", is-group-start: true, day-label: "Today" },
+            { message-id: "2", sender-id: "u-bob", sender-name: "b0bben", sender-initials: "B0", sender-avatar: @image-url("fixtures/avatars/b0bben.svg"), has-sender-avatar: true, sender-og: true,
+              text: "me, after dinner", display-text: "me, after dinner", display-time: "20:43", is-group-start: true },
+            { message-id: "3", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true, sender-og: false,
+              text: "count me in, first night here", display-text: "count me in, first night here", display-time: "20:44", is-group-start: true },
+            { message-id: "4", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true, sender-og: false,
+              text: "what do we play", display-text: "what do we play", display-time: "20:44", is-continuation: true },
+        ];
+    }
+}

@@ -59,7 +59,10 @@ fn a_new_crew_shows_the_quest_card_ahead_of_the_stage() {
     assert_eq!(z.stage.as_str(), "quests");
     assert_eq!(z.quest_count.as_str(), "1 / 5");
     assert_eq!(z.quest_rows.row_count(), 5);
-    assert_eq!(gift_states(&h), ["ready", "locked", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["ready", "locked", "locked", "locked", "locked"]
+    );
     assert_eq!(
         z.clips.row_count(),
         2,
@@ -103,7 +106,10 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     h.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps.clone(), serde_json::json!({})),
     });
-    assert_eq!(gift_states(&h), ["ready", "ready", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["ready", "ready", "locked", "locked", "locked"]
+    );
     clock_at(&h, 0);
     h.click_label("Sealed gift, open it");
     let ui = |h: &Harness| {
@@ -158,7 +164,10 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     clock_at(&h, 2600);
     h.pump();
     assert_eq!(ui(&h), "");
-    assert_eq!(gift_states(&h), ["open", "ready", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["open", "ready", "locked", "locked", "locked"]
+    );
     assert_eq!(
         h.app()
             .get_feed_zones()
@@ -172,14 +181,20 @@ fn opening_a_gift_runs_the_reveal_and_opens_only_that_gift() {
     h.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps.clone(), serde_json::json!({})),
     });
-    assert_eq!(gift_states(&h), ["open", "ready", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["open", "ready", "locked", "locked", "locked"]
+    );
     // So does a restart: the key is in the settings.
     let mut next = h.restart();
     on_crew(&mut next);
     next.emit(Event::FeedLoaded {
         response: quests_feed("user-1", steps, serde_json::json!({})),
     });
-    assert_eq!(gift_states(&next), ["open", "ready", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&next),
+        ["open", "ready", "locked", "locked", "locked"]
+    );
 }
 
 /// At `ends_ms` the server stops sending `quests`. The card goes and the
@@ -236,7 +251,10 @@ fn a_member_never_gets_a_key() {
             serde_json::json!({"invite_name": "brawlbros"}),
         ),
     });
-    assert_eq!(gift_states(&h), ["ready", "open", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["ready", "open", "locked", "locked", "locked"]
+    );
     assert!(
         h.controls_labelled("Sealed gift, open it").is_empty(),
         "only the owner opens a gift"
@@ -1049,7 +1067,7 @@ fn the_emoji_slots_open_with_the_feed_of_the_first_call() {
     assert!(enabled(&h), "the feed of the first call opens the slots");
 }
 
-// ── Five steps, four gifts ──────────────────────────────────────────────────
+// ── Five steps, five gifts: gift 4 the cursors, gift 5 the OG badge ────────
 
 fn mark_gifts_opened(h: &Harness, steps: &[&str]) {
     for step in steps {
@@ -1064,10 +1082,10 @@ fn mark_gifts_opened(h: &Harness, steps: &[&str]) {
     }
 }
 
-/// The card has five step rows and four gifts: a gift for each of the
-/// first four steps. Step 5 has a row and no gift.
+/// The card has five step rows and five gifts: a gift for each step.
+/// Gift 4 is the cursors, gift 5 the OG badge.
 #[test]
-fn the_card_has_five_rows_and_four_gifts() {
+fn the_card_has_five_rows_and_five_gifts() {
     let mut h = Harness::new();
     on_crew(&mut h);
     h.emit(Event::FeedLoaded {
@@ -1089,16 +1107,20 @@ fn the_card_has_five_rows_and_four_gifts() {
             ("quest:made:crew-0".to_string(), "art".to_string()),
             ("quest:friend:crew-0".to_string(), "link".to_string()),
             ("quest:call:crew-0".to_string(), "emoji".to_string()),
-            ("quest:clip:crew-0".to_string(), "week".to_string()),
+            ("quest:clip:crew-0".to_string(), "cursors".to_string()),
+            ("quest:session:crew-0".to_string(), "badge".to_string()),
         ]
     );
-    assert_eq!(gift_states(&h), ["ready", "locked", "locked", "locked"]);
+    assert_eq!(
+        gift_states(&h),
+        ["ready", "locked", "locked", "locked", "locked"]
+    );
 }
 
-/// Step 5 done gives no reveal: the row is done, no gift is ready, and the
-/// owner has nothing to open for it.
+/// Step 5 done readies the OG badge for the owner: the face has the moment
+/// of the first session and the badge.
 #[test]
-fn step_five_done_gives_no_reveal() {
+fn step_five_done_readies_the_og_badge() {
     let mut h = Harness::new();
     on_crew(&mut h);
     mark_gifts_opened(&h, &["made"]);
@@ -1112,32 +1134,37 @@ fn step_five_done_gives_no_reveal() {
     assert_eq!(z.quest_count.as_str(), "2 / 5");
     let session = z.quest_rows.row_data(4).expect("row 5");
     assert!(session.done, "the row of step 5 is done");
-    assert_eq!(gift_states(&h), ["open", "locked", "locked", "locked"]);
-    assert!(
-        h.controls_labelled("Sealed gift, open it").is_empty(),
-        "no gift to open for step 5"
+    assert_eq!(
+        gift_states(&h),
+        ["open", "locked", "locked", "locked", "ready"]
     );
-    assert!(z
-        .quest_gifts
-        .iter()
-        .all(|g| !g.key.contains("session") && g.reveal.step != "session"));
+    let badge = z.quest_gifts.row_data(4).expect("gift 5");
+    assert!(badge.can_open, "the owner opens the badge");
+    assert_eq!(badge.reveal.step.as_str(), "session");
+    assert_eq!(badge.reveal.content.as_str(), "badge");
+    assert_eq!(badge.reveal.name.as_str(), "OG badge");
+    assert_eq!(h.controls_labelled("Sealed gift, open it").len(), 1);
 }
 
-/// The card goes when every step is done and the owner opened the four
-/// gifts. An owner who updated from a client with five gifts has no key for
-/// step 5 in the sealed store: the card goes all the same.
+/// The card goes when every step is done and the owner opened the five
+/// gifts. With four opened, the badge still waits.
 #[test]
-fn the_card_goes_with_four_gifts_opened_and_no_key_for_step_five() {
+fn the_card_goes_with_five_gifts_opened() {
     let mut h = Harness::new();
     on_crew(&mut h);
     mark_gifts_opened(&h, &["made", "friend", "call", "clip"]);
-    assert!(
-        !crate::sealed::opened_keys(&h.settings().borrow(), "crew-0")
-            .contains(&crate::sealed::quest_key("session", "crew-0"))
-    );
     let all = serde_json::json!({
         "friend": {"user_id": "u-ida"}, "call": {"user_ids": ["u-ida"]}, "clip": {"clip_id": "c1"}, "session": {"minutes": 40}
     });
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", all.clone(), serde_json::json!({})),
+    });
+    assert_eq!(
+        h.app().get_feed_zones().stage.as_str(),
+        "quests",
+        "the badge waits for the owner"
+    );
+    mark_gifts_opened(&h, &["session"]);
     h.emit(Event::FeedLoaded {
         response: quests_feed("user-1", all, serde_json::json!({})),
     });

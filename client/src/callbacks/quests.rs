@@ -38,6 +38,11 @@ pub fn wire(ctx: &AppContext) {
                 }
                 "link" => open_invite_name(&ctx2),
                 "emoji" => open_emoji_add(&ctx2, &pending_emoji),
+                // The Cursor row is in Settings, GENERAL.
+                "cursor" => {
+                    ctx2.app.set_settings_active_tab(1);
+                    ctx2.app.invoke_settings_requested();
+                }
                 other => log::info!("[gifts] action {other} has no screen yet"),
             });
     }

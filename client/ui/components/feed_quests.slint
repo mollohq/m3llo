@@ -12,9 +12,9 @@ import { SealedUi } from "./sealed.slint";
 //  mello-backlog/mockups/feed-quests.html, approved 7 November 2026).
 //
 //  It stands on the Stage for the first 14 days. On top a reward track:
-//  four gifts on a rail. Under it the five steps. Each of the first four
-//  steps unlocks its gift sealed; the owner opens it. Step 5 has no gift.
-//  The rows never seal.
+//  five gifts on a rail, the last one big. Under it the five steps. A done
+//  step unlocks its gift sealed; the owner opens it. The rows never seal.
+//  Gift 4 is the cursors, gift 5 the OG badge.
 // ============================================================
 
 /// One gift tile: a two-corner tile. Locked: dim cells. Ready: the field
@@ -22,12 +22,14 @@ import { SealedUi } from "./sealed.slint";
 component GiftTile inherits Rectangle {
     in property <QuestGift> gift;
     in property <bool> hot: false;
+    /// The last gift, the OG badge, is the big one.
+    in property <bool> big: false;
 
     property <bool> ready: root.gift.state == "ready";
     property <bool> open: root.gift.state == "open";
-    property <length> n: 10px;
-    property <length> key: 11px;
-    property <length> field: root.width - 20px;
+    property <length> n: root.big ? 14px : 10px;
+    property <length> key: root.big ? 14px : 11px;
+    property <length> field: root.width - (root.big ? 24px : 20px);
 
     background: transparent;
 
@@ -91,14 +93,21 @@ component GiftTile inherits Rectangle {
         source: root.gift.art;
         image-fit: cover;
     }
-    if root.open && root.gift.content == "week": Text {
-        width: parent.width; height: parent.height;
-        horizontal-alignment: center; vertical-alignment: center;
-        text: root.gift.text;
-        font-family: Theme.font-display;
-        font-weight: Theme.weight-display-bold;
-        font-size: 20px;
-        color: Theme.text-primary;
+    if root.open && root.gift.content == "cursors": Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 36px; height: 36px;
+        source: @image-url("../cursors/tool_sword_a.svg");
+    }
+    // The viewer's avatar with the badge on it.
+    if root.open && root.gift.content == "badge": UserAvatar {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        size: 60px;
+        initials: root.gift.text;
+        avatar: root.gift.art;
+        has-avatar: root.gift.has-art;
+        muted: true;
+        bg-color: Theme.card-bg;
+        og: true;
     }
 }
 
@@ -108,12 +117,13 @@ component GiftTile inherits Rectangle {
 /// and the gift is open when it lands.
 component GiftColumn inherits Rectangle {
     in property <QuestGift> gift;
+    in property <bool> big: false;
 
     property <string> slot-id: "quest:" + root.gift.key;
     property <bool> away: root.gift.key != "" && SealedUi.active-key == root.gift.key
         && SealedUi.active-slot == root.slot-id;
     property <bool> opens: root.gift.state == "ready" && root.gift.can-open && SealedUi.active-kind == "";
-    property <length> size: 72px;
+    property <length> size: root.big ? 96px : 72px;
     property <bool> hover: false;
 
     width: 96px;
@@ -124,7 +134,7 @@ component GiftColumn inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (96px - self.height) / 2;
         width: root.size; height: root.size;
-        n: 10px;
+        n: root.big ? 14px : 10px;
         stroke: Theme.card-border;
         stroke-width: Theme.keyline;
     }
@@ -136,6 +146,7 @@ component GiftColumn inherits Rectangle {
         width: root.size; height: root.size;
         gift: root.gift;
         hot: root.hover;
+        big: root.big;
     }
     Text {
         y: 102px;
@@ -169,7 +180,7 @@ component GiftColumn inherits Rectangle {
     }
 }
 
-/// Four gifts on a rail. The rail fills to the last done step with a gift.
+/// Five gifts on a rail. The rail fills to the last done step.
 component QuestTrack inherits Rectangle {
     in property <[QuestGift]> gifts;
     in property <float> fill;
@@ -190,8 +201,9 @@ component QuestTrack inherits Rectangle {
     }
     HorizontalLayout {
         alignment: space-between;
-        for g in root.gifts: GiftColumn {
+        for g[i] in root.gifts: GiftColumn {
             gift: g;
+            big: i == 4;
         }
     }
 }

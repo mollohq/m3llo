@@ -534,6 +534,11 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
     // Graphite is dark only. `dark` stays a constant so the remaining
     // `Theme.dark ? a : b` call sites keep resolving to the dark arm.
     app.global::<Theme>().set_dark(true);
+    // The OG badge has two looks while Bob chooses: A, the ends follow the
+    // corners of the avatar (the default), and B, straight ends.
+    // MELLO_OG_RIBBON=b starts the app with B.
+    app.global::<OgBadge>()
+        .set_straight(std::env::var("MELLO_OG_RIBBON").is_ok_and(|v| v.eq_ignore_ascii_case("b")));
     app.set_onboarding_share_game_activity(settings.borrow().share_game_activity);
     app.set_settings_share_game_activity(settings.borrow().share_game_activity);
 
@@ -685,6 +690,7 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
         media_images: Rc::new(RefCell::new(std::collections::HashMap::new())),
         crew_emoji: Rc::new(RefCell::new(Vec::new())),
         crew_emoji_owner: Rc::new(std::cell::Cell::new(false)),
+        founders: Rc::new(RefCell::new(Default::default())),
         last_feed: Rc::new(RefCell::new(None)),
         zones_history_pending: Rc::new(std::cell::Cell::new(0)),
         live_games: Rc::new(RefCell::new(Default::default())),

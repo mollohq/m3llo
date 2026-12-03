@@ -45,18 +45,27 @@ global P {
     out property <QuestReveal> clip: {
         step: "clip", label: "QUEST  ·  FIRST CLIP", hue-index: 0, count: "4 / 5",
         moment-art: P.art, moment-has-art: true, moment-title: "You clipped", moment-sub: "Brawlhalla",
-        name: "Founding week", content: "week", gift-text: "W45", gift-line: "Open in Crew history for every member",
+        name: "Cursors", content: "cursors", gift-line: "Pick yours in Settings",
+        action1: "cursor", action1-label: "Pick a cursor", action1-label-upper: "PICK A CURSOR",
+        bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim,
+    };
+    out property <QuestReveal> session: {
+        step: "session", label: "QUEST  ·  FIRST SESSION", hue-index: 2, count: "5 / 5",
+        moment-art: P.header, moment-has-art: true, moment-title: "2 h 05 · Brawlhalla", moment-sub: "You and Ida",
+        name: "OG badge", content: "badge", gift-text: "B0", gift-art: P.bob.avatar, gift-has-art: true,
+        gift-line: "Everyone in the crew right now gets it",
         bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim,
     };
 
     out property <ZonesData> feed: {
         you: P.bob,
-        stage: "quests", quest-count: "2 / 5", quest-fill: 0.333,
+        stage: "quests", quest-count: "2 / 5", quest-fill: 0.25,
         quest-gifts: [
             { label: "BANNER", state: "open", content: "art", art: P.art, has-art: true },
             { label: "DROP 2", state: "ready", can-open: true, bright: SealedFixtures.gift-ready-bright, dim: SealedFixtures.gift-ready-dim },
             { label: "DROP 3", state: "locked", dim: SealedFixtures.gift-locked-dim },
             { label: "DROP 4", state: "locked", dim: SealedFixtures.gift-locked-dim },
+            { label: "DROP 5", state: "locked", dim: SealedFixtures.gift-locked-big-dim },
         ],
         quest-rows: [
             { name: "Crew made", done: true, meta: "bob_test_26" },
@@ -105,3 +114,4 @@ export component PreviewRevealQuest1 inherits Panel { reveal: P.made; }
 export component PreviewRevealQuest2 inherits Panel { reveal: P.friend; }
 export component PreviewRevealQuest3 inherits Panel { reveal: P.call; }
 export component PreviewRevealQuest4 inherits Panel { reveal: P.clip; }
+export component PreviewRevealQuest5 inherits Panel { reveal: P.session; }

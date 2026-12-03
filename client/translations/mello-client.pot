@@ -3305,10 +3305,6 @@ msgstr ""
 msgid "Week {}"
 msgstr ""
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr ""
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3990,7 +3986,12 @@ msgid "QUEST  ·  {}"
 msgstr ""
 
 #: client/ui/tr.slint
-msgid "FIRST WEEK"
+msgid "CURSORS"
+msgstr ""
+
+#. The OG badge: "OG" is its name and stays as it is.
+#: client/ui/tr.slint
+msgid "OG BADGE"
 msgstr ""
 
 #. The names of the steps.
@@ -4054,11 +4055,19 @@ msgid "Crew emoji"
 msgstr ""
 
 #: client/ui/tr.slint
-msgid "Founding week"
+msgid "Cursors"
+msgstr ""
+
+#: client/ui/tr.slint
+msgid "OG badge"
 msgstr ""
 
 #: client/ui/tr.slint
 msgid "Set the link"
+msgstr ""
+
+#: client/ui/tr.slint
+msgid "Pick a cursor"
 msgstr ""
 
 #: client/ui/tr.slint
@@ -4067,6 +4076,10 @@ msgstr ""
 
 #: client/ui/tr.slint
 msgid "ADD EMOJI"
+msgstr ""
+
+#: client/ui/tr.slint
+msgid "PICK A CURSOR"
 msgstr ""
 
 #. The viewer joined the crew.
@@ -4098,9 +4111,14 @@ msgid_plural "{n} slots"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Where the founding week opens.
+#. Under the cursors of quest gift 4.
 #: client/ui/tr.slint
-msgid "Open in Crew history for every member"
+msgid "Pick yours in Settings"
+msgstr ""
+
+#. step 5 gets it.
+#: client/ui/tr.slint
+msgid "Everyone in the crew right now gets it"
 msgstr ""
 
 #. {0} is the names, {n} is the count of guests.
