@@ -76,6 +76,9 @@ type CrewMemberInfo struct {
 	Avatar   string        `json:"avatar,omitempty"`
 	Role     int           `json:"role"`
 	Presence *UserPresence `json:"presence,omitempty"`
+	// Founder is true for a member who was in the crew when step 5 of the
+	// quests was done: the OG badge (gift 5).
+	Founder bool `json:"founder,omitempty"`
 }
 
 type ActiveGameEntry struct {

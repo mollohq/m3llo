@@ -38,6 +38,10 @@ type CrewQuests struct {
 	Steps   CrewQuestsSteps `json:"steps"`
 	// PlusGranted lists the members who got m3llo+ from this crew's step 5.
 	PlusGranted []string `json:"plus_granted,omitempty"`
+	// Founders lists the members of the crew at the moment step 5 was done.
+	// Each one carries the OG badge of this crew (gift 5). Written once, with
+	// the step.
+	Founders []string `json:"founders,omitempty"`
 	// InviteCopiedMs is the first copy of an invite link, for the funnel.
 	InviteCopiedMs int64 `json:"invite_copied_ms,omitempty"`
 	// The invite page, for the funnel. None is a step, and each is the first
