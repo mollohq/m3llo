@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { OctShape, OctFrame } from "./cut.slint";
-import { OgRibbon } from "./og_ribbon.slint";
+import { OgCrown } from "./og_badge.slint";
 
 // ============================================================
 //  The user avatar. There is one of these, and every surface uses it.
@@ -33,8 +33,9 @@ export component UserAvatar inherits Rectangle {
     /// What is really behind the avatar. The corners are painted with it,
     /// so a wrong value shows as light wedges on the diagonals.
     in property <color> bg-color: Theme.card-bg;
-    /// The OG badge on the top (og_ribbon.slint). Only on a big avatar:
-    /// the control bar, chat, the You strip, Settings.
+    /// The OG badge, a crown on the top-right corner (og_badge.slint). It
+    /// goes past the avatar and takes no space. Only on a big avatar: the
+    /// control bar, chat, the You strip, Settings.
     in property <bool> og: false;
 
     /// The cut keeps its proportion, so an 18px dot and a 40px avatar read
@@ -90,10 +91,8 @@ export component UserAvatar inherits Rectangle {
         fill: root.bg-color;
     }
 
-    if root.og: OgRibbon {
+    if root.og: OgCrown {
         size: root.size;
-        cut: root.cut;
-        ground: root.bg-color;
     }
 }
 

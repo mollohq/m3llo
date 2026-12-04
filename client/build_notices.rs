@@ -13,6 +13,7 @@
 //!   only, and the LICENSE / COPYING files in the crate source.
 //! - libmello: `libmello/vcpkg.json` and `libmello/third_party/*`.
 //! - The OFL texts of Oxanium and Barlow, in `ui/fonts`.
+//! - The MIT text of Tabler Icons (the OG crown), in `ui/icons`.
 //! - Twemoji and Slint, by name.
 
 use std::collections::BTreeMap;
@@ -41,6 +42,9 @@ struct Dep {
     license: String,
     text: String,
 }
+
+/// The licence of Tabler Icons, fetched from github.com/tabler/tabler-icons.
+const TABLER_LICENSE: &str = "ui/icons/LICENSE-Tabler-Icons.txt";
 
 /// Libraries vendored under `libmello/third_party`, with the licence file
 /// they carry: directory, display name, SPDX licence.
@@ -74,6 +78,7 @@ pub fn rerun_paths(manifest_dir: &Path) -> Vec<PathBuf> {
         root.join("libmello/vcpkg.json"),
         third_party.join("openh264/BINARY_LICENSE.txt"),
         manifest_dir.join("ui/fonts"),
+        manifest_dir.join(TABLER_LICENSE),
         manifest_dir.join("build_notices.rs"),
     ];
     for (dir, _, _) in VENDORED {
@@ -460,6 +465,17 @@ fn bundled_assets(manifest_dir: &Path) -> Vec<Dep> {
             text,
         });
     }
+    // The crown of the OG badge (ui/components/og_badge.slint) is the
+    // Tabler "crown" icon. MIT asks for the notice in every copy.
+    let tabler = std::fs::read_to_string(manifest_dir.join(TABLER_LICENSE))
+        .unwrap_or_else(|_| panic!("missing {TABLER_LICENSE}"))
+        .replace("\r\n", "\n");
+    deps.push(Dep {
+        name: "Tabler Icons".into(),
+        version: "".into(),
+        license: "MIT".into(),
+        text: tabler,
+    });
     deps.push(Dep {
         name: "Twemoji".into(),
         version: "".into(),

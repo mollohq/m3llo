@@ -1,5 +1,5 @@
 import { Theme, MelloInputField, MelloScrollArea, TextRules } from "../theme.slint";
-import { OgBadge } from "../components/og_ribbon.slint";
+import { OgBadge } from "../components/og_badge.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { CutShape, CutButtonShape, CutCard } from "../components/cut.slint";
 import { AudioDeviceData, GameIntegrationData, InstalledGameData, NoticeEntryData, SoundSettings, TesterData } from "../types.slint";
@@ -2074,7 +2074,7 @@ component ProfileTab inherits VerticalLayout {
         }
     }
 
-    // ── OG BADGE ── (gift 5 of the crew quests, og_ribbon.slint). Only for a
+    // ── OG BADGE ── (gift 5 of the crew quests, og_badge.slint). Only for a
     // user who has it. Off: no one sees it, and the user keeps it.
     if OgBadge.has: ToggleRow {
         title: @tr("Show my OG badge");

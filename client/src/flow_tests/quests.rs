@@ -1266,6 +1266,47 @@ fn the_own_badge_and_its_switch_follow_crew_state() {
     );
 }
 
+/// The sizes of the OG crowns in the window. A crown is as big as its avatar.
+fn crowns(h: &Harness) -> Vec<f32> {
+    ElementHandle::find_by_element_type_name(h.app(), "OgCrown")
+        .map(|c| c.size().width)
+        .collect()
+}
+
+/// The crown is on the big avatars only: the own avatar and a chat author.
+/// A hidden badge takes it off every one of them.
+#[test]
+fn the_crown_shows_on_big_avatars_only_and_the_switch_removes_it() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.emit(Event::MessagesLoaded {
+        messages: vec![
+            chat_message_fixture("c1", "ida", 0),
+            chat_message_fixture("c2", "user-1", 1),
+        ],
+        has_more_history: false,
+    });
+    assert!(crowns(&h).is_empty(), "no badge, no crown");
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("shown", &[("user-1", true), ("u-ida", true)]),
+    });
+    let shown = crowns(&h);
+    assert!(
+        shown.len() >= 2,
+        "the own avatar and the chat authors wear it: {shown:?}"
+    );
+    assert!(
+        shown.iter().all(|w| *w >= 28.0),
+        "never on a small avatar: {shown:?}"
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
+    });
+    assert!(crowns(&h).is_empty(), "a hidden badge is on no avatar");
+}
+
 /// The cursors stay locked until a crew of the user opens them, from crew
 /// state or the sidebar. System is always there.
 #[test]

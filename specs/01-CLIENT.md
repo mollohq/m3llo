@@ -292,7 +292,7 @@ It writes `third_party_notices.txt` into `OUT_DIR`. The client embeds it, and `c
 
 - Records are separated by U+001E. Each record has three fields separated by U+001F: the names (one `name version` pair per line), the licence name and the licence text.
 - Dependencies with the same licence text share one record.
-- Sources: the Rust crates (`cargo tree` for the shipped targets, normal dependencies only, with the licence files in the crate source), `libmello/vcpkg.json` and `libmello/third_party`, the font licences in `client/ui/fonts`, and Twemoji and Slint by name.
+- Sources: the Rust crates (`cargo tree` for the shipped targets, normal dependencies only, with the licence files in the crate source), `libmello/vcpkg.json` and `libmello/third_party`, the font licences in `client/ui/fonts`, the MIT licence of Tabler Icons (the crown of the OG badge) in `client/ui/icons/LICENSE-Tabler-Icons.txt`, and Twemoji and Slint by name.
 
 ---
 

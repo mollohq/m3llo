@@ -2,7 +2,7 @@
 
 > **Component:** Crew quests (server `crew_quests.go`, `crew_gifts.go`,
 > `og_badge.go`, `entitlements.go`; client `handlers/quests.rs`,
-> `callbacks/quests.rs`, `feed_quests.slint`, `og_ribbon.slint`,
+> `callbacks/quests.rs`, `feed_quests.slint`, `og_badge.slint`,
 > `cursor_picker.slint`, `cursor.rs`)
 > **Status:** built
 > **Related:** `CREW-FEED-ZONES.md` (the Stage, Crew history), `SEALED-REVEAL.md`
@@ -225,9 +225,11 @@ A ready gift opens with the sealed reveal in the centre of the feed
   emoji, each with Remove for the adder and the owner.
 - **Crew header.** 88 px with the banner, a band of it at `center 30%` under a
   black wash, the crew name over it.
-- **The OG badge.** A gold ribbon with "OG" on the top of the avatar
-  (`og_ribbon.slint`). Its top is the top of the avatar, so it takes no
-  space. Its ends go a little past the sides of the avatar and fold back.
+- **The OG badge.** A gold crown with "OG" in it, on the top-right corner
+  of the avatar, turned 18 degrees clockwise (`og_badge.slint`). The crown
+  is the Tabler Icons "crown" icon, filled (MIT, in the third-party
+  notices). It goes past the top and the right side of the avatar, so it
+  takes no space. It scales with the avatar.
   It shows only on a big avatar: the control bar, chat, the You strip and
   Settings. Never in a recap, the voice list or a row of small avatars.
 - **Settings, PROFILE.** `Show my OG badge`, for a user who has the badge.
@@ -247,8 +249,6 @@ A ready gift opens with the sealed reveal in the centre of the feed
 An `e2e` build reads the image pickers' file from `MELLO_E2E_PICK_FILE`
 instead of a dialog.
 
-`MELLO_OG_RIBBON=b` starts the client with the second look of the ribbon:
-straight ends instead of ends that follow the corners of the avatar.
 
 ## 9. Tests
 

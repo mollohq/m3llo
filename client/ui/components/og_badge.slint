@@ -1,0 +1,105 @@
+import { Theme } from "../theme.slint";
+
+// ============================================================
+//  The OG badge: a gold crown with "OG" in it, on the top-right corner
+//  of an avatar, slanted (gift 5 of the crew quests, CREW-QUESTS.md
+//  section 3.5). Chosen by Bob, 4 December 2026, from
+//  _renders/og-crown/og-crown-six.png, panel 4.
+//
+//  The crown is the Tabler Icons "crown" icon, filled variant, as it is
+//  (https://tabler.io/icons, MIT, Paweł Kuna). The licence ships in the
+//  third-party notices: ui/icons/LICENSE-Tabler-Icons.txt.
+//
+//  The numbers are in units of a 72 unit avatar, so the crown scales with
+//  the avatar: 40 wide, its centre at (56, 3), turned 18 degrees
+//  clockwise. It goes about 20 units past the top and the right side of
+//  the avatar, and takes no space in the layout.
+//
+//  Only where the avatar is big: the control bar, chat, the You strip and
+//  Settings. Never in recaps, the voice list or a row of small avatars.
+// ============================================================
+
+/// The badge state that Rust sets.
+export global OgBadge {
+    /// The signed-in user shows the badge (crew state `my_og_badge`). The
+    /// badge is the user's: it is the same in every crew.
+    in-out property <bool> me: false;
+    /// The user has the badge, shown or hidden: Settings, Profile has the
+    /// switch.
+    in-out property <bool> has: false;
+    /// The user hides the badge: no one sees it.
+    in-out property <bool> hidden: false;
+    /// The switch of Settings, Profile: show (true) or hide the badge.
+    callback show-changed(bool);
+}
+
+/// The crown over an avatar of `size`.
+export component OgCrown inherits Rectangle {
+    in property <length> size;
+
+    // One unit of a 72 unit avatar.
+    property <length> u: root.size / 72;
+    // The icon draws in a 24 unit box. Its crown spans x 2 to 22 and
+    // y 4.85 to 19 of that box: 20 wide, so 2 avatar units for each.
+    property <float> k: 2;
+    // The centre of the crown in the icon box.
+    property <float> icx: 12;
+    property <float> icy: 11.925;
+    // Where that centre goes on the avatar, and the turn.
+    property <float> cx: 56;
+    property <float> cy: 3;
+    // The Tabler path, byte for byte.
+    // i18n: none (SVG path data)
+    property <string> crown: "M19 19h-14c-.5 0 -.9 -.3 -1 -.8l-2 -10c0 -.4 .1 -.8 .5 -1.1c.4 -.2 .8 -.2 1.1 0l4.1 3.3l3.4 -5.1c.4 -.6 1.3 -.6 1.7 0l3.4 5.1l4.1 -3.3c.3 -.3 .8 -.3 1.1 0c.4 .2 .5 .6 .5 1.1l-2 10c0 .5 -.5 .8 -1 .8z";
+
+    width: root.size;
+    height: root.size;
+    background: transparent;
+
+    Rectangle {
+        x: (root.cx - root.icx * root.k) * root.u;
+        y: (root.cy - root.icy * root.k) * root.u;
+        width: 24 * root.k * root.u;
+        height: 24 * root.k * root.u;
+        transform-origin: { x: root.icx * root.k * root.u, y: root.icy * root.k * root.u };
+        transform-rotation: 18deg;
+
+        // The dark edge: the same crown with a stroke, behind the gold.
+        // Half the stroke is outside: about 0.8 units of edge.
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.crown;
+            fill: Theme.bg-app;
+            stroke: Theme.bg-app;
+            stroke-width: 1.6 * root.u;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.crown;
+            fill: Theme.og-gold;
+        }
+
+        // "OG" on the body of the crown: the baseline 8.5 units under the
+        // centre of the crown.
+        Text {
+            x: 0;
+            y: (root.icy * root.k + 8.5 - 11 * 0.79) * root.u;
+            width: parent.width;
+            height: 11 * root.u;
+            horizontal-alignment: center;
+            vertical-alignment: top;
+            text: "OG"; // i18n: none (the name of the badge)
+            font-family: Theme.font-display;
+            font-weight: Theme.weight-display-bold;
+            font-size: 11 * root.u;
+            color: Theme.og-gold-ink;
+        }
+    }
+}
