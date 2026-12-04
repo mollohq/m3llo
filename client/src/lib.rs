@@ -57,6 +57,8 @@ mod member_audio;
 #[cfg(test)]
 mod no_plus_lint;
 mod notifications;
+#[cfg(test)]
+mod og_avatar_lint;
 mod onboarding;
 mod onboarding_invite;
 mod open_url;
