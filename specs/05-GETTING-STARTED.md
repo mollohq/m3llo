@@ -288,7 +288,7 @@ For free-tier 7-day clip expiry, create an R2 lifecycle rule:
 2. Add rule: Delete objects after **7 days**
 3. Prefix filter: `crews/` (applies to all crew clips)
 
-m3llo+ subscribers will need clips exempted from this rule (separate prefix or bucket). Not needed for beta.
+Not needed for beta.
 
 ### 10.6 CORS (if needed)
 
