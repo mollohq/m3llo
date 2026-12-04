@@ -118,8 +118,9 @@ pub struct AppContext {
     pub crew_emoji: Rc<RefCell<Vec<mello_core::crew_state::CrewEmoji>>>,
     /// The viewer owns the active crew: every crew emoji can be removed.
     pub crew_emoji_owner: Rc<Cell<bool>>,
-    /// The members of the active crew who show the OG badge, from crew
-    /// state (crew quests gift 5). The badge is the user's, in every crew.
+    /// The users who show the OG badge (crew quests gift 5), from the crew
+    /// states of every crew and the viewer's own badge. The badge is the
+    /// user's, in every crew. `OgBadge.shows` answers from it.
     pub og_members: Rc<RefCell<std::collections::HashSet<String>>>,
     /// Which crews open the cursors (crew quests gift 4), from crew state
     /// and the sidebar. A user has the cursors while any crew they are in

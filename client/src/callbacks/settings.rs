@@ -479,6 +479,15 @@ pub fn wire(ctx: &AppContext) {
                 let _ = tx.send(Command::SetOgBadgeHidden { hidden: !show });
             });
     }
+    // Every UserAvatar asks if its user shows the OG badge. The set is filled
+    // from crew state (handlers/presence.rs, apply_og), which bumps
+    // `OgBadge.revision` when it changes.
+    {
+        let og_members = ctx.og_members.clone();
+        ctx.app
+            .global::<crate::OgBadge>()
+            .on_shows(move |_revision, id| og_members.borrow().contains(id.as_str()));
+    }
     // The cursor of the main window (cursor.rs). It applies at once.
     {
         let s = ctx.settings.clone();

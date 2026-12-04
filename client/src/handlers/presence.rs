@@ -964,25 +964,41 @@ fn stream_line(tr: &crate::Tr<'_>, streamer: &str, title: &str) -> slint::Shared
 }
 
 /// The OG badge (crew quests gift 5) is the user's, the same in every crew.
-/// The viewer's own badge comes from crew state (`my_og_badge`): the control
-/// bar, the You strip, Settings and its switch. The members who show it get
-/// it on their chat rows.
+/// The viewer's own badge comes from crew state (`my_og_badge`): Settings and
+/// its switch. `og_members` holds every user who shows the badge, as the
+/// latest crew state that lists them says, from any crew. Every UserAvatar
+/// asks it through `OgBadge.shows`.
 fn apply_og(ctx: &AppContext, members: &[mello_core::crew_state::CrewMember], my_og_badge: &str) {
     let og = ctx.app.global::<crate::OgBadge>();
     og.set_me(my_og_badge == "shown");
     og.set_has(!my_og_badge.is_empty());
     og.set_hidden(my_og_badge == "hidden");
-    let shown: std::collections::HashSet<String> = members
-        .iter()
-        .filter(|m| m.og)
-        .map(|m| m.user_id.clone())
-        .collect();
-    if *ctx.og_members.borrow() != shown {
+    let me = ctx.app.get_user_id().to_string();
+    og.set_me_id(me.as_str().into());
+    let mut changed = false;
+    {
+        let mut set = ctx.og_members.borrow_mut();
+        let mut note = |id: &str, shows: bool| {
+            if id.is_empty() {
+                return;
+            }
+            changed |= if shows {
+                set.insert(id.to_string())
+            } else {
+                set.remove(id)
+            };
+        };
+        for m in members {
+            note(&m.user_id, m.og);
+        }
+        note(&me, my_og_badge == "shown");
+    }
+    if changed {
         log::info!(
-            "[og] {} members show the badge in the active crew",
-            shown.len()
+            "[og] {} users show the badge",
+            ctx.og_members.borrow().len()
         );
-        *ctx.og_members.borrow_mut() = shown;
+        og.set_revision(og.get_revision().wrapping_add(1));
         super::chat::refresh_chat_ui(ctx);
     }
 }

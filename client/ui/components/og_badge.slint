@@ -3,8 +3,7 @@ import { Theme } from "../theme.slint";
 // ============================================================
 //  The OG badge: a gold crown with "OG" in it, on the top-right corner
 //  of an avatar, slanted (gift 5 of the crew quests, CREW-QUESTS.md
-//  section 3.5). Chosen by Bob, 4 December 2026, from
-//  _renders/og-crown/og-crown-six.png, panel 4.
+//  section 3.5). Chosen by Bob, 4 December 2026.
 //
 //  The crown is the Tabler Icons "crown" icon, filled variant, as it is
 //  (https://tabler.io/icons, MIT, Paweł Kuna). The licence ships in the
@@ -15,8 +14,8 @@ import { Theme } from "../theme.slint";
 //  clockwise. It goes about 20 units past the top and the right side of
 //  the avatar, and takes no space in the layout.
 //
-//  Only where the avatar is big: the control bar, chat, the You strip and
-//  Settings. Never in recaps, the voice list or a row of small avatars.
+//  UserAvatar draws it for every user who shows the badge, at every size:
+//  it asks OgBadge.shows with the user id it draws.
 // ============================================================
 
 /// The badge state that Rust sets.
@@ -31,6 +30,19 @@ export global OgBadge {
     in-out property <bool> hidden: false;
     /// The switch of Settings, Profile: show (true) or hide the badge.
     callback show-changed(bool);
+    /// The user id of the viewer, for the avatars of the viewer.
+    in-out property <string> me-id;
+    /// Goes up each time the set of users who show the badge changes. An
+    /// avatar passes it to `shows`, so it asks again.
+    in-out property <int> revision: 0;
+    /// Does the user `id` show the badge? Rust answers from crew state: the
+    /// members with `og`, and the viewer with `my_og_badge` "shown". The
+    /// first argument is `revision`. Without Rust (the previews) only the
+    /// viewer can show it.
+    pure callback shows(int, string) -> bool;
+    shows(revision, id) => {
+        return id != "" && id == root.me-id && root.me;
+    }
 }
 
 /// The crown over an avatar of `size`.

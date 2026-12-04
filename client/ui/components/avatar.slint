@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { OctShape, OctFrame } from "./cut.slint";
-import { OgCrown } from "./og_badge.slint";
+import { OgCrown, OgBadge } from "./og_badge.slint";
 
 // ============================================================
 //  The user avatar. There is one of these, and every surface uses it.
@@ -33,9 +33,12 @@ export component UserAvatar inherits Rectangle {
     /// What is really behind the avatar. The corners are painted with it,
     /// so a wrong value shows as light wedges on the diagonals.
     in property <color> bg-color: Theme.card-bg;
-    /// The OG badge, a crown on the top-right corner (og_badge.slint). It
-    /// goes past the avatar and takes no space. Only on a big avatar: the
-    /// control bar, chat, the You strip, Settings.
+    /// The user this avatar draws. The avatar wears the OG crown
+    /// (og_badge.slint) when OgBadge says this user shows the badge. Empty
+    /// for an avatar with no user behind it.
+    in property <string> user-id;
+    /// A sample crown on an avatar with no user behind it: the gift 5
+    /// previews. A real person passes `user-id`.
     in property <bool> og: false;
 
     /// The cut keeps its proportion, so an 18px dot and a 40px avatar read
@@ -91,7 +94,7 @@ export component UserAvatar inherits Rectangle {
         fill: root.bg-color;
     }
 
-    if root.og: OgCrown {
+    if root.og || OgBadge.shows(OgBadge.revision, root.user-id): OgCrown {
         size: root.size;
     }
 }
