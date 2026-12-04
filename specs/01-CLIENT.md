@@ -162,12 +162,13 @@ PROFILE, GENERAL, AUDIO, GAMES, ABOUT, KEYBINDS.
 #### PROFILE tab: order
 
 From top to bottom: the avatar and the display name (with the avatar grid when it is open),
-the "Language" row (specs/features/LOCALIZATION.md, "The Settings row"), then the ACCOUNT panel.
+the "Language" row (specs/features/LOCALIZATION.md, "The Settings row"), "Show my OG badge"
+for a user who has the badge (`CREW-QUESTS.md` section 3.5), the Cursor row (`CREW-QUESTS.md` section 3.4), then
+the ACCOUNT panel.
 
 #### PROFILE tab: ACCOUNT
 
-The ACCOUNT panel is pinned to the bottom edge of the PROFILE tab. It is not in the scroll
-area. When the content above is taller than the tab, the content scrolls and the panel stays.
+The ACCOUNT panel is the last item of the PROFILE content. It scrolls with the content.
 It has one row: "Delete account", the
 sentence "This cannot be undone.", and the outline button "DELETE ACCOUNT". The button opens
 the confirm (`delete_account_modal.slint`, global `DeleteAccountUi`). The button does not commit,

@@ -115,3 +115,17 @@ export component PreviewOgChat inherits Rectangle {
         ];
     }
 }
+
+/// Settings, PROFILE in a short window, scrolled to the end: ACCOUNT is the
+/// last item and scrolls with the content.
+export component PreviewProfileShortEnd inherits SettingsProfilePreview {
+    scroll: 2000px;
+    init => { OgBadge.me = true; OgBadge.has = true; CursorCatalog.unlocked = true; }
+}
+
+/// Settings, PROFILE in a window tall enough that nothing scrolls: ACCOUNT
+/// comes right after the Cursor row.
+export component PreviewProfileTall inherits SettingsProfilePreview {
+    height: 1500px;
+    init => { OgBadge.me = true; OgBadge.has = true; CursorCatalog.unlocked = true; }
+}

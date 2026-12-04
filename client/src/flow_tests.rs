@@ -11085,6 +11085,16 @@ fn scroll_settings_content(h: &mut Harness, at: slint::LogicalPosition, delta_y:
     h.pump();
 }
 
+/// Scroll the open PROFILE tab to its end, where the ACCOUNT panel is.
+fn scroll_profile_to_end(h: &mut Harness) {
+    let at = h.controls_labelled("Language")[0].absolute_position();
+    scroll_settings_content(
+        h,
+        slint::LogicalPosition::new(at.x + 10.0, at.y + 10.0),
+        -5000.0,
+    );
+}
+
 /// The names of the Language dropdown: "System", English, then each bundled
 /// language, each by its own name.
 fn language_names() -> Vec<String> {
@@ -11146,8 +11156,8 @@ impl Drop for ThreadConfigDir {
     }
 }
 
-/// The Language row is on the PROFILE tab, between the name field and the
-/// ACCOUNT panel. The GENERAL tab does not have it.
+/// The Language row is on the PROFILE tab, under the name field. The
+/// GENERAL tab does not have it.
 #[test]
 fn the_language_row_is_on_the_profile_tab_under_the_name() {
     let mut h = profile_settings();
@@ -11156,16 +11166,9 @@ fn the_language_row_is_on_the_profile_tab_under_the_name() {
     let language_y = language[0].absolute_position().y;
     let name = &h.controls_labelled("DISPLAY NAME")[0];
     let name_bottom = name.absolute_position().y + name.size().height;
-    let delete_y = h.controls_labelled("Delete account")[0]
-        .absolute_position()
-        .y;
     assert!(
         language_y > name_bottom,
         "Language ({language_y}) is below the name field ({name_bottom})"
-    );
-    assert!(
-        language_y < delete_y,
-        "Language ({language_y}) is above Delete account ({delete_y})"
     );
 
     h.click_label("GENERAL");
@@ -11183,62 +11186,42 @@ fn the_language_row_is_on_the_profile_tab_under_the_name() {
     );
 }
 
-/// The ACCOUNT panel is pinned to the bottom edge of the PROFILE tab. The
-/// open avatar grid makes the content taller than the tab: the panel stays,
-/// the wheel moves the content and does not move "Delete account". A taller
-/// window moves the panel down with the footer.
+/// The ACCOUNT panel is the last item of the PROFILE content and scrolls
+/// with it (Bob, 2026-12-04: it floated over the rows while they scrolled).
+/// It is below every other control of the tab, and a turn of the wheel moves
+/// it by as much as the Language row.
 #[test]
-fn the_account_panel_stays_at_the_bottom_of_the_profile_tab() {
+fn the_account_panel_is_the_last_item_of_the_profile_tab_and_scrolls() {
     let mut h = profile_settings();
     let y_of = |h: &Harness, label: &str| {
         let found = h.controls_labelled(label);
         assert!(!found.is_empty(), "no control labelled {label:?}");
         found[0].absolute_position().y
     };
-    let delete_before = y_of(&h, "Delete account");
-    let gap_to_footer = y_of(&h, "Close") - delete_before;
-    let name_before = y_of(&h, "DISPLAY NAME");
-
-    // The open grid, without the click: the click loads the avatars.
-    h.app().set_profile_grid_expanded(true);
-    h.pump();
-    assert_eq!(
-        y_of(&h, "Delete account"),
-        delete_before,
-        "taller content does not push the panel"
+    assert!(
+        h.controls_labelled("Delete account").is_empty(),
+        "the panel is below the fold at the top of the tab: it is not pinned"
     );
 
-    let name = h.controls_labelled("DISPLAY NAME")[0].absolute_position();
-    scroll_settings_content(&mut h, slint::LogicalPosition::new(name.x, name.y), -500.0);
-    let name_after = h.controls_labelled("DISPLAY NAME");
-    assert!(
-        name_after.is_empty() || name_after[0].absolute_position().y < name_before,
-        "the content scrolls"
-    );
-    assert_eq!(
-        y_of(&h, "Delete account"),
-        delete_before,
-        "the panel does not scroll"
-    );
-    let language = &h.controls_labelled("Language")[0];
-    assert!(
-        language.absolute_position().y + language.size().height < delete_before,
-        "the scrolled Language row is above the panel"
-    );
+    scroll_profile_to_end(&mut h);
+    let delete_at_end = y_of(&h, "Delete account");
+    for row in ["SYSTEM", "CROSSHAIR"] {
+        assert!(
+            y_of(&h, row) < delete_at_end,
+            "{row} is above Delete account"
+        );
+    }
 
-    let size = h.app().window().size();
-    h.app()
-        .window()
-        .set_size(slint::PhysicalSize::new(size.width, size.height + 200));
-    h.pump();
-    assert!(
-        y_of(&h, "Delete account") > delete_before,
-        "a taller window moves the panel down"
-    );
+    // Back up a little: the panel moves with the last row of cursors.
+    let crosshair_at_end = y_of(&h, "CROSSHAIR");
+    let at = h.controls_labelled("CROSSHAIR")[0].absolute_position();
+    scroll_settings_content(&mut h, slint::LogicalPosition::new(at.x, at.y), 60.0);
+    let moved = y_of(&h, "CROSSHAIR") - crosshair_at_end;
+    assert!(moved > 0.0, "the content scrolls");
     assert_eq!(
-        y_of(&h, "Close") - y_of(&h, "Delete account"),
-        gap_to_footer,
-        "the panel keeps its distance to the footer"
+        y_of(&h, "Delete account") - delete_at_end,
+        moved,
+        "the panel scrolls with the content"
     );
 }
 
