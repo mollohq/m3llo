@@ -1301,6 +1301,15 @@ fn the_crown_shows_on_big_avatars_only_and_the_switch_removes_it() {
         "never on a small avatar: {shown:?}"
     );
 
+    // Settings, Profile: the 96 px avatar of the viewer wears it too.
+    h.app().set_settings_open(true);
+    h.app().set_settings_active_tab(0);
+    assert!(
+        crowns(&h).contains(&96.0),
+        "Settings, Profile wears it: {:?}",
+        crowns(&h)
+    );
+
     h.emit(Event::CrewStateLoaded {
         state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
     });
