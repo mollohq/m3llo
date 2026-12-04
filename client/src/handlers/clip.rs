@@ -1812,15 +1812,10 @@ pub(super) fn build_feed_card(
         _ => None,
     };
     // The user id of the actor, for the OG crown: the avatar's id, and for a
-    // clip the clipper (`clipper_id`, else the first participant).
+    // clip the clipper (`actor_id` of the clip event).
     let actor_id = actor_avatar_id
         .or_else(|| match backend_type {
-            "clip" => data.get("clipper_id").and_then(|v| v.as_str()).or_else(|| {
-                data.get("participant_ids")
-                    .and_then(|v| v.as_array())
-                    .and_then(|a| a.first())
-                    .and_then(|v| v.as_str())
-            }),
+            "clip" => data.get("actor_id").and_then(|v| v.as_str()),
             _ => None,
         })
         .unwrap_or("");
@@ -1865,12 +1860,17 @@ pub(super) fn build_feed_card(
             .unwrap_or((slint::Image::default(), false));
         (initials.into(), avatar, has)
     };
-    let part_id = |i: usize| -> slint::SharedString {
-        participant_ids
-            .get(i)
-            .map(|id| id.as_str().into())
-            .unwrap_or_default()
-    };
+    // The user ids of the participants, for the OG crown. A clip carries
+    // them as `participants`.
+    let crown_ids: Vec<&str> = data
+        .get("participant_ids")
+        .or_else(|| data.get("player_ids"))
+        .or_else(|| data.get("participants"))
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
+        .unwrap_or_default();
+    let part_id =
+        |i: usize| -> slint::SharedString { crown_ids.get(i).copied().unwrap_or_default().into() };
     let (part0_initials, part0_avatar, part0_has_avatar) = part_slot(0);
     let (part1_initials, part1_avatar, part1_has_avatar) = part_slot(1);
     let (part2_initials, part2_avatar, part2_has_avatar) = part_slot(2);

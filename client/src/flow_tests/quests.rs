@@ -1370,6 +1370,35 @@ fn a_member_with_the_badge_wears_the_crown_in_the_voice_list() {
     assert_eq!(small(&h), 0, "Ida hid it: off her voice row");
 }
 
+/// A feed clip names its clipper and participants by user id, so their
+/// avatars on the card can wear the crown.
+#[test]
+fn a_feed_clip_carries_the_user_ids_of_its_people() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.emit(Event::FeedLoaded {
+        response: feed_of(vec![feed_entry(
+            "clip-og",
+            "clip",
+            serde_json::json!({
+                "duration_seconds": 12.0, "media_url": "/clips/x.wav",
+                "actor_id": "u-ida", "clipper_name": "Ida",
+                "participants": ["u-ida", "u-leo"], "participant_names": ["Ida", "Leo"],
+            }),
+        )]),
+    });
+    let clips = h.app().get_feed_zones().clips;
+    let card = clips
+        .iter()
+        .find(|c| c.id == "clip-og")
+        .expect("the clip card");
+    assert_eq!(card.actor_id, "u-ida");
+    assert_eq!(
+        (card.part0_id.as_str(), card.part1_id.as_str()),
+        ("u-ida", "u-leo")
+    );
+}
+
 /// The cursors stay locked until a crew of the user opens them, from crew
 /// state or the sidebar. System is always there.
 #[test]
