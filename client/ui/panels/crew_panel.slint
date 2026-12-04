@@ -57,6 +57,8 @@ component StateGlyph inherits Rectangle {
 
 component VcMemberRow inherits Rectangle {
     in property <string> name;
+    /// The user id of the member: their OG crown.
+    in property <string> user-id;
     in property <string> initials;
     in property <bool> speaking: false;
     in property <bool> muted: false;
@@ -108,6 +110,7 @@ component VcMemberRow inherits Rectangle {
             cross-axis-alignment: center;
 
             UserAvatar {
+                user-id: root.user-id;
                 initials: root.initials;
                 avatar: root.avatar;
                 has-avatar: root.has-avatar;
@@ -1225,6 +1228,7 @@ component ActiveCrewCard inherits Rectangle {
                             spacing: 2px;
 
                             for member in ch.members: VcMemberRow {
+                                user-id: member.id;
                                 name: member.name;
                                 initials: member.initials;
                                 speaking: member.speaking;

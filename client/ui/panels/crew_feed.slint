@@ -226,9 +226,9 @@ component ClipCard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 4px;
                     horizontal-stretch: 0;
-                    UserAvatar { initials: card.part0-initials; avatar: card.part0-avatar; has-avatar: card.part0-has-avatar; color-index: 1; size: 20px; }
-                    if card.participant-count > 1: UserAvatar { initials: card.part1-initials; avatar: card.part1-avatar; has-avatar: card.part1-has-avatar; color-index: 0; size: 20px; }
-                    if card.participant-count > 2: UserAvatar { initials: card.part2-initials; avatar: card.part2-avatar; has-avatar: card.part2-has-avatar; color-index: 2; size: 20px; }
+                    UserAvatar { user-id: card.part0-id; initials: card.part0-initials; avatar: card.part0-avatar; has-avatar: card.part0-has-avatar; color-index: 1; size: 20px; }
+                    if card.participant-count > 1: UserAvatar { user-id: card.part1-id; initials: card.part1-initials; avatar: card.part1-avatar; has-avatar: card.part1-has-avatar; color-index: 0; size: 20px; }
+                    if card.participant-count > 2: UserAvatar { user-id: card.part2-id; initials: card.part2-initials; avatar: card.part2-avatar; has-avatar: card.part2-has-avatar; color-index: 2; size: 20px; }
                 }
                 Text {
                     font-weight: Theme.weight-sentence;
@@ -397,7 +397,7 @@ component RecapPeople inherits Rectangle {
             height: 17px;
             spacing: 8px;
             RecapPeopleLabel { width: root.label-width; text: @tr("MOST ACTIVE"); }
-            UserAvatar { size: 20px; initials: card.recap-active.initials; color-index: card.recap-active.hue; avatar: card.recap-active.avatar; has-avatar: card.recap-active.has-avatar; }
+            UserAvatar { user-id: card.recap-active.user-id; size: 20px; initials: card.recap-active.initials; color-index: card.recap-active.hue; avatar: card.recap-active.avatar; has-avatar: card.recap-active.has-avatar; }
             Text { horizontal-stretch: 1; text: card.recap-active.name; overflow: elide; font-family: Theme.font-display; font-weight: Theme.weight-display; font-size: 13px; color: Theme.text-primary; vertical-alignment: center; }
             Text { text: SealedFmt.span(card.recap-active.count); font-family: Theme.font-display; font-weight: Theme.weight-display; font-size: 13px; color: Theme.text-body; vertical-alignment: center; }
         }
@@ -406,7 +406,7 @@ component RecapPeople inherits Rectangle {
             height: 17px;
             spacing: 8px;
             RecapPeopleLabel { width: root.label-width; text: @tr("MOST CLIPPED"); }
-            UserAvatar { size: 20px; initials: card.recap-clipped.initials; color-index: card.recap-clipped.hue; avatar: card.recap-clipped.avatar; has-avatar: card.recap-clipped.has-avatar; }
+            UserAvatar { user-id: card.recap-clipped.user-id; size: 20px; initials: card.recap-clipped.initials; color-index: card.recap-clipped.hue; avatar: card.recap-clipped.avatar; has-avatar: card.recap-clipped.has-avatar; }
             Text { horizontal-stretch: 1; text: card.recap-clipped.name; overflow: elide; font-family: Theme.font-display; font-weight: Theme.weight-display; font-size: 13px; color: Theme.text-primary; vertical-alignment: center; }
             VerticalLayout {
                 alignment: center;
@@ -522,7 +522,7 @@ component RecapMvp inherits Rectangle {
                         spacing: 8px;
                         height: 22px;
 
-                        UserAvatar { initials: card.mvp0-initials; color-index: 0; avatar: card.mvp0-avatar; has-avatar: card.mvp0-has-avatar; }
+                        UserAvatar { user-id: card.mvp0-id; initials: card.mvp0-initials; color-index: 0; avatar: card.mvp0-avatar; has-avatar: card.mvp0-has-avatar; }
                         Text {
                             font-family: Theme.font-body;
                             text: card.mvp0-name;
@@ -603,11 +603,12 @@ component RecapMoved inherits Rectangle {
                         Rectangle {
                             width: 28px;
                             opacity: 0.4;
-                            UserAvatar { size: 28px; initials: b.prev-initials; color-index: b.prev-hue; avatar: b.prev-avatar; has-avatar: b.prev-has-avatar; }
+                            UserAvatar { user-id: b.prev-id; size: 28px; initials: b.prev-initials; color-index: b.prev-hue; avatar: b.prev-avatar; has-avatar: b.prev-has-avatar; }
                         }
                         // Sealed: the new holder is a muted octagon with "?" until the
                         // belt is open.
                         UserAvatar {
+                            user-id: SealedUi.hides(b.belt) ? "" : b.holder-id;
                             size: 28px;
                             muted: SealedUi.hides(b.belt);
                             initials: SealedUi.hides(b.belt) ? "?" : b.holder-initials;
@@ -681,7 +682,7 @@ component RecapHeld inherits Rectangle {
                             spacing: 1px;
                             HorizontalLayout {
                                 alignment: center;
-                                UserAvatar { size: 22px; initials: h.initials; color-index: h.hue; avatar: h.avatar; has-avatar: h.has-avatar; }
+                                UserAvatar { user-id: h.user-id; size: 22px; initials: h.initials; color-index: h.hue; avatar: h.avatar; has-avatar: h.has-avatar; }
                             }
                             Text {
                                 text: root.count >= 1 ? h.count : Math.round(h.count * Ease.span(root.count * 1s, 0.2s + i * 0.1s, 0.6s + i * 0.1s));
@@ -741,7 +742,7 @@ component RecapGames inherits Rectangle {
                     for row in card.leaderboard: HorizontalLayout {
                         spacing: 8px;
                         height: 22px;
-                        UserAvatar { initials: row.initials; color-index: row.color-index; avatar: row.avatar; has-avatar: row.has-avatar; }
+                        UserAvatar { user-id: row.user-id; initials: row.initials; color-index: row.color-index; avatar: row.avatar; has-avatar: row.has-avatar; }
                         Text {
                             font-family: Theme.font-body;
                             text: row.name;
@@ -999,6 +1000,7 @@ component SessionCard inherits Rectangle {
 
                     GameArt { game-id: card.game-id; monogram: card.game-monogram; hue-index: card.game-hue-index; icon: card.game-icon; has-icon: card.game-has-icon; capsule: card.game-capsule; has-capsule: card.game-has-capsule; size: 40px; }
                     if card.actor-has-avatar || card.actor-initials != "": UserAvatar {
+                        user-id: card.actor-id;
                         initials: card.actor-initials;
                         avatar: card.actor-avatar;
                         has-avatar: card.actor-has-avatar;
@@ -1073,6 +1075,7 @@ component SessionCard inherits Rectangle {
             padding-top: 6px;
 
             UserAvatar {
+                user-id: card.part0-id;
                 initials: card.part0-initials;
                 avatar: card.part0-avatar;
                 has-avatar: card.part0-has-avatar;
@@ -1080,6 +1083,7 @@ component SessionCard inherits Rectangle {
                 size: 34px;
             }
             if card.participant-count > 1: UserAvatar {
+                user-id: card.part1-id;
                 initials: card.part1-initials;
                 avatar: card.part1-avatar;
                 has-avatar: card.part1-has-avatar;
@@ -1087,6 +1091,7 @@ component SessionCard inherits Rectangle {
                 size: 34px;
             }
             if card.participant-count > 2: UserAvatar {
+                user-id: card.part2-id;
                 initials: card.part2-initials;
                 avatar: card.part2-avatar;
                 has-avatar: card.part2-has-avatar;
@@ -1372,6 +1377,7 @@ component PlayedSessionCard inherits Rectangle {
                 spacing: 4px;
                 horizontal-stretch: 0;
                 UserAvatar {
+                    user-id: root.card.part0-initials != "" ? root.card.part0-id : root.card.actor-id;
                     bg-color: #000000;
                     initials: root.card.part0-initials != "" ? root.card.part0-initials : root.card.actor-initials;
                     avatar: root.card.part0-has-avatar ? root.card.part0-avatar : root.card.actor-avatar;
@@ -1380,6 +1386,7 @@ component PlayedSessionCard inherits Rectangle {
                     size: 20px;
                 }
                 if root.card.participant-count > 1: UserAvatar {
+                    user-id: root.card.part1-id;
                     bg-color: #000000;
                     initials: root.card.part1-initials;
                     avatar: root.card.part1-avatar;
@@ -1388,6 +1395,7 @@ component PlayedSessionCard inherits Rectangle {
                     size: 20px;
                 }
                 if root.card.participant-count > 2: UserAvatar {
+                    user-id: root.card.part2-id;
                     bg-color: #000000;
                     initials: root.card.part2-initials;
                     avatar: root.card.part2-avatar;
@@ -1521,6 +1529,7 @@ component GameSessionCard inherits Rectangle {
                 horizontal-stretch: 0;
                 cross-axis-alignment: center;
                 UserAvatar {
+                    user-id: card.part0-initials != "" ? card.part0-id : card.actor-id;
                     initials: card.part0-initials != "" ? card.part0-initials : card.actor-initials;
                     avatar: card.part0-has-avatar ? card.part0-avatar : card.actor-avatar;
                     has-avatar: card.part0-has-avatar || card.actor-has-avatar;
@@ -1528,6 +1537,7 @@ component GameSessionCard inherits Rectangle {
                     size: 20px;
                 }
                 if card.participant-count > 1: UserAvatar {
+                    user-id: card.part1-id;
                     initials: card.part1-initials;
                     avatar: card.part1-avatar;
                     has-avatar: card.part1-has-avatar;
@@ -1535,6 +1545,7 @@ component GameSessionCard inherits Rectangle {
                     size: 20px;
                 }
                 if card.participant-count > 2: UserAvatar {
+                    user-id: card.part2-id;
                     initials: card.part2-initials;
                     avatar: card.part2-avatar;
                     has-avatar: card.part2-has-avatar;
@@ -1573,6 +1584,7 @@ component LivePlayers inherits HorizontalLayout {
     spacing: 4px;
     alignment: start;
     for p in card.live.players: UserAvatar {
+        user-id: p.id;
         initials: p.initials;
         avatar: p.avatar;
         has-avatar: p.has-avatar;
@@ -1835,6 +1847,7 @@ component FeedSlot inherits Rectangle {
         uploading: card.clip-uploading;
         can-play: card.clip-can-play;
         clipper-name: card.actor-name;
+        clipper-id: card.actor-id;
         clipper-initials: card.actor-initials;
         clipper-hue-index: card.actor-hue-index;
         clipper-avatar: card.actor-avatar;
@@ -1862,6 +1875,7 @@ component FeedSlot inherits Rectangle {
         title: card.title;
         game-name: card.game-name;
         streamer-username: card.actor-name;
+        streamer-id: card.actor-id;
         streamer-initials: card.actor-initials;
         streamer-hue-index: card.actor-hue-index;
         duration-min: card.duration-min;

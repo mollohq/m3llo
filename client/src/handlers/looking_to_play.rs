@@ -445,6 +445,7 @@ pub(crate) fn sync_popover(ctx: &AppContext) {
                 .take(ltp::FACE_LIMIT)
                 .filter_map(|id| member_of(id))
                 .map(|m| LookingToPlayFace {
+                    user_id: m.id.as_str().into(),
                     initials: make_initials(&m.name).into(),
                     color_index: avatar_color_index(&m.id),
                     avatar: m.avatar.clone(),

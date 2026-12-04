@@ -173,6 +173,8 @@ export component MemberVolumeSlider inherits Rectangle {
 // ─── The popover ───────────────────────────────────────────────────────────
 export component MemberVolumePopover inherits Rectangle {
     in property <string> name;
+    /// The user id of the member: their OG crown.
+    in property <string> user-id;
     in property <string> initials;
     in property <image> avatar;
     in property <bool> has-avatar: false;
@@ -237,6 +239,7 @@ export component MemberVolumePopover inherits Rectangle {
                 spacing: 10px;
 
                 UserAvatar {
+                    user-id: root.user-id;
                     initials: root.initials;
                     avatar: root.avatar;
                     has-avatar: root.has-avatar;

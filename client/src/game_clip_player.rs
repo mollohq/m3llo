@@ -20,6 +20,7 @@ thread_local! {
 pub(crate) fn open(ctx: &AppContext, card: &FeedCardData) {
     let ui = ctx.app.global::<ClipPlayerUi>();
     ui.set_clipper_name(card.actor_name.clone());
+    ui.set_clipper_id(card.actor_id.clone());
     ui.set_clipper_initials(card.actor_initials.clone());
     ui.set_clipper_hue_index(card.actor_hue_index);
     ui.set_game_name(card.game_name.clone());

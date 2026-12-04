@@ -999,7 +999,6 @@ fn apply_og(ctx: &AppContext, members: &[mello_core::crew_state::CrewMember], my
             ctx.og_members.borrow().len()
         );
         og.set_revision(og.get_revision().wrapping_add(1));
-        super::chat::refresh_chat_ui(ctx);
     }
 }
 

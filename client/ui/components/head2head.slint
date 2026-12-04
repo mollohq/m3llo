@@ -296,6 +296,7 @@ export component BeltHero inherits Rectangle {
                     width: 64px; height: 64px;
                     opacity: 0.4;
                     UserAvatar {
+                        user-id: root.belt.prev.id;
                         size: 64px;
                         initials: root.belt.prev.initials;
                         avatar: root.belt.prev.avatar;
@@ -375,6 +376,7 @@ export component BeltHero inherits Rectangle {
                     }
                 }
                 UserAvatar {
+                    user-id: root.belt.holder.id;
                     size: 64px;
                     initials: root.belt.holder.initials;
                     avatar: root.belt.holder.avatar;

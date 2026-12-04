@@ -72,6 +72,7 @@ component ChaseBar inherits Rectangle {
                 horizontal-stretch: 0;
             }
             UserAvatar {
+                user-id: root.bar.other.id;
                 size: 18px;
                 initials: root.bar.other.initials;
                 avatar: root.bar.other.avatar;
@@ -242,12 +243,12 @@ export component YouStrip inherits Rectangle {
                 horizontal-stretch: 0;
 
                 UserAvatar {
+                    user-id: root.data.viewer.id;
                     size: 44px;
                     initials: root.data.viewer.initials;
                     avatar: root.data.viewer.avatar;
                     has-avatar: root.data.viewer.has-avatar;
                     color-index: root.data.viewer.hue-index;
-                    og: OgBadge.me;
                 }
                 VerticalLayout {
                     spacing: 4px;

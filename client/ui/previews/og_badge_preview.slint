@@ -9,8 +9,8 @@ import { CursorCatalog } from "../components/cursor_picker.slint";
 
 // ============================================================
 //  The OG badge (gift 5 of the crew quests), the crown on the top-right
-//  corner of the avatar, where it shows: the control bar, chat, the You
-//  strip and Settings.
+//  corner of the avatar: the sizes, the control bar, chat, the You strip
+//  and Settings.
 //
 //    slint-viewer --component PreviewOgSizes --screenshot out.png \
 //      client/ui/previews/og_badge_preview.slint
@@ -64,21 +64,21 @@ export component PreviewOgSizes inherits Rectangle {
 }
 
 export component PreviewOgControlBar inherits ControlBarPreview {
-    init => { OgBadge.me = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
 }
 
 export component PreviewOgYouStrip inherits YouStripPreview {
-    init => { OgBadge.me = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
 }
 
 export component PreviewOgSettings inherits SettingsProfilePreview {
-    init => { OgBadge.me = true; OgBadge.has = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; }
 }
 
 /// Settings, PROFILE scrolled down: the badge switch and the Cursor row.
 export component PreviewOgSettingsLower inherits SettingsProfilePreview {
     scroll: 470px;
-    init => { OgBadge.me = true; OgBadge.has = true; CursorCatalog.unlocked = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
 }
 
 /// The same with the badge hidden and the cursors still locked.
@@ -87,8 +87,10 @@ export component PreviewOgSettingsHidden inherits SettingsProfilePreview {
     init => { OgBadge.has = true; OgBadge.hidden = true; }
 }
 
-/// Chat: b0bben and Ida are founders, Leo joined after step 5.
+/// Chat: b0bben and Ida show the badge, Leo has none. A preview has no
+/// Rust, so OgBadge answers for the viewer only: the two share its id.
 export component PreviewOgChat inherits Rectangle {
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
     width: 380px;
     height: 620px;
     background: Theme.surface;
@@ -96,13 +98,13 @@ export component PreviewOgChat inherits Rectangle {
         width: parent.width;
         height: parent.height;
         messages: [
-            { message-id: "1", sender-id: "u-ida", sender-name: "Ida", sender-initials: "ID", sender-avatar: @image-url("fixtures/avatars/ida.svg"), has-sender-avatar: true, sender-og: true,
+            { message-id: "1", sender-id: "me", sender-name: "Ida", sender-initials: "ID", sender-avatar: @image-url("fixtures/avatars/ida.svg"), has-sender-avatar: true,
               text: "who is on tonight", display-text: "who is on tonight", display-time: "20:41", is-group-start: true, day-label: "Today" },
-            { message-id: "2", sender-id: "u-bob", sender-name: "b0bben", sender-initials: "B0", sender-avatar: @image-url("fixtures/avatars/b0bben.svg"), has-sender-avatar: true, sender-og: true,
+            { message-id: "2", sender-id: "me", sender-name: "b0bben", sender-initials: "B0", sender-avatar: @image-url("fixtures/avatars/b0bben.svg"), has-sender-avatar: true,
               text: "me, after dinner", display-text: "me, after dinner", display-time: "20:43", is-group-start: true },
-            { message-id: "3", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true, sender-og: false,
+            { message-id: "3", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true,
               text: "count me in, first night here", display-text: "count me in, first night here", display-time: "20:44", is-group-start: true },
-            { message-id: "4", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true, sender-og: false,
+            { message-id: "4", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true,
               text: "what do we play", display-text: "what do we play", display-time: "20:44", is-continuation: true },
         ];
     }
@@ -112,12 +114,12 @@ export component PreviewOgChat inherits Rectangle {
 /// last item and scrolls with the content.
 export component PreviewProfileShortEnd inherits SettingsProfilePreview {
     scroll: 2000px;
-    init => { OgBadge.me = true; OgBadge.has = true; CursorCatalog.unlocked = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
 }
 
 /// Settings, PROFILE in a window tall enough that nothing scrolls: ACCOUNT
 /// comes right after the Cursor row.
 export component PreviewProfileTall inherits SettingsProfilePreview {
     height: 1500px;
-    init => { OgBadge.me = true; OgBadge.has = true; CursorCatalog.unlocked = true; }
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
 }

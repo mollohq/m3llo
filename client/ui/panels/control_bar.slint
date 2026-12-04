@@ -266,13 +266,13 @@ export component ControlBar inherits Rectangle {
                 height: 40px;
 
                 UserAvatar {
+                    user-id: OgBadge.me-id;
                     initials: user-initials != "" ? user-initials : "?";
                     avatar: user-avatar;
                     has-avatar: has-user-avatar;
                     muted: true;
                     size: 40px;
                     bg-color: Theme.surface;
-                    og: OgBadge.me;
                 }
 
                 // presence dot

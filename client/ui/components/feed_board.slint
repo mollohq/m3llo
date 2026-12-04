@@ -180,6 +180,7 @@ component TitleRow inherits Rectangle {
         }
         // A sealed belt hides its holder: a muted octagon with "?".
         UserAvatar {
+            user-id: root.entry.belt.sealed ? "" : root.entry.person.id;
             size: 28px;
             initials: root.entry.belt.sealed ? "?" : root.entry.person.initials;
             muted: root.entry.belt.sealed;
@@ -288,6 +289,7 @@ component WeekPerson inherits HorizontalLayout {
     height: 26px;
     Kicker { text: root.label; width: 94px; }
     UserAvatar {
+        user-id: root.person.id;
         size: 20px;
         initials: root.person.initials;
         color-index: root.person.hue-index;
@@ -675,6 +677,7 @@ export component BoardHero inherits Rectangle {
                 padding-top: 4px;
                 cross-axis-alignment: center;
                 UserAvatar {
+                    user-id: root.host.id;
                     size: 20px;
                     initials: root.host.initials;
                     color-index: root.host.hue-index;
@@ -920,6 +923,7 @@ export component VoiceClipTile inherits Rectangle {
         spacing: 8px;
         cross-axis-alignment: center;
         UserAvatar {
+            user-id: root.item.person.id;
             size: 24px;
             initials: root.item.person.initials;
             color-index: root.item.person.hue-index;
@@ -994,6 +998,7 @@ export component ClipRow inherits Rectangle {
                     poster-ready: true;
                     can-play: true;
                     clipper-name: c.person.name;
+                    clipper-id: c.person.id;
                     clipper-initials: c.person.initials;
                     clipper-hue-index: c.person.hue-index;
                     clipper-avatar: c.person.avatar;
@@ -1120,6 +1125,7 @@ export component PeopleZone inherits BoardShell {
             spacing: 8px;
             cross-axis-alignment: center;
             for m in root.members: UserAvatar {
+                user-id: m.id;
                 size: 40px;
                 initials: m.initials;
                 color-index: m.hue-index;
@@ -1148,6 +1154,7 @@ export component PeopleZone inherits BoardShell {
                 spacing: 4px;
                 horizontal-stretch: 0;
                 for p in root.joined: UserAvatar {
+                    user-id: p.id;
                     size: 36px;
                     initials: p.initials;
                     color-index: p.hue-index;
@@ -1191,6 +1198,7 @@ export component PeopleZone inherits BoardShell {
                 cross-axis-alignment: center;
                 horizontal-stretch: 1;
                 for p in root.voice-people: UserAvatar {
+                    user-id: p.id;
                     size: 28px;
                     initials: p.initials;
                     color-index: p.hue-index;
@@ -1233,6 +1241,7 @@ export component StageOwnBelts inherits BoardShell {
             alignment: start;
             cross-axis-alignment: center;
             UserAvatar {
+                user-id: root.you.id;
                 size: 64px;
                 initials: root.you.initials;
                 color-index: root.you.hue-index;

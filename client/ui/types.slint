@@ -60,6 +60,8 @@ export struct CrewData {
 // the cache by user-id; fall back to the initials dot when not cached.
 export struct RecapLbRow {
     name: string,
+    /// The user id: their OG crown.
+    user-id: string,
     initials: string,
     record: string,      // "12W 5L"
     color-index: int,
@@ -137,11 +139,14 @@ export struct RecapBeltMovedRow {
     value: string,
     unit: string,
     prev-name: string,
+    /// The user ids of the two: their OG crowns.
+    prev-id: string,
     prev-initials: string,
     prev-hue: int,
     prev-avatar: image,
     prev-has-avatar: bool,
     holder-name: string,
+    holder-id: string,
     holder-initials: string,
     holder-hue: int,
     holder-avatar: image,
@@ -161,6 +166,8 @@ export struct RecapBeltHeldRow {
     /// next one skips: 1, 2, 3, 4, 4, 4.
     rank: int,
     name: string,
+    /// The user id: their OG crown.
+    user-id: string,
     initials: string,
     hue: int,
     avatar: image,
@@ -174,6 +181,8 @@ export struct RecapBeltHeldRow {
 // clips for the most clipped.
 export struct RecapPerson {
     name: string,
+    /// The user id: their OG crown.
+    user-id: string,
     initials: string,
     hue: int,
     avatar: image,
@@ -365,6 +374,11 @@ export struct FeedCardData {
     duration: string,
     duration-min: int,
     actor-name: string,
+    /// The user ids of the actor, the first three participants and the
+    /// first MVP: their OG crowns.
+    actor-id: string,
+    part0-id: string, part1-id: string, part2-id: string,
+    mvp0-id: string,
     actor-initials: string,
     // Identity hue of the actor's octagon (the streamer, the session owner).
     actor-hue-index: int,
@@ -754,8 +768,6 @@ export struct ChatMessageData {
     sender-initials: string,
     sender-avatar: image,
     has-sender-avatar: bool,
-    /// The sender is a founder of the crew: the OG badge on the avatar.
-    sender-og: bool,
     text: string,
     display-text: string,
     display-styled: styled-text,

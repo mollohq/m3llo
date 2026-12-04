@@ -785,7 +785,7 @@ fn people_joined(tr: &crate::Tr<'_>, z: &mut ZonesData, joined: &[FeedCardData])
             joined
                 .iter()
                 .map(|c| H2hPerson {
-                    id: c.id.clone(),
+                    id: c.actor_id.clone(),
                     name: c.actor_name.clone(),
                     initials: c.actor_initials.clone(),
                     hue_index: c.actor_hue_index,
@@ -845,7 +845,7 @@ fn people_voice(ctx: &AppContext, z: &mut ZonesData, last_call: &str) {
 
 fn person_of_recap(p: &crate::RecapPerson) -> H2hPerson {
     H2hPerson {
-        id: SharedString::new(),
+        id: p.user_id.clone(),
         name: p.name.clone(),
         initials: p.initials.clone(),
         hue_index: p.hue,

@@ -467,6 +467,7 @@ pub(super) fn join_cards(
             title: crate::joined_line::joined_title(&ctx.app.global::<crate::Tr>(), &r.name).into(),
             subtitle: r.invited.into(),
             timestamp: r.when.into(),
+            actor_id: r.user_id.as_str().into(),
             actor_name: r.name.into(),
             actor_initials: person.initials.into(),
             actor_hue_index: person.hue,
@@ -782,6 +783,7 @@ fn extract_recap_leaderboard(ctx: &AppContext, data: &serde_json::Value) -> Vec<
             let losses = v.get("losses").and_then(|n| n.as_i64()).unwrap_or(0);
             let (avatar, has_avatar) = resolve_avatar(ctx, user_id);
             RecapLbRow {
+                user_id: user_id.into(),
                 initials: make_initials(&name).into(),
                 name: name.into(),
                 record: tr.invoke_record_w_l(wins as i32, losses as i32),
@@ -850,6 +852,8 @@ fn extract_recap_belts_moved(
                 icon,
                 value: value.into(),
                 unit: unit.into(),
+                prev_id: prev_id.as_str().into(),
+                holder_id: holder_id.as_str().into(),
                 prev_initials: if prev_name.is_empty() {
                     "".into()
                 } else {
@@ -916,6 +920,7 @@ fn extract_recap_belts_held(ctx: &AppContext, data: &serde_json::Value) -> Vec<R
                 count,
                 RecapBeltHeldRow {
                     rank: 0,
+                    user_id: user_id.into(),
                     initials: make_initials(&name).into(),
                     name: name.into(),
                     hue: avatar_color_index(user_id),
@@ -995,6 +1000,7 @@ fn recap_person(ctx: &AppContext, user_id: &str, name: &str, count: i64) -> Reca
     let (avatar, has_avatar) = resolve_avatar(ctx, user_id);
     RecapPerson {
         name: name.into(),
+        user_id: user_id.into(),
         initials: make_initials(name).into(),
         hue: avatar_color_index(if user_id.is_empty() { name } else { user_id }),
         avatar,
@@ -1805,6 +1811,19 @@ pub(super) fn build_feed_card(
             .and_then(|v| v.as_str()),
         _ => None,
     };
+    // The user id of the actor, for the OG crown: the avatar's id, and for a
+    // clip the clipper (`clipper_id`, else the first participant).
+    let actor_id = actor_avatar_id
+        .or_else(|| match backend_type {
+            "clip" => data.get("clipper_id").and_then(|v| v.as_str()).or_else(|| {
+                data.get("participant_ids")
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| a.first())
+                    .and_then(|v| v.as_str())
+            }),
+            _ => None,
+        })
+        .unwrap_or("");
     let (actor_avatar, actor_has_avatar) = match actor_avatar_id {
         Some(id) if !id.is_empty() => resolve_avatar(ctx, id),
         _ => (slint::Image::default(), false),
@@ -1845,6 +1864,12 @@ pub(super) fn build_feed_card(
             .map(|id| resolve_avatar(ctx, id))
             .unwrap_or((slint::Image::default(), false));
         (initials.into(), avatar, has)
+    };
+    let part_id = |i: usize| -> slint::SharedString {
+        participant_ids
+            .get(i)
+            .map(|id| id.as_str().into())
+            .unwrap_or_default()
     };
     let (part0_initials, part0_avatar, part0_has_avatar) = part_slot(0);
     let (part1_initials, part1_avatar, part1_has_avatar) = part_slot(1);
@@ -1908,6 +1933,7 @@ pub(super) fn build_feed_card(
         duration: duration_str.into(),
         duration_min,
         actor_name: actor.clone().into(),
+        actor_id: actor_id.into(),
         actor_initials: make_initials(&actor).into(),
         actor_hue_index: avatar_color_index(actor_avatar_id.unwrap_or(&actor)),
         // "Week 4" when the server counts the crew's weeks (`week_number`).
@@ -1984,6 +2010,9 @@ pub(super) fn build_feed_card(
         participants_line: participants_line.into(),
         actor_avatar,
         actor_has_avatar,
+        part0_id: part_id(0),
+        part1_id: part_id(1),
+        part2_id: part_id(2),
         part0_initials,
         part0_avatar,
         part0_has_avatar,
@@ -2011,6 +2040,7 @@ pub(super) fn build_feed_card(
         mvp_count,
         mvp0_name: mvp0.0.into(),
         mvp0_initials: mvp0.1.into(),
+        mvp0_id: mvp0.3.as_str().into(),
         mvp0_stat: mvp0.2.into(),
         mvp1_name: mvp1.0.into(),
         mvp1_initials: mvp1.1.into(),
@@ -2107,6 +2137,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 duration: dur_str.into(),
                 duration_ms: (duration_seconds * 1000.0).round() as i32,
                 actor_name: tr.get_you(),
+                actor_id: ctx.app.get_user_id(),
                 actor_initials: tr.get_you_initial(),
                 game_name: "".into(),
                 participant_count: 1,

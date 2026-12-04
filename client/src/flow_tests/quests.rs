@@ -1273,10 +1273,34 @@ fn crowns(h: &Harness) -> Vec<f32> {
         .collect()
 }
 
-/// The crown is on the big avatars only: the own avatar and a chat author.
-/// A hidden badge takes it off every one of them.
+/// Voice channels of the active crew with these members, by user id.
+fn voice_members(h: &Harness, ids: &[&str]) {
+    let members: Vec<crate::VoiceChannelMember> = ids
+        .iter()
+        .map(|id| crate::VoiceChannelMember {
+            id: (*id).into(),
+            name: (*id).into(),
+            initials: "XX".into(),
+            ..Default::default()
+        })
+        .collect();
+    let ch = crate::VoiceChannelData {
+        id: "ch-0".into(),
+        name: "General".into(),
+        is_default: true,
+        member_count: members.len() as i32,
+        members: std::rc::Rc::new(slint::VecModel::from(members)).into(),
+        ..Default::default()
+    };
+    h.app()
+        .set_voice_channels(std::rc::Rc::new(slint::VecModel::from(vec![ch])).into());
+}
+
+/// The crown follows the badge on every avatar of its user: the own avatar,
+/// Settings, Profile, and a chat author. A hidden badge takes it off all of
+/// them, and so does a member whose flag goes false.
 #[test]
-fn the_crown_shows_on_big_avatars_only_and_the_switch_removes_it() {
+fn the_crown_follows_the_badge_and_the_switch_removes_it() {
     let mut h = Harness::new();
     on_crew(&mut h);
     h.emit(Event::MessagesLoaded {
@@ -1293,12 +1317,8 @@ fn the_crown_shows_on_big_avatars_only_and_the_switch_removes_it() {
     });
     let shown = crowns(&h);
     assert!(
-        shown.len() >= 2,
-        "the own avatar and the chat authors wear it: {shown:?}"
-    );
-    assert!(
-        shown.iter().all(|w| *w >= 28.0),
-        "never on a small avatar: {shown:?}"
+        shown.contains(&40.0) && shown.contains(&28.0),
+        "the control bar and the chat authors wear it: {shown:?}"
     );
 
     // Settings, Profile: the 96 px avatar of the viewer wears it too.
@@ -1314,6 +1334,40 @@ fn the_crown_shows_on_big_avatars_only_and_the_switch_removes_it() {
         state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
     });
     assert!(crowns(&h).is_empty(), "a hidden badge is on no avatar");
+}
+
+/// A member who shows the badge wears the crown in the voice list of the
+/// crew panel, at its small size. A member without it wears none. Crew
+/// state sets the voice channels again, so the members go in after it.
+#[test]
+fn a_member_with_the_badge_wears_the_crown_in_the_voice_list() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    let rows =
+        |h: &Harness| ElementHandle::find_by_element_type_name(h.app(), "VcMemberRow").count();
+    let small = |h: &Harness| crowns(h).iter().filter(|w| **w < 28.0).count();
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2, "the voice list shows both members");
+    assert_eq!(small(&h), 0, "no badge, no crown");
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("u-ida", true), ("u-leo", false)]),
+    });
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2);
+    assert_eq!(
+        small(&h),
+        1,
+        "Ida wears it in her voice row, Leo does not: {:?}",
+        crowns(&h)
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("u-ida", false), ("u-leo", false)]),
+    });
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2);
+    assert_eq!(small(&h), 0, "Ida hid it: off her voice row");
 }
 
 /// The cursors stay locked until a crew of the user opens them, from crew

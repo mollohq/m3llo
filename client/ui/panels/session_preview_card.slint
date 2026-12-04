@@ -12,6 +12,8 @@ export component SessionPreviewCard inherits Rectangle {
     in property <string> title;
     in property <string> game-name;
     in property <string> streamer-username;
+    /// The user id of the streamer: their OG crown.
+    in property <string> streamer-id;
     in property <string> streamer-initials;
     in property <int> streamer-hue-index: 0;
     in property <int> duration-min;
@@ -319,6 +321,7 @@ export component SessionPreviewCard inherits Rectangle {
                                 height: 28px;
                                 cross-axis-alignment: center;
                                 UserAvatar {
+                                    user-id: root.streamer-id;
                                     bg-color: #000000;
                                     initials: root.streamer-initials;
                                     color-index: root.streamer-hue-index;

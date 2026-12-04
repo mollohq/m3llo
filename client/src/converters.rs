@@ -71,8 +71,6 @@ pub struct ChatConvertOptions<'a> {
     /// The card of a Looking to play ask, by ask id. `None` when the client
     /// has no state of the ask: the message is a system line then.
     pub ask_card: &'a dyn Fn(&str) -> Option<crate::LookingToPlayCardData>,
-    /// The members who show the OG badge: their rows carry it.
-    pub og_members: &'a std::collections::HashSet<String>,
 }
 
 /// `color` as `#rrggbb` for a `<font color>` tag in styled text.
@@ -273,7 +271,6 @@ pub fn chat_messages_to_slint(
             })
             .collect();
 
-        let sender_og = opts.og_members.contains(d.sender_id.as_str());
         out.push(ChatMessageData {
             message_id: d.message_id.into(),
             sender_id: d.sender_id.into(),
@@ -281,7 +278,6 @@ pub fn chat_messages_to_slint(
             sender_initials: d.sender_initials.into(),
             sender_avatar: sender_av,
             has_sender_avatar: has_sender_av,
-            sender_og,
             // Copy and edit work on the shown text (`@name`, not `<@user_id>`).
             text: d.display_body.into(),
             display_text: display_text.into(),
@@ -430,7 +426,6 @@ fn chat_row_same(a: &ChatMessageData, b: &ChatMessageData) -> bool {
         && a.is_deleted == b.is_deleted
         && a.mentions_self == b.mentions_self
         && a.has_sender_avatar == b.has_sender_avatar
-        && a.sender_og == b.sender_og
         && a.reply_to_name == b.reply_to_name
         && a.reply_preview_text == b.reply_preview_text
         && a.sender_name == b.sender_name

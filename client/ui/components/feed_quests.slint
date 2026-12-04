@@ -278,6 +278,7 @@ component QuestRowView inherits Rectangle {
             cross-axis-alignment: center;
 
             if root.step.has-person: UserAvatar {
+                user-id: root.step.person.id;
                 size: 20px;
                 initials: root.step.person.initials;
                 color-index: root.step.person.hue-index;

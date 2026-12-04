@@ -253,6 +253,7 @@ component BigBeltFace inherits Rectangle {
                 width: 112px;
                 height: 112px;
                 UserAvatar {
+                    user-id: root.belt.holder.id;
                     size: 112px;
                     initials: root.belt.holder.initials;
                     avatar: root.belt.holder.avatar;
@@ -294,6 +295,7 @@ component BigBeltFace inherits Rectangle {
                 width: 22px;
                 opacity: 0.6;
                 UserAvatar {
+                    user-id: root.belt.prev.id;
                     y: (parent.height - self.height) / 2;
                     size: 22px;
                     initials: root.belt.prev.initials;
@@ -406,6 +408,7 @@ component QuestFace inherits Rectangle {
         spacing: 12px;
         cross-axis-alignment: center;
         if root.reveal.moment-has-person: UserAvatar {
+            user-id: root.reveal.moment-person.id;
             size: 40px;
             initials: root.reveal.moment-person.initials;
             avatar: root.reveal.moment-person.avatar;

@@ -49,6 +49,8 @@ export struct LookingToPlayMember {
 
 /// One face of a recent group.
 export struct LookingToPlayFace {
+    /// The user id: their OG crown.
+    user-id: string,
     initials: string,
     color-index: int,
     avatar: image,
@@ -377,6 +379,7 @@ export component LookingToPlayPopover inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             for f in g.faces: UserAvatar {
+                                user-id: f.user-id;
                                 size: 26px;
                                 initials: f.initials;
                                 color-index: f.color-index;
@@ -397,6 +400,7 @@ export component LookingToPlayPopover inherits Rectangle {
                         picked: m.picked;
                         toggled => { root.member-toggled(m.user-id); }
                         UserAvatar {
+                            user-id: m.user-id;
                             size: 26px;
                             initials: m.initials;
                             color-index: m.color-index;

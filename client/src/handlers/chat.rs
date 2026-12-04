@@ -32,7 +32,6 @@ pub(crate) struct ChatRefresh {
     rt: tokio::runtime::Handle,
     gif_chat_anim: crate::gif_animator::GifAnimator,
     looking_to_play: Rc<std::cell::RefCell<crate::looking_to_play::LtpState>>,
-    og_members: Rc<std::cell::RefCell<std::collections::HashSet<String>>>,
 }
 
 impl ChatRefresh {
@@ -48,7 +47,6 @@ impl ChatRefresh {
             rt: ctx.rt.clone(),
             gif_chat_anim: ctx.gif_chat_anim.clone(),
             looking_to_play: ctx.looking_to_play.clone(),
-            og_members: ctx.og_members.clone(),
         }
     }
 
@@ -102,7 +100,6 @@ impl ChatRefresh {
             crew_emoji: &crew_emoji,
             mention_color: &mention_color,
             first_unread_id: first_unread.as_deref(),
-            og_members: &self.og_members.borrow(),
         };
         let raw = self.chat_messages.borrow();
         let start = self.chat_scroll.window_start(raw.len());

@@ -1720,6 +1720,7 @@ component ProfileTab inherits VerticalLayout {
             horizontal-stretch: 0;
 
             UserAvatar {
+                user-id: OgBadge.me-id;
                 initials: current-initials;
                 avatar: current-avatar;
                 has-avatar: has-current-avatar;
@@ -1727,7 +1728,6 @@ component ProfileTab inherits VerticalLayout {
                 size: 96px;
                 bg-color: Theme.bg-app;
                 // The OG badge: the user's own, in every crew.
-                og: OgBadge.me;
             }
 
             Rectangle {
