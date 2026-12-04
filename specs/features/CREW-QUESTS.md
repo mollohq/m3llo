@@ -230,8 +230,14 @@ A ready gift opens with the sealed reveal in the centre of the feed
   is the Tabler Icons "crown" icon, filled (MIT, in the third-party
   notices). It goes past the top and the right side of the avatar, so it
   takes no space. It scales with the avatar.
-  It shows only on a big avatar: the control bar, chat, the You strip and
-  Settings. Never in a recap, the voice list or a row of small avatars.
+  It shows on every avatar of a user who shows the badge, at every size:
+  the voice list, recaps and small rows too. `UserAvatar` takes the user id
+  (`user-id`) and asks `OgBadge.shows`. The client fills that set from crew
+  state: the members with `og`, and the viewer with `my_og_badge` "shown".
+  An avatar with no user id (Discover, an invite page, onboarding, the
+  testers in About) has no crown. A sealed belt passes no id. The test
+  `og_avatar_lint.rs` fails on a `UserAvatar` that passes no `user-id`
+  and is not on its list.
 - **Settings, PROFILE.** `Show my OG badge`, for a user who has the badge.
   Then the Cursor row: System and the ten cursors. Until a crew of the user
   opens them, a cursor is dim, takes no press, and the row says so.
