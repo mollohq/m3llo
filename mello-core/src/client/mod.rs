@@ -1331,6 +1331,7 @@ impl Client {
                     // The replay runs only in voice (CLIPS.md 15.2): every game
                     // clip has the crew voice.
                     has_voice: true,
+                    participants: Vec::new(),
                     created_ms: chrono::Utc::now().timestamp_millis(),
                     posted: false,
                     poster_done: false,

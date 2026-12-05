@@ -81,6 +81,7 @@ fn a_game_clip_goes_up_to_the_local_stack() {
         width: 1280,
         height: 720,
         has_voice: true,
+        participants: Vec::new(),
         created_ms: chrono::Utc::now().timestamp_millis(),
         posted: false,
         poster_done: false,

@@ -35,6 +35,10 @@ pub struct PendingClip {
     pub height: u32,
     #[serde(default)]
     pub has_voice: bool,
+    /// Who was in the voice channel at the clip key, the clipper too: user
+    /// ids. Empty in a queue file from before the roster.
+    #[serde(default)]
+    pub participants: Vec<String>,
     pub created_ms: i64,
     /// `post_clip` accepted the clip.
     #[serde(default)]
@@ -189,6 +193,7 @@ pub(crate) mod tests {
             width: 1280,
             height: 720,
             has_voice: true,
+            participants: Vec::new(),
             created_ms,
             posted: false,
             poster_done: false,
@@ -224,6 +229,20 @@ pub(crate) mod tests {
         let q = UploadQueue::open(Some(path.clone()), 2_000);
         assert_eq!(q.next_for("bob"), Some(c));
         let _ = std::fs::remove_dir_all(path.parent().expect("dir"));
+    }
+
+    // A queue file from before the roster has no `participants`.
+    #[test]
+    fn a_queued_clip_from_before_the_roster_loads() {
+        let mut v = serde_json::to_value(clip("a", "bob", 1)).expect("json");
+        v.as_object_mut().expect("object").remove("participants");
+        let c: PendingClip = serde_json::from_value(v).expect("an old entry loads");
+        assert!(c.participants.is_empty());
+        let mut with = clip("b", "bob", 1);
+        with.participants = vec!["bob".into(), "alice".into()];
+        let back: PendingClip =
+            serde_json::from_value(serde_json::to_value(&with).expect("json")).expect("loads");
+        assert_eq!(back.participants, with.participants);
     }
 
     #[test]
