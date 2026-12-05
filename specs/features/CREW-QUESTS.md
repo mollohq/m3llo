@@ -145,14 +145,17 @@ The badge belongs to the user, in every crew.
 After step 5, and after a hide or a show, the open crews get `crew_gifts`
 (gift `og`), so the members load again.
 
-**The backfill.** A crew whose step 5 was done before the step owed the badge
-(its record has no `og_step`) gives the badge once to its members of the day
-the backfill runs, at the time of step 5. A crew with no quest record gets
-none: the code cannot tell a crew made before quests from one whose record
-write failed. `og_backfill.go` runs in the background at each module start
-until the record `og_backfill/done` exists, and writes that record only when
-every crew went through. It reads every member page, writes only missing
-badges, sends no push, and drops the cached crew state of a crew it changed.
+**The backfill.** Every account that is in a crew at the deploy gets the OG
+badge, once, with no quest record or step 5 needed. A lounge guest never joins
+a crew, so no guest gets it, and a user in no crew gets none. A join request,
+the system user, a disabled account and an account made after the cutoff get
+none. `og_backfill.go` runs in the background at each module start. Before the
+first user it writes the cutoff to `og_backfill/crew_members`, and a later run
+keeps that cutoff. The badge is dated at the cutoff and carries the first crew
+the run found the user in. The run goes through every crew and every member
+page, writes only missing badges, sends no push, and drops the cached crew
+state of a crew it changed. It marks the record done only when every crew went
+through. After the deploy a badge comes from step 5 of a crew (`og_owed`).
 
 ### 3.6 The m3llo+ grant of step 5 (off)
 

@@ -42,10 +42,6 @@ type CrewQuests struct {
 	// OG badge yet. The write that marks step 5 sets it; settleOgBadges
 	// takes a user off when their badge is there (og_badge.go).
 	OgOwed []string `json:"og_owed,omitempty"`
-	// OgStep says step 5 of this crew owed the badge by og_owed. A record
-	// without it had step 5 done before: the one-time backfill takes it
-	// (og_backfill.go).
-	OgStep bool `json:"og_step,omitempty"`
 	// InviteCopiedMs is the first copy of an invite link, for the funnel.
 	InviteCopiedMs int64 `json:"invite_copied_ms,omitempty"`
 	// The invite page, for the funnel. None is a step, and each is the first
@@ -404,7 +400,6 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 			return false
 		}
 		q.OgOwed = owed
-		q.OgStep = true
 		return true
 	})
 	if done {
