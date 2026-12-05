@@ -24,6 +24,7 @@ import (
 //   - clip: the clipper is cleared. The clip itself is deleted by the scrub
 //     of the clips.
 //   - plus_granted: the user leaves the list.
+//   - og_owed: the user leaves the list of members still owed the OG badge.
 func scrubQuestsForUser(q CrewQuests, who scrubWho, newOwner string) (CrewQuests, bool) {
 	if who.UserID == "" {
 		return q, false
@@ -74,6 +75,16 @@ func scrubQuestsForUser(q CrewQuests, who scrubWho, newOwner string) (CrewQuests
 	}
 	if len(kept) != len(q.PlusGranted) {
 		q.PlusGranted = kept
+		changed = true
+	}
+	owed := q.OgOwed[:0:0]
+	for _, id := range q.OgOwed {
+		if id != who.UserID {
+			owed = append(owed, id)
+		}
+	}
+	if len(owed) != len(q.OgOwed) {
+		q.OgOwed = owed
 		changed = true
 	}
 	return q, changed

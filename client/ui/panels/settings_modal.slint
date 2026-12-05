@@ -1,4 +1,5 @@
 import { Theme, MelloInputField, MelloScrollArea, TextRules } from "../theme.slint";
+import { OgBadge } from "../components/og_badge.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { CutShape, CutButtonShape, CutCard } from "../components/cut.slint";
 import { AudioDeviceData, GameIntegrationData, InstalledGameData, NoticeEntryData, SoundSettings, TesterData } from "../types.slint";
@@ -6,6 +7,7 @@ import { AvatarCard } from "../components/avatar_card.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
 import { ZoneButton } from "../components/feed_board.slint";
+import { CursorPicker, CursorCatalog } from "../components/cursor_picker.slint";
 
 // ─── Reusable: Device Dropdown ─────────────────────────────────────────────
 export component DeviceDropdown inherits Rectangle {
@@ -838,6 +840,7 @@ component GeneralTab inherits VerticalLayout {
                 checked <=> root.hw-acceleration;
                 toggled(v) => { setting-changed-hw-acceleration(v); }
             }
+
         }
     }
 
@@ -1577,6 +1580,61 @@ component ProfileAvatarSlot inherits Rectangle {
     }
 }
 
+// ─── Account panel (Profile tab, the last item) ───────────────────────────
+// The delete opens a confirm (delete_account_modal.slint). This button
+// does not commit, so it is an outline and not red. The panel is the last
+// item of the Profile content and scrolls with it; the tab's own padding
+// sets its edges.
+component AccountPanel inherits VerticalLayout {
+    spacing: 8px;
+
+    callback clicked();
+
+    SectionHeader { title: @tr("ACCOUNT"); }
+
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 32px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: center;
+
+            Text {
+                font-family: Theme.font-display;
+                text: @tr("Delete account");
+                font-size: 15px;
+                font-weight: Theme.weight-display;
+                color: Theme.text-primary;
+                letter-spacing: 0.3px;
+            }
+            Text {
+                font-family: Theme.font-body;
+                font-weight: Theme.weight-sentence;
+                text: @tr("This cannot be undone.");
+                font-size: 13px;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            ZoneButton {
+                label: @tr("DELETE ACCOUNT");
+                a11y-label: @tr("Delete account");
+                tone: "line";
+                clicked => { root.clicked(); }
+            }
+        }
+    }
+}
+
 // ─── Profile Tab ──────────────────────────────────────────────────────────
 component ProfileTab inherits VerticalLayout {
     padding: 40px;
@@ -1647,6 +1705,10 @@ component ProfileTab inherits VerticalLayout {
     callback language-selected(string);
     callback language-keep-clicked();
     callback language-restart-clicked();
+    // The cursor in use: an id of `CursorCatalog`. "" is System.
+    in-out property <string> cursor: "";
+    callback setting-changed-cursor(string);
+    callback delete-account-clicked();
 
     // ── PROFILE HEADER ──
     HorizontalLayout {
@@ -1658,12 +1720,14 @@ component ProfileTab inherits VerticalLayout {
             horizontal-stretch: 0;
 
             UserAvatar {
+                user-id: OgBadge.me-id;
                 initials: current-initials;
                 avatar: current-avatar;
                 has-avatar: has-current-avatar;
                 muted: true;
                 size: 96px;
                 bg-color: Theme.bg-app;
+                // The OG badge: the user's own, in every crew.
             }
 
             Rectangle {
@@ -2009,63 +2073,55 @@ component ProfileTab inherits VerticalLayout {
             restart-clicked => { root.language-restart-clicked(); }
         }
     }
-}
 
-// ─── Account panel (Profile tab, pinned to the bottom edge) ───────────────
-// The delete opens a confirm (delete_account_modal.slint). This button
-// does not commit, so it is an outline and not red. The panel is not in
-// the scroll area: SettingsModal puts it under the Profile content.
-component AccountPanel inherits VerticalLayout {
-    padding-left: 40px;
-    padding-right: 40px;
-    padding-top: 24px;
-    padding-bottom: 24px;
-    spacing: 8px;
+    // ── OG BADGE ── (gift 5 of the crew quests, og_badge.slint). Only for a
+    // user who has it. Off: no one sees it, and the user keeps it.
+    if OgBadge.has: ToggleRow {
+        title: @tr("Show my OG badge");
+        description: @tr("The gold OG on your avatar, in every crew");
+        checked: !OgBadge.hidden;
+        toggled(v) => { OgBadge.show-changed(v); }
+    }
 
-    callback clicked();
-
-    SectionHeader { title: @tr("ACCOUNT"); }
-
-    HorizontalLayout {
+    // ── CURSOR ── The cursor of the main window
+    // (components/cursor_picker.slint).
+    VerticalLayout {
         padding-top: 14px;
         padding-bottom: 14px;
         padding-left: 20px;
         padding-right: 20px;
-        spacing: 32px;
+        spacing: 14px;
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 6px;
-            alignment: center;
-
-            Text {
-                font-family: Theme.font-display;
-                text: @tr("Delete account");
-                font-size: 15px;
-                font-weight: Theme.weight-display;
-                color: Theme.text-primary;
-                letter-spacing: 0.3px;
-            }
-            Text {
-                font-family: Theme.font-body;
-                font-weight: Theme.weight-sentence;
-                text: @tr("This cannot be undone.");
-                font-size: 13px;
-                color: Theme.text-secondary;
-                wrap: word-wrap;
-            }
+        Text {
+            font-family: Theme.font-display;
+            text: @tr("Custom cursors");
+            font-size: 15px;
+            font-weight: Theme.weight-display;
+            color: Theme.text-primary;
+            letter-spacing: 0.3px;
         }
 
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            ZoneButton {
-                label: @tr("DELETE ACCOUNT");
-                a11y-label: @tr("Delete account");
-                tone: "line";
-                clicked => { root.clicked(); }
+        // Until a crew of the user posts its first clip.
+        if !CursorCatalog.unlocked: Text {
+            text: @tr("Your crew's first clip unlocks these");
+            font-family: Theme.font-body;
+            font-weight: Theme.weight-sentence;
+            font-size: 13px;
+            color: Theme.text-dim;
+        }
+
+        CursorPicker {
+            selected: root.cursor;
+            picked(id) => {
+                root.cursor = id;
+                setting-changed-cursor(id);
             }
         }
+    }
+
+    // ── ACCOUNT ── The last item of the tab. It scrolls with the content.
+    AccountPanel {
+        clicked => { root.delete-account-clicked(); }
     }
 }
 
@@ -3344,6 +3400,7 @@ export component SettingsModal inherits Rectangle {
     in-out property <bool> auto-connect: false;
     in-out property <bool> minimize-on-join: false;
     in-out property <bool> hw-acceleration: true;
+    in-out property <string> cursor: "";
     in property <bool> show-openh264: false;
     in-out property <bool> openh264-enabled: true;
     // The UI language: the choices, the saved tag ("" is System), the name
@@ -3507,6 +3564,7 @@ export component SettingsModal inherits Rectangle {
     callback setting-changed-auto-connect(bool);
     callback setting-changed-minimize-on-join(bool);
     callback setting-changed-hw-acceleration(bool);
+    callback setting-changed-cursor(string);
     callback setting-changed-openh264-enabled(bool);
     // HUD callbacks
     callback setting-changed-hud-enabled(bool);
@@ -4016,8 +4074,7 @@ export component SettingsModal inherits Rectangle {
                     settings-scroll := MelloScrollArea {
                         y: 0;
                         width: parent.width;
-                        // The Profile tab scrolls above its pinned ACCOUNT panel.
-                        height: max(0px, parent.height - (active-tab == 0 ? account-panel.height : 0px));
+                        height: parent.height;
                         content-height: active-tab == 0 ? profile-tab.preferred-height : (active-tab == 1 ? general-tab.preferred-height : (active-tab == 2 ? audio-tab.preferred-height : (active-tab == 3 ? games-tab.preferred-height : about-tab.preferred-height)));
 
                         profile-tab := ProfileTab {
@@ -4075,6 +4132,9 @@ export component SettingsModal inherits Rectangle {
                             language-selected(tag) => { root.setting-changed-language(tag); }
                             language-keep-clicked => { root.language-keep-clicked(); }
                             language-restart-clicked => { root.language-restart-clicked(); }
+                            cursor <=> root.cursor;
+                            setting-changed-cursor(id) => { root.setting-changed-cursor(id); }
+                            delete-account-clicked => { root.delete-account-clicked(); }
                         }
 
                         general-tab := GeneralTab {
@@ -4196,17 +4256,6 @@ export component SettingsModal inherits Rectangle {
                             }
                         }
 
-                    }
-
-                    // Settings, PROFILE, ACCOUNT: at the bottom edge of the
-                    // tab at every height. It does not scroll.
-                    account-panel := AccountPanel {
-                        visible: active-tab == 0;
-                        x: 0;
-                        y: parent.height - self.height;
-                        width: parent.width;
-                        height: self.preferred-height;
-                        clicked => { root.delete-account-clicked(); }
                     }
 
                     if root.notices-open && active-tab == 4: NoticesView {
@@ -4331,6 +4380,7 @@ component SettingsPreview inherits Rectangle {
     in property <string> stream-warning: "";
     in property <bool> language-restart: false;
     in property <bool> grid-expanded: false;
+    in property <string> cursor: "";
 
     width: 1000px;
     height: 780px;
@@ -4340,6 +4390,7 @@ component SettingsPreview inherits Rectangle {
         width: parent.width;
         height: parent.height;
         active-tab: root.tab;
+        cursor: root.cursor;
         content-scroll: root.scroll;
         notices-open: root.notices-open;
         show-openh264: true;
@@ -4417,11 +4468,15 @@ export component Preview inherits SettingsPreview { tab: 0; }
 // The Language row with the restart panel under it.
 export component PreviewProfileLanguage inherits SettingsPreview { tab: 0; language-restart: true; }
 // The window minimum height (main.slint) with the avatar grid open: the
-// content scrolls, the ACCOUNT panel stays at the bottom edge.
+// content scrolls, and the ACCOUNT panel is the last item of it.
 export component PreviewProfileShort inherits SettingsPreview { tab: 0; height: 768px; grid-expanded: true; language-restart: true; scroll: 400px; }
 export component PreviewGeneral inherits SettingsPreview { tab: 1; }
 // The lower sections: APPEARANCE.
 export component PreviewGeneralLower inherits SettingsPreview { tab: 1; scroll: 380px; }
+// The end of PROFILE: the Cursor row (System in use, then a cursor in use)
+// and the ACCOUNT panel.
+export component PreviewProfileCursor inherits SettingsPreview { tab: 0; scroll: 2000px; }
+export component PreviewProfileCursorWand inherits SettingsPreview { tab: 0; scroll: 2000px; cursor: "tool_wand"; }
 export component PreviewAudio inherits SettingsPreview { tab: 2; }
 export component PreviewAudioVideo inherits SettingsPreview { tab: 2; scroll: 1400px; }
 export component PreviewAudioSounds inherits SettingsPreview { tab: 2; scroll: 470px; }

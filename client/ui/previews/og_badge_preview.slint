@@ -1,0 +1,125 @@
+import { Theme } from "../theme.slint";
+import { OgBadge } from "../components/og_badge.slint";
+import { UserAvatar } from "../components/avatar.slint";
+import { Preview as ControlBarPreview } from "../panels/control_bar.slint";
+import { Preview as YouStripPreview } from "../panels/you_strip.slint";
+import { Preview as SettingsProfilePreview } from "../panels/settings_modal.slint";
+import { ChatPanel } from "../panels/chat_panel.slint";
+import { CursorCatalog } from "../components/cursor_picker.slint";
+
+// ============================================================
+//  The OG badge (gift 5 of the crew quests), the crown on the top-right
+//  corner of the avatar: the sizes, the control bar, chat, the You strip
+//  and Settings.
+//
+//    slint-viewer --component PreviewOgSizes --screenshot out.png \
+//      client/ui/previews/og_badge_preview.slint
+// ============================================================
+
+component Label inherits Text {
+    font-family: Theme.font-label;
+    font-weight: Theme.weight-label;
+    font-size: 11px;
+    letter-spacing: Theme.track-label;
+    color: Theme.text-tertiary;
+}
+
+/// The crown at 72, 40 and 28 px.
+export component PreviewOgSizes inherits Rectangle {
+    width: 480px;
+    height: 220px;
+    background: Theme.bg-app;
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 24px;
+        Label { text: "OG CROWN"; }
+        HorizontalLayout {
+            spacing: 36px;
+            alignment: start;
+            for s in [
+                { size: 72px, name: "72 PX" },
+                { size: 40px, name: "40 PX" },
+                { size: 28px, name: "28 PX" },
+            ]: VerticalLayout {
+                spacing: 14px;
+                alignment: end;
+                Rectangle {
+                    width: 120px; height: 120px;
+                    UserAvatar {
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - self.height;
+                        size: s.size;
+                        initials: "B0";
+                        avatar: @image-url("fixtures/avatars/b0bben.svg");
+                        has-avatar: true;
+                        bg-color: Theme.bg-app;
+                        og: true;
+                    }
+                }
+                Label { text: s.name; }
+            }
+        }
+    }
+}
+
+export component PreviewOgControlBar inherits ControlBarPreview {
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
+}
+
+export component PreviewOgYouStrip inherits YouStripPreview {
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
+}
+
+export component PreviewOgSettings inherits SettingsProfilePreview {
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; }
+}
+
+/// Settings, PROFILE scrolled down: the badge switch and the Cursor row.
+export component PreviewOgSettingsLower inherits SettingsProfilePreview {
+    scroll: 470px;
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
+}
+
+/// The same with the badge hidden and the cursors still locked.
+export component PreviewOgSettingsHidden inherits SettingsProfilePreview {
+    scroll: 250px;
+    init => { OgBadge.has = true; OgBadge.hidden = true; }
+}
+
+/// Chat: b0bben and Ida show the badge, Leo has none. A preview has no
+/// Rust, so OgBadge answers for the viewer only: the two share its id.
+export component PreviewOgChat inherits Rectangle {
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; }
+    width: 380px;
+    height: 620px;
+    background: Theme.surface;
+    ChatPanel {
+        width: parent.width;
+        height: parent.height;
+        messages: [
+            { message-id: "1", sender-id: "me", sender-name: "Ida", sender-initials: "ID", sender-avatar: @image-url("fixtures/avatars/ida.svg"), has-sender-avatar: true,
+              text: "who is on tonight", display-text: "who is on tonight", display-time: "20:41", is-group-start: true, day-label: "Today" },
+            { message-id: "2", sender-id: "me", sender-name: "b0bben", sender-initials: "B0", sender-avatar: @image-url("fixtures/avatars/b0bben.svg"), has-sender-avatar: true,
+              text: "me, after dinner", display-text: "me, after dinner", display-time: "20:43", is-group-start: true },
+            { message-id: "3", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true,
+              text: "count me in, first night here", display-text: "count me in, first night here", display-time: "20:44", is-group-start: true },
+            { message-id: "4", sender-id: "u-leo", sender-name: "Leo", sender-initials: "LE", sender-avatar: @image-url("fixtures/avatars/leo.svg"), has-sender-avatar: true,
+              text: "what do we play", display-text: "what do we play", display-time: "20:44", is-continuation: true },
+        ];
+    }
+}
+
+/// Settings, PROFILE in a short window, scrolled to the end: ACCOUNT is the
+/// last item and scrolls with the content.
+export component PreviewProfileShortEnd inherits SettingsProfilePreview {
+    scroll: 2000px;
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
+}
+
+/// Settings, PROFILE in a window tall enough that nothing scrolls: ACCOUNT
+/// comes right after the Cursor row.
+export component PreviewProfileTall inherits SettingsProfilePreview {
+    height: 1500px;
+    init => { OgBadge.me = true; OgBadge.me-id = "me"; OgBadge.has = true; CursorCatalog.unlocked = true; }
+}

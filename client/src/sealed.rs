@@ -453,7 +453,6 @@ mod tests {
             ("gift-ready", 29, true, true),
             ("gift-member", 37, true, false),
             ("gift-locked", 43, false, false),
-            ("gift-locked-big", 59, false, false),
         ] {
             let (bright, dim) = gift_field(seed, lit, keyed);
             assert_eq!(prop(&format!("{name}-bright")), bright, "{name} bright");

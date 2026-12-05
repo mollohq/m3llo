@@ -49,6 +49,8 @@ export struct LookingToPlayMember {
 
 /// One face of a recent group.
 export struct LookingToPlayFace {
+    /// The user id: their OG crown.
+    user-id: string,
     initials: string,
     color-index: int,
     avatar: image,
@@ -309,9 +311,12 @@ export component LookingToPlayPopover inherits Rectangle {
                 vertical-alignment: top;
             }
 
+            // The 10 px under the field: 2 px here and 8 px at the top of
+            // the list, inside the scroll area, so the OG crown of a face in
+            // the first row is not cut. The rows stay where they were.
             if root.large-crew: VerticalLayout {
                 vertical-stretch: 0;
-                padding-bottom: 10px;
+                padding-bottom: 2px;
                 Rectangle {
                     height: 32px;
                     background: Theme.bg-app;
@@ -352,6 +357,7 @@ export component LookingToPlayPopover inherits Rectangle {
                 list := VerticalLayout {
                     width: parent.width;
                     spacing: 8px;
+                    padding-top: root.large-crew ? 8px : 0px;
 
                     // A crew of up to 10: Everyone first.
                     if !root.large-crew: LtpPickRow {
@@ -377,6 +383,7 @@ export component LookingToPlayPopover inherits Rectangle {
                         HorizontalLayout {
                             spacing: 4px;
                             for f in g.faces: UserAvatar {
+                                user-id: f.user-id;
                                 size: 26px;
                                 initials: f.initials;
                                 color-index: f.color-index;
@@ -397,6 +404,7 @@ export component LookingToPlayPopover inherits Rectangle {
                         picked: m.picked;
                         toggled => { root.member-toggled(m.user-id); }
                         UserAvatar {
+                            user-id: m.user-id;
                             size: 26px;
                             initials: m.initials;
                             color-index: m.color-index;

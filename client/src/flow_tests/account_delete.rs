@@ -30,6 +30,9 @@ fn on_profile_settings() -> Harness {
     h.app().set_settings_active_tab(0);
     h.pump();
     h.commands();
+    // The ACCOUNT panel is the last item of the tab: scroll down to it, as
+    // the user does.
+    scroll_profile_to_end(&mut h);
     h
 }
 

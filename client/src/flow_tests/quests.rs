@@ -1066,3 +1066,357 @@ fn the_emoji_slots_open_with_the_feed_of_the_first_call() {
     });
     assert!(enabled(&h), "the feed of the first call opens the slots");
 }
+
+// ── Five steps, five gifts: gift 4 the cursors, gift 5 the OG badge ────────
+
+fn mark_gifts_opened(h: &Harness, steps: &[&str]) {
+    for step in steps {
+        let key = crate::sealed::quest_key(step, "crew-0");
+        let settings = h.settings();
+        crate::sealed::mark_opened(
+            &mut settings.borrow_mut(),
+            "crew-0",
+            &key,
+            crate::head2head::now_ms(),
+        );
+    }
+}
+
+/// The card has five step rows and five gifts: a gift for each step.
+/// Gift 4 is the cursors, gift 5 the OG badge.
+#[test]
+fn the_card_has_five_rows_and_five_gifts() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", serde_json::json!({}), serde_json::json!({})),
+    });
+    let z = h.app().get_feed_zones();
+    assert_eq!(z.quest_count.as_str(), "1 / 5");
+    assert_eq!(z.quest_rows.row_count(), 5);
+    let rows: Vec<String> = z.quest_rows.iter().map(|r| r.name.to_string()).collect();
+    assert_eq!(rows[4], "First session");
+    let gifts: Vec<(String, String)> = z
+        .quest_gifts
+        .iter()
+        .map(|g| (g.key.to_string(), g.content.to_string()))
+        .collect();
+    assert_eq!(
+        gifts,
+        [
+            ("quest:made:crew-0".to_string(), "art".to_string()),
+            ("quest:friend:crew-0".to_string(), "link".to_string()),
+            ("quest:call:crew-0".to_string(), "emoji".to_string()),
+            ("quest:clip:crew-0".to_string(), "cursors".to_string()),
+            ("quest:session:crew-0".to_string(), "badge".to_string()),
+        ]
+    );
+    assert_eq!(
+        gift_states(&h),
+        ["ready", "locked", "locked", "locked", "locked"]
+    );
+}
+
+/// Step 5 done readies the OG badge for the owner: the face has the moment
+/// of the first session and the badge.
+#[test]
+fn step_five_done_readies_the_og_badge() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    mark_gifts_opened(&h, &["made"]);
+    let steps = serde_json::json!({"session": {"done_ms": MADE_MS, "game_id": "cs2", "game_name": "Counter-Strike 2",
+                                               "minutes": 40, "user_ids": ["user-1", "u-ida"], "names": ["Test User", "Ida"]}});
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", steps, serde_json::json!({})),
+    });
+    let z = h.app().get_feed_zones();
+    assert_eq!(z.stage.as_str(), "quests");
+    assert_eq!(z.quest_count.as_str(), "2 / 5");
+    let session = z.quest_rows.row_data(4).expect("row 5");
+    assert!(session.done, "the row of step 5 is done");
+    assert_eq!(
+        gift_states(&h),
+        ["open", "locked", "locked", "locked", "ready"]
+    );
+    let badge = z.quest_gifts.row_data(4).expect("gift 5");
+    assert!(badge.can_open, "the owner opens the badge");
+    assert_eq!(badge.reveal.step.as_str(), "session");
+    assert_eq!(badge.reveal.content.as_str(), "badge");
+    assert_eq!(badge.reveal.name.as_str(), "OG badge");
+    assert_eq!(h.controls_labelled("Sealed gift, open it").len(), 1);
+}
+
+/// The card goes when every step is done and the owner opened the five
+/// gifts. With four opened, the badge still waits.
+#[test]
+fn the_card_goes_with_five_gifts_opened() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    mark_gifts_opened(&h, &["made", "friend", "call", "clip"]);
+    let all = serde_json::json!({
+        "friend": {"user_id": "u-ida"}, "call": {"user_ids": ["u-ida"]}, "clip": {"clip_id": "c1"}, "session": {"minutes": 40}
+    });
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", all.clone(), serde_json::json!({})),
+    });
+    assert_eq!(
+        h.app().get_feed_zones().stage.as_str(),
+        "quests",
+        "the badge waits for the owner"
+    );
+    mark_gifts_opened(&h, &["session"]);
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", all, serde_json::json!({})),
+    });
+    let z = h.app().get_feed_zones();
+    assert_eq!(z.stage.as_str(), "card", "the server's Stage is back");
+    assert_eq!(z.quest_gifts.row_count(), 0);
+}
+
+/// An opened gift always draws something on its tile. A banner gift with no
+/// banner (or one whose art is not loaded) and an emoji gift with no emoji
+/// drew an empty tile, on origin/main too (Bob, 2026-12-03: "some opened
+/// gifts dont show any icon"). They draw their fallback.
+#[test]
+fn an_opened_gift_with_nothing_in_it_draws_its_fallback() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    mark_gifts_opened(&h, &["made", "friend", "call"]);
+    let steps = serde_json::json!({"friend": {"user_id": "u-ida"}, "call": {"user_ids": ["u-ida", "user-1"]}});
+    h.emit(Event::FeedLoaded {
+        response: quests_feed("user-1", steps, serde_json::json!({})),
+    });
+    assert_eq!(
+        gift_states(&h),
+        ["open", "open", "open", "locked", "locked"]
+    );
+    let fallbacks = ElementHandle::find_by_element_type_name(h.app(), "GiftFallback").count();
+    assert_eq!(
+        fallbacks, 2,
+        "the banner and the emoji tile draw a fallback"
+    );
+}
+
+// ── The OG badge is the user's, and the cursors open with a crew ─────────────
+
+/// The OG badge state of the window: (me, has, hidden).
+fn og(h: &Harness) -> (bool, bool, bool) {
+    let g = h.app().global::<crate::OgBadge>();
+    (g.get_me(), g.get_has(), g.get_hidden())
+}
+
+fn cursors_open(h: &Harness) -> bool {
+    h.app().global::<crate::CursorCatalog>().get_unlocked()
+}
+
+fn og_state(badge: &str, members: &[(&str, bool)]) -> mello_core::crew_state::CrewState {
+    mello_core::crew_state::CrewState {
+        crew_id: "crew-0".into(),
+        members: Some(
+            members
+                .iter()
+                .map(|(id, og)| mello_core::crew_state::CrewMember {
+                    user_id: (*id).into(),
+                    username: (*id).into(),
+                    og: *og,
+                    ..Default::default()
+                })
+                .collect(),
+        ),
+        my_og_badge: badge.into(),
+        ..Default::default()
+    }
+}
+
+/// The viewer's own badge and the switch in Settings, Profile follow crew
+/// state. The switch hides the badge on the server, for every crew.
+#[test]
+fn the_own_badge_and_its_switch_follow_crew_state() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.app().set_settings_open(true);
+    h.app().set_settings_active_tab(0);
+    assert!(
+        h.controls_labelled("Show my OG badge").is_empty(),
+        "no badge, no switch"
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("shown", &[("user-1", true), ("u-ida", false)]),
+    });
+    assert_eq!(og(&h), (true, true, false), "me, has, hidden");
+    assert!(!h.controls_labelled("Show my OG badge").is_empty());
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
+    });
+    assert_eq!(
+        og(&h),
+        (false, true, true),
+        "a hidden badge is not on the own avatar, and the user keeps it"
+    );
+
+    h.commands();
+    h.app().global::<crate::OgBadge>().invoke_show_changed(true);
+    assert!(
+        h.commands()
+            .iter()
+            .any(|c| matches!(c, Command::SetOgBadgeHidden { hidden: false })),
+        "the switch shows the badge again on the server"
+    );
+}
+
+/// The sizes of the OG crowns in the window. A crown is as big as its avatar.
+fn crowns(h: &Harness) -> Vec<f32> {
+    ElementHandle::find_by_element_type_name(h.app(), "OgCrown")
+        .map(|c| c.size().width)
+        .collect()
+}
+
+/// Voice channels of the active crew with these members, by user id.
+fn voice_members(h: &Harness, ids: &[&str]) {
+    let members: Vec<crate::VoiceChannelMember> = ids
+        .iter()
+        .map(|id| crate::VoiceChannelMember {
+            id: (*id).into(),
+            name: (*id).into(),
+            initials: "XX".into(),
+            ..Default::default()
+        })
+        .collect();
+    let ch = crate::VoiceChannelData {
+        id: "ch-0".into(),
+        name: "General".into(),
+        is_default: true,
+        member_count: members.len() as i32,
+        members: std::rc::Rc::new(slint::VecModel::from(members)).into(),
+        ..Default::default()
+    };
+    h.app()
+        .set_voice_channels(std::rc::Rc::new(slint::VecModel::from(vec![ch])).into());
+}
+
+/// The crown follows the badge on every avatar of its user: the own avatar,
+/// Settings, Profile, and a chat author. A hidden badge takes it off all of
+/// them, and so does a member whose flag goes false.
+#[test]
+fn the_crown_follows_the_badge_and_the_switch_removes_it() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.emit(Event::MessagesLoaded {
+        messages: vec![
+            chat_message_fixture("c1", "ida", 0),
+            chat_message_fixture("c2", "user-1", 1),
+        ],
+        has_more_history: false,
+    });
+    assert!(crowns(&h).is_empty(), "no badge, no crown");
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("shown", &[("user-1", true), ("u-ida", true)]),
+    });
+    let shown = crowns(&h);
+    assert!(
+        shown.contains(&40.0) && shown.contains(&28.0),
+        "the control bar and the chat authors wear it: {shown:?}"
+    );
+
+    // Settings, Profile: the 96 px avatar of the viewer wears it too.
+    h.app().set_settings_open(true);
+    h.app().set_settings_active_tab(0);
+    assert!(
+        crowns(&h).contains(&96.0),
+        "Settings, Profile wears it: {:?}",
+        crowns(&h)
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("hidden", &[("user-1", false), ("u-ida", false)]),
+    });
+    assert!(crowns(&h).is_empty(), "a hidden badge is on no avatar");
+}
+
+/// A member who shows the badge wears the crown in the voice list of the
+/// crew panel, at its small size. A member without it wears none. Crew
+/// state sets the voice channels again, so the members go in after it.
+#[test]
+fn a_member_with_the_badge_wears_the_crown_in_the_voice_list() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    let rows =
+        |h: &Harness| ElementHandle::find_by_element_type_name(h.app(), "VcMemberRow").count();
+    let small = |h: &Harness| crowns(h).iter().filter(|w| **w < 28.0).count();
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2, "the voice list shows both members");
+    assert_eq!(small(&h), 0, "no badge, no crown");
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("u-ida", true), ("u-leo", false)]),
+    });
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2);
+    assert_eq!(
+        small(&h),
+        1,
+        "Ida wears it in her voice row, Leo does not: {:?}",
+        crowns(&h)
+    );
+
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("u-ida", false), ("u-leo", false)]),
+    });
+    voice_members(&h, &["u-ida", "u-leo"]);
+    assert_eq!(rows(&h), 2);
+    assert_eq!(small(&h), 0, "Ida hid it: off her voice row");
+}
+
+/// A feed clip names its clipper and participants by user id, so their
+/// avatars on the card can wear the crown.
+#[test]
+fn a_feed_clip_carries_the_user_ids_of_its_people() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    h.emit(Event::FeedLoaded {
+        response: feed_of(vec![feed_entry(
+            "clip-og",
+            "clip",
+            serde_json::json!({
+                "duration_seconds": 12.0, "media_url": "/clips/x.wav",
+                "actor_id": "u-ida", "clipper_name": "Ida",
+                "participants": ["u-ida", "u-leo"], "participant_names": ["Ida", "Leo"],
+            }),
+        )]),
+    });
+    let clips = h.app().get_feed_zones().clips;
+    let card = clips
+        .iter()
+        .find(|c| c.id == "clip-og")
+        .expect("the clip card");
+    assert_eq!(card.actor_id, "u-ida");
+    assert_eq!(
+        (card.part0_id.as_str(), card.part1_id.as_str()),
+        ("u-ida", "u-leo")
+    );
+}
+
+/// The cursors stay locked until a crew of the user opens them, from crew
+/// state or the sidebar. System is always there.
+#[test]
+fn the_cursors_unlock_when_a_crew_opens_them() {
+    let mut h = Harness::new();
+    on_crew(&mut h);
+    assert!(!cursors_open(&h));
+    h.emit(Event::CrewStateLoaded {
+        state: og_state("", &[("user-1", false)]),
+    });
+    assert!(!cursors_open(&h), "the crew has not done step 4");
+    h.emit(Event::SidebarUpdated {
+        crews: vec![mello_core::crew_state::CrewSidebarState {
+            crew_id: "crew-0".into(),
+            name: "Crew 0".into(),
+            cursors: true,
+            ..Default::default()
+        }],
+    });
+    assert!(cursors_open(&h), "a crew of the user opens the cursors");
+}

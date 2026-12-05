@@ -285,6 +285,7 @@ component VoiceChannelExpanded inherits Rectangle {
                 spacing: 8px;
 
                 UserAvatar {
+                    user-id: member.id;
                     initials: member.initials;
                     avatar: member.avatar;
                     has-avatar: member.has-avatar;

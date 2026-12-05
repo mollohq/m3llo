@@ -16,7 +16,7 @@ The crew feed is where clips live alongside session summaries, daily and weekly 
 
 When nobody is streaming, the center view of the app shows this feed. When someone goes live, the stream takes over. When the stream ends, the feed comes back with the session added to it. m3llo always has something to show.
 
-This is also the foundation for m3llo+ monetization. Clip cards and media persist for everyone. The server deletes no clip by age or by count. Crew history older than the free window is m3llo+ (CREW-FEED-ZONES.md section 7).
+Clip cards and media persist for everyone. The server deletes no clip by age or by count. Every member reads Crew history, the weeks older than the free window (CREW-FEED-ZONES.md section 7).
 
 ---
 
@@ -457,7 +457,6 @@ The `stream_session` ledger event is a row of the durable store, and it is the r
 - Stream clips
 - Trim / clipping UI
 - Share export (vertical video, branded frames, GPU rendering)
-- m3llo+ purchase flow (Crew history shows locked weeks; every m3llo+ action opens a "coming soon" modal)
 - Ambient drift animation on the feed
 - Year-end recap
 
@@ -473,9 +472,6 @@ Rolling video+audio disk buffer on viewer side. Mux H.264 + mixed audio into MP4
 
 ### Share Export
 Social-ready vertical video (9:16). Branded frame, m3llo watermark. GPU-accelerated rendering.
-
-### m3llo+
-Subscription flow. Permanent cloud retention. Crew boost. Retention expiry notifications. Full crew feed history.
 
 ---
 

@@ -136,6 +136,7 @@ func addEntriesWithNoEventID(t *testing.T, nk *fakeQuestsNk, crewID string, nowM
 // TestCharZonesAtTheOldCaps checks the counts of this crew. This test checks
 // the content.
 func TestZonesContentAtTheOldCapsIsTheSameFromTheStore(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	for name, build := range zoneBuilders {
 		t.Run(name, func(t *testing.T) {
 			// The timeline cuts at the real time, so this crew is seeded

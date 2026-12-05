@@ -282,5 +282,6 @@ a belt.
 - Only the owner opens a gift. A member has no key and never sees a seal.
 - The back shows the gift's step. The face shows the moment of the step on
   top, the gift under `UNLOCKED`, the count, and the gift's actions at rest.
-- Faces 4 and 5 centre the gift. Face 5 shows `30 DAYS` in red.
+- Face 4 shows five of the cursors. Face 5 centres the viewer's avatar with
+  the OG badge and has no action.
 - An action closes the view and opens its screen.

@@ -223,9 +223,9 @@ export type AppState = {
     sessions: FeedCard[];
     /** The games most members have, on a quiet week with no session. */
     installed: string[];
-    history: { label: string; locked: boolean; clips: number; teasers: number; more: number }[];
+    /** The past weeks on screen: a week with an item or a recap. */
+    history: { label: string; clips: number }[];
     history_more: boolean;
-    plus: boolean;
   };
   /** The clip that plays in the feed. `path` is "" when none plays. */
   clip: { path: string; paused: boolean; progress: number; duration_ms: number };

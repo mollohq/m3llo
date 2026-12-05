@@ -1,4 +1,5 @@
 import { Theme } from "../theme.slint";
+import { OgBadge } from "../components/og_badge.slint";
 import { YouStripData, ChaseBarData, H2hPerson } from "../types.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { CutShape } from "../components/cut.slint";
@@ -71,6 +72,7 @@ component ChaseBar inherits Rectangle {
                 horizontal-stretch: 0;
             }
             UserAvatar {
+                user-id: root.bar.other.id;
                 size: 18px;
                 initials: root.bar.other.initials;
                 avatar: root.bar.other.avatar;
@@ -241,6 +243,7 @@ export component YouStrip inherits Rectangle {
                 horizontal-stretch: 0;
 
                 UserAvatar {
+                    user-id: root.data.viewer.id;
                     size: 44px;
                     initials: root.data.viewer.initials;
                     avatar: root.data.viewer.avatar;

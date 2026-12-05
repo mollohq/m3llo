@@ -38,7 +38,7 @@ is a best-try draft. It waits for a native review of the "check" rows
 - Keep `\n` line breaks. Slint shows a `#, fuzzy` translation too, so leave
   the `msgstr` empty when you are not sure.
 
-Keep as they are: `m3llo`, `m3llo+`, `head2head`, a game title with no official local name (League of Legends is 英雄联盟, TFT is 云顶之弈),
+Keep as they are: `m3llo`, `head2head`, a game title with no official local name (League of Legends is 英雄联盟, TFT is 云顶之弈),
 `GameName#TAG`, `@` handles, URLs, keyboard key names (`F9`, `Enter`), units
 (`fps`, `MB`, `ms`) and the names of other services (Riot, Steam, GIPHY).
 
@@ -75,7 +75,7 @@ has a different word. "check": a native reviewer must look at the row first.
 
 | English | Meaning | zh-CN | Note |
 |---|---|---|---|
-| m3llo, m3llo+ | The brand and the paid plan | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | The brand | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | The board of titles in the crew | head2head | Never translated. |
 | crew | The group of friends that plays together | 小队 | check. Rejected: 战队 (an esports team), 车队 (one evening only). |
 | member | A person in a crew | 成员 | Crewmate, crew mate: 队友. |
@@ -152,7 +152,7 @@ Neutral Spanish for Spain and Latin America. Informal address: tú.
 
 | English | es | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | head2head | Never translated. |
 | crew | squad | check. Masculine: el squad, tu squad, los squads. The gamer word in Spanish voice chat. Rejected: clan (an esports or guild structure), equipo (a team in one match), grupo (flat, also a chat group), banda (regional). |
 | member | miembro | Crewmate, crew mate: compañero de squad; in a short label "tu squad". |
@@ -229,7 +229,7 @@ Register: informal "você". Casual lines use spoken forms ("tá", "pra").
 
 | English | pt-BR | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | head2head | Never translated. |
 | crew | squad | check. The gamer word in Brazil ("chama o squad"). Masculine: o squad. Rejected: time (an esports or football team), clã (a big guild), equipe (work word), galera (has no plural and no count). |
 | member | membro | Crewmate, crew mate: membro do squad, or "a galera do squad" in a casual line. |
@@ -306,7 +306,7 @@ Register: informal `du`, lower case. German players use some English gamer words
 
 | English | de | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label (`DIE OG-CREW, DIE m3llo MITGEPRÄGT HAT`, `m3llo+ 30 T`). |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label (`DIE OG-CREW, DIE m3llo MITGEPRÄGT HAT`). |
 | head2head | head2head | Never translated. The English upper-case label `HEAD2HEAD` stays as it is. |
 | crew | Crew | check. Feminine: die Crew. Compounds with a hyphen: Crew-Feed, Crew-Chat, Crew-Emoji. Rejected: Clan (an organized clan with ranks), Gruppe (dry), Squad (one game mode), Team (esports). |
 | member | Mitglied | Crewmate, crew mate: Crew-Mitglied; in a sentence "deine Crew" ("Schreib deiner Crew"). |
@@ -383,7 +383,7 @@ Game titles: League of Legends is リーグ・オブ・レジェンド, TFT is �
 
 | English | ja | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | head2head | Never translated. |
 | crew | クルー | check. Used by streamer and gamer groups. Rejected: チーム (a sports or esports team), クラン (a competitive FPS clan), ギルド (an MMO word), 仲間 (too general for a label). |
 | member | メンバー | Crewmate, crew mate: 仲間 (クルー仲間 where the word stands alone). |
@@ -460,7 +460,7 @@ Register: "tu", the casual voice of French gamers on Discord and Twitch. Game ti
 
 | English | fr | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | head2head | Never translated. |
 | crew | crew (le crew) | check. Masculine: "ton crew", "le fil du crew". French players use "crew" for a group of friends. Rejected: équipe (a sports or work team, flat), team (an esports roster; the site sets crews against teams), escouade (military, a game-mode word), bande (old-fashioned, also "gang"). |
 | member | membre | Crewmate, crew mate: membre du crew; "Message crewmates": "Écris au crew". |
@@ -535,7 +535,7 @@ Register: "tu", the casual voice of French gamers on Discord and Twitch. Game ti
 
 | English | sv | Note |
 |---|---|---|
-| m3llo, m3llo+ | m3llo, m3llo+ | Never translated. Lower case, also in an upper-case label. |
+| m3llo | m3llo | Never translated. Lower case, also in an upper-case label. |
 | head2head | head2head | Never translated. |
 | crew | crew (crewet, crewen) | Neuter ("ett crew"). The English word is kept as the product term. Compounds as one word: crewflöde, crewhistorik, crewemoji, crewbanner. Rejected: gäng (close to "gang"), lag (a sports or esports team), klan (a guild word). |
 | member | medlem | Crewmate, crew mate: polare. "Message crewmates": Skriv till crewet. |

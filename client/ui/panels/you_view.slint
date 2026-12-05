@@ -103,6 +103,7 @@ component PairRow inherits Rectangle {
             spacing: 10px;
             cross-axis-alignment: center;
             UserAvatar {
+                user-id: root.pair.other.id;
                 size: 36px;
                 initials: root.pair.other.initials;
                 avatar: root.pair.other.avatar;
@@ -267,6 +268,7 @@ component BeltRow inherits Rectangle {
             }
         }
         UserAvatar {
+            user-id: root.bar.other.id;
             size: 20px;
             initials: root.bar.other.initials;
             avatar: root.bar.other.avatar;
@@ -422,6 +424,7 @@ export component YouView inherits Rectangle {
                 cross-axis-alignment: center;
 
                 UserAvatar {
+                    user-id: root.viewer.id;
                     size: 64px;
                     initials: root.viewer.initials;
                     avatar: root.viewer.avatar;

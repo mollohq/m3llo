@@ -1230,6 +1230,29 @@ impl WinitWindowAccessor for i_slint_core::api::Window {
     }
 }
 
+/// mello: sets the cursor that `window` shows in place of the built-in
+/// default arrow (MELLO-BACKPORT.md). The cursor is `(image, hotspot_x,
+/// hotspot_y)`, the hotspot in pixels of the image. `None` gives the system
+/// arrow back. All other cursors of the window stay as they are.
+///
+/// Returns false when the window is not a winit window.
+pub fn set_default_cursor_override(
+    window: &i_slint_core::api::Window,
+    cursor: Option<(i_slint_core::graphics::Image, i32, i32)>,
+) -> bool {
+    let adapter = i_slint_core::window::WindowInner::from_pub(window).window_adapter();
+    let Some(adapter) = adapter
+        .internal(i_slint_core::InternalToken)
+        .and_then(|wa| (wa as &dyn core::any::Any).downcast_ref::<WinitWindowAdapter>())
+    else {
+        return false;
+    };
+    adapter.set_default_cursor_override(cursor.map(|(image, hotspot_x, hotspot_y)| {
+        i_slint_core::cursor::MouseCursorInner::CustomMouseCursor { image, hotspot_x, hotspot_y }
+    }));
+    true
+}
+
 /// Creates a new renderer from the backend properties in `shared_data`
 fn create_renderer(
     shared_data: &Rc<SharedBackendData>,

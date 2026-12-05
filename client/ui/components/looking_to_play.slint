@@ -419,6 +419,7 @@ export component LtpMemberRow inherits Rectangle {
         cross-axis-alignment: center;
 
         UserAvatar {
+            user-id: root.member.user-id;
             size: 26px;
             initials: root.member.initials;
             color-index: root.member.color-index;
@@ -472,6 +473,7 @@ export component LtpWasIn inherits Rectangle {
         spacing: 7px;
         cross-axis-alignment: center;
         UserAvatar {
+            user-id: root.member.user-id;
             size: 22px;
             initials: root.member.initials;
             color-index: root.member.color-index;

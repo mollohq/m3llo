@@ -46,6 +46,8 @@ export component GameClipCard inherits Rectangle {
     /// The video is up, or this PC has the clip file.
     in property <bool> can-play;
     in property <string> clipper-name;
+    /// The user id of the clipper: their OG crown.
+    in property <string> clipper-id;
     in property <string> clipper-initials;
     in property <int> clipper-hue-index;
     in property <image> clipper-avatar;
@@ -173,6 +175,7 @@ export component GameClipCard inherits Rectangle {
             cross-axis-alignment: center;
 
             UserAvatar {
+                user-id: root.clipper-id;
                 bg-color: #000000;
                 initials: root.clipper-initials;
                 avatar: root.clipper-avatar;

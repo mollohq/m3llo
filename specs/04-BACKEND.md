@@ -117,8 +117,9 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `chat_reactions.go` | `ChatReactRPC`, `ChatReactionsRPC`; `applyReaction` and `validReactionEmoji` are pure |
 | `crew_quests.go` | The quest record of a new crew, the step writers, the `quests` zone (features/CREW-QUESTS.md) |
 | `crew_membership.go` | `isMemberState`, `memberCrews`, `crewMates`, `mutualFriends`: who is a member of a crew, for the RPCs that give crew data |
-| `crew_gifts.go` | The quest gifts: banner, custom invite name, crew emoji, `giftOpen`, reports, `report_invite_copied`, the m3llo+ grant |
-| `entitlements.go` | `user_plus` and `IsUserPremium` |
+| `crew_gifts.go` | The quest gifts: banner, custom invite name, crew emoji, `giftOpen`, reports, `report_invite_copied`, the grant of step 5 (`questsGrantPlus`) |
+| `crew_history_gate.go` | `crewHistoryGate`, the per-viewer gate on Crew history. It is `false`: every member reads every week, and step 5 grants nothing. `crewFeedZones` and `questsMarkSession` read it (features/CREW-FEED-ZONES.md section 7.1). Turn it on only after a client release that draws a locked week |
+| `entitlements.go` | `user_plus` and `IsUserPremium`. Read only while `crewHistoryGate` is on |
 | `admin_media_reports.go` | `AdminMediaReportsListRPC`, `AdminMediaTakedownRPC`, `AdminMediaReportDismissRPC`: server-to-server list and handling of media reports |
 | `admin_live_snapshot.go` | `AdminLiveSnapshotRPC` — server-to-server snapshot of non-empty voice rooms (channel, crew, members) plus active streams (`stream_meta` scan). Powers the admin Live view. |
 | `admin_capture_policy.go` | `AdminCapturePolicyGetRPC`, `AdminCapturePolicySetRPC` — server-to-server read and conditional write of the game capture hook policy (§4.2). Powers the admin Hook policy page. |

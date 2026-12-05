@@ -253,6 +253,7 @@ component BigBeltFace inherits Rectangle {
                 width: 112px;
                 height: 112px;
                 UserAvatar {
+                    user-id: root.belt.holder.id;
                     size: 112px;
                     initials: root.belt.holder.initials;
                     avatar: root.belt.holder.avatar;
@@ -294,6 +295,7 @@ component BigBeltFace inherits Rectangle {
                 width: 22px;
                 opacity: 0.6;
                 UserAvatar {
+                    user-id: root.belt.prev.id;
                     y: (parent.height - self.height) / 2;
                     size: 22px;
                     initials: root.belt.prev.initials;
@@ -329,7 +331,7 @@ global QuestCard {
     // actions) stands in the middle between the moment (to 118) and the foot
     // (from 482), as the mockup centres it.
     public pure function gift-h(r: QuestReveal) -> length {
-        return r.content == "art" ? 125px : r.content == "link" ? 84px : r.content == "emoji" ? 48px : 150px;
+        return r.content == "art" ? 125px : r.content == "link" || r.content == "cursors" ? 84px : r.content == "emoji" ? 48px : 150px;
     }
     public pure function top(r: QuestReveal) -> length {
         let block = 24px + gift-h(r) + 18px + 36px + line-h(r) + (r.action1 != "" ? 46px : 0px);
@@ -388,10 +390,10 @@ component QuestFace inherits Rectangle {
     in property <QuestReveal> reveal;
 
     property <color> hue: H2hHue.of(root.reveal.hue-index);
-    property <bool> wide: root.reveal.content == "art" || root.reveal.content == "link";
-    // The week and m3llo+ are a square gift: it stands in the middle, with
-    // its name and line under it.
-    property <bool> square: root.reveal.content == "week" || root.reveal.content == "plus";
+    property <bool> wide: root.reveal.content == "art" || root.reveal.content == "link" || root.reveal.content == "cursors";
+    // The OG badge is a square gift: it stands in the middle, with its name
+    // and line under it.
+    property <bool> square: root.reveal.content == "badge";
 
     CutShape { width: parent.width; height: parent.height; n: 24px; corner: "bl"; fill: root.hue; }
     CutShape { width: parent.width; height: parent.height; n: 24px; corner: "bl"; inset: 2px; fill: Theme.card-bg; }
@@ -406,6 +408,7 @@ component QuestFace inherits Rectangle {
         spacing: 12px;
         cross-axis-alignment: center;
         if root.reveal.moment-has-person: UserAvatar {
+            user-id: root.reveal.moment-person.id;
             size: 40px;
             initials: root.reveal.moment-person.initials;
             avatar: root.reveal.moment-person.avatar;
@@ -497,30 +500,31 @@ component QuestFace inherits Rectangle {
                 }
             }
         }
-        if root.reveal.content == "week": Text {
-            width: parent.width; height: parent.height;
-            horizontal-alignment: center; vertical-alignment: center;
-            text: root.reveal.gift-text;
-            font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 52px;
-            color: Theme.text-primary;
-        }
-        if root.reveal.content == "plus": VerticalLayout {
+        // A few of the cursors (components/cursor_picker.slint has all ten).
+        if root.reveal.content == "cursors": HorizontalLayout {
             alignment: center;
-            spacing: 6px;
-            HorizontalLayout {
-                alignment: center;
-                Text { text: "m"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 40px; color: Theme.text-primary; }
-                Text { text: "3"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 40px; color: Theme.live; }
-                Text { text: "llo+"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 40px; color: Theme.text-primary; } // i18n: none (the brand name m3llo+)
+            spacing: 14px;
+            for c in [
+                @image-url("../cursors/tool_sword_a.svg"),
+                @image-url("../cursors/tool_axe.svg"),
+                @image-url("../cursors/tool_bow.svg"),
+                @image-url("../cursors/tool_wand.svg"),
+                @image-url("../cursors/pointer_scifi_a.svg"),
+            ]: Rectangle {
+                width: 36px;
+                Image { y: (parent.height - self.height) / 2; width: 36px; height: 36px; source: c; }
             }
-            // The days stand out in red, as the 3 of the mark.
-            Text {
-                text: root.reveal.gift-text;
-                horizontal-alignment: center;
-                font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 18px;
-                letter-spacing: 1px;
-                color: Theme.live;
-            }
+        }
+        // The viewer's avatar with the badge on it.
+        if root.reveal.content == "badge": UserAvatar {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            size: 96px;
+            initials: root.reveal.gift-text;
+            avatar: root.reveal.gift-art;
+            has-avatar: root.reveal.gift-has-art;
+            muted: true;
+            bg-color: Theme.surface;
+            og: true;
         }
     }
 

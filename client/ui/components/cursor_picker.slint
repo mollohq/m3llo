@@ -1,0 +1,187 @@
+import { Theme } from "../theme.slint";
+import { CutButtonShape } from "cut.slint";
+
+// ============================================================
+//  The cursor choice of Settings (PROFILE). A first try. Gift 4 of the
+//  crew quests: a crew opens the cursors with its first clip, and a user
+//  has them while any crew they are in opens them. System is always there.
+//
+//  The pictures are ten cursors of Kenney's Cursor Pack 1.1 (CC0,
+//  ../cursors/License.txt), in the "Outline" style: the black edge keeps
+//  the cursor visible over a bright stream or clip.
+//
+//  The choice replaces the default arrow of the main window only. The
+//  hand over a button and every other built-in cursor stay. "System" is
+//  the arrow of the OS, which follows the large-cursor setting of the OS.
+//  The client applies the choice (client/src/cursor.rs).
+// ============================================================
+
+export struct CursorOption {
+    // The value of `Settings::cursor`: the file name of the picture.
+    id: string,
+    name: string,
+    image: image,
+    // The click point, in the 32 by 32 units of the picture.
+    hot-x: int,
+    hot-y: int,
+}
+
+export global CursorCatalog {
+    /// A crew of the user opens the cursors (crew state `cursors`). Rust
+    /// sets it. Until then only System can be picked.
+    in-out property <bool> unlocked: false;
+    out property <[CursorOption]> options: [
+        // The name of a cursor picture.
+        { id: "tool_sword_a", name: @tr("SWORD"), image: @image-url("../cursors/tool_sword_a.svg"), hot-x: 3, hot-y: 3 },
+        // The name of a cursor picture.
+        { id: "tool_sword_b", name: @tr("LONG SWORD"), image: @image-url("../cursors/tool_sword_b.svg"), hot-x: 3, hot-y: 3 },
+        // The name of a cursor picture.
+        { id: "tool_axe_single", name: @tr("AXE"), image: @image-url("../cursors/tool_axe_single.svg"), hot-x: 8, hot-y: 7 },
+        // The name of a cursor picture: an axe with two blades.
+        { id: "tool_axe", name: @tr("DOUBLE AXE"), image: @image-url("../cursors/tool_axe.svg"), hot-x: 9, hot-y: 9 },
+        // The name of a cursor picture.
+        { id: "tool_hammer", name: @tr("HAMMER"), image: @image-url("../cursors/tool_hammer.svg"), hot-x: 8, hot-y: 8 },
+        // The name of a cursor picture: the weapon that shoots arrows.
+        { id: "tool_bow", name: @tr("BOW"), image: @image-url("../cursors/tool_bow.svg"), hot-x: 5, hot-y: 5 },
+        // The name of a cursor picture: a magic wand.
+        { id: "tool_wand", name: @tr("WAND"), image: @image-url("../cursors/tool_wand.svg"), hot-x: 8, hot-y: 10 },
+        // The name of a cursor picture: an armoured glove.
+        { id: "gauntlet_default", name: @tr("GAUNTLET"), image: @image-url("../cursors/gauntlet_default.svg"), hot-x: 3, hot-y: 3 },
+        // The name of a cursor picture: a pointer arrow.
+        { id: "pointer_scifi_a", name: @tr("ARROW"), image: @image-url("../cursors/pointer_scifi_a.svg"), hot-x: 4, hot-y: 4 },
+        // The name of a cursor picture: the aim mark of a shooter game.
+        { id: "target_a", name: @tr("CROSSHAIR"), image: @image-url("../cursors/target_a.svg"), hot-x: 16, hot-y: 16 },
+    ];
+}
+
+// One choice. A tile: top-left and bottom-right cut. The white keyline and
+// tint mark the cursor in use, as the quality pills mark the preset.
+component CursorTile inherits Rectangle {
+    in property <string> name;
+    in property <image> picture;
+    in property <bool> has-picture: true;
+    in property <bool> selected: false;
+    /// Not open yet: the picture is dim and the tile does not take a click.
+    in property <bool> locked: false;
+    callback clicked();
+
+    property <bool> hover: ta.has-hover && !root.locked;
+
+    height: 76px;
+    background: transparent;
+
+    CutButtonShape {
+        width: parent.width;
+        height: parent.height;
+        n: Theme.cut;
+        fill: root.selected ? Theme.action-line : (root.hover ? Theme.graphic-med : Theme.graphic-light);
+    }
+    CutButtonShape {
+        width: parent.width;
+        height: parent.height;
+        n: Theme.cut;
+        inset: Theme.keyline;
+        fill: Theme.bg-app;
+    }
+    if root.selected || root.hover: CutButtonShape {
+        width: parent.width;
+        height: parent.height;
+        n: Theme.cut;
+        inset: Theme.keyline;
+        fill: root.selected ? Theme.action-dim : Theme.hover-overlay;
+    }
+
+    // The picture at the size of the cursor on screen.
+    if root.has-picture: Image {
+        source: root.picture;
+        width: 32px;
+        height: 32px;
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        opacity: root.locked ? 0.3 : 1;
+    }
+
+    Text {
+        text: root.name;
+        font-family: Theme.font-label;
+        font-size: Theme.font-xs;
+        font-weight: Theme.weight-label;
+        letter-spacing: Theme.track-label;
+        color: root.selected ? Theme.text-primary : root.locked ? Theme.text-tertiary : Theme.text-secondary;
+        width: parent.width;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        y: root.has-picture ? 50px : 0px;
+        height: root.has-picture ? 16px : parent.height;
+        overflow: elide;
+    }
+
+    ta := TouchArea {
+        accessible-role: button;
+        accessible-label: root.name;
+        accessible-checkable: true;
+        accessible-checked: root.selected;
+        accessible-enabled: !root.locked;
+        enabled: !root.locked;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// "System" and the cursors of the catalogue, four tiles in a row.
+export component CursorPicker inherits Rectangle {
+    // The id of the cursor in use. "" is System.
+    in property <string> selected: "";
+    callback picked(string);
+
+    property <int> columns: 4;
+    property <length> gap: Theme.spacing-sm;
+    property <length> tile-width: (self.width - (columns - 1) * gap) / columns;
+    property <length> tile-height: 76px;
+    // System is tile 0. The cursors follow it.
+    property <int> count: CursorCatalog.options.length + 1;
+    property <int> rows: Math.ceil(count / columns);
+
+    height: rows * tile-height + (rows - 1) * gap;
+    background: transparent;
+
+    CursorTile {
+        x: 0;
+        y: 0;
+        width: root.tile-width;
+        name: @tr("SYSTEM");
+        has-picture: false;
+        selected: root.selected == "";
+        clicked => { root.picked(""); }
+    }
+
+    for option[i] in CursorCatalog.options: CursorTile {
+        x: Math.mod(i + 1, root.columns) * (root.tile-width + root.gap);
+        y: Math.floor((i + 1) / root.columns) * (root.tile-height + root.gap);
+        width: root.tile-width;
+        name: option.name;
+        picture: option.image;
+        selected: root.selected == option.id;
+        locked: !CursorCatalog.unlocked;
+        clicked => { root.picked(option.id); }
+    }
+}
+
+// The picker on the ground of the Settings content, with the wand in use.
+export component Preview inherits Rectangle {
+    in property <bool> unlocked: true;
+    init => { CursorCatalog.unlocked = root.unlocked; }
+    width: 760px;
+    height: picker.height + 2 * Theme.pad;
+    background: Theme.surface;
+
+    picker := CursorPicker {
+        x: Theme.pad;
+        y: Theme.pad;
+        width: parent.width - 2 * Theme.pad;
+        selected: root.unlocked ? "tool_wand" : "";
+    }
+}
+
+// No crew of the user has done its first clip: only System can be picked.
+export component PreviewLocked inherits Preview { unlocked: false; }

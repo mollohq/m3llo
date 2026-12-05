@@ -223,15 +223,15 @@ pub struct FeedResponse {
 // Five fixed zones and Crew history. The server picks what each zone holds;
 // the client draws it and adds what is client state (live streams, live
 // sessions, voice, sealed and unread state). Free is the last `free_days`
-// days; older is Crew history, gated per viewer (`plus`).
+// days; older is Crew history. The server still sends the fields of its
+// dormant history gate (`plus`, `locked`, `teasers`, `plus_granted`); serde
+// ignores them.
 
 /// The zones payload.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FeedZones {
     #[serde(default)]
     pub free_days: i32,
-    #[serde(default)]
-    pub plus: bool,
     #[serde(default)]
     pub stage: ZoneStage,
     #[serde(default)]
@@ -371,10 +371,9 @@ pub struct QuestGifts {
     pub emoji_count: i32,
     #[serde(default)]
     pub first_emoji_url: String,
-    #[serde(default)]
-    pub founding_weeks: Vec<i64>,
-    #[serde(default)]
-    pub plus_granted: Vec<String>,
+    // The server also sends `founding_weeks` and `plus_granted`. Gift 4 is
+    // the cursors now, and the founding week stays with the inactive Crew
+    // history gate: the client reads neither.
 }
 
 /// The one thing to watch: `kind` is `game_clip`, `stream_replay` (with an
@@ -414,15 +413,15 @@ pub struct ZonePeople {
     pub joined: Vec<FeedJoin>,
 }
 
-/// One past week of Crew history. `locked`: counts and teasers only.
+/// One past week of Crew history. The client draws a week with an item or a
+/// recap. A week with neither (a locked week of a server with the history
+/// gate on) is not drawn.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ZoneHistoryWeek {
     #[serde(default)]
     pub week_start: i64,
     #[serde(default)]
     pub week_number: i32,
-    #[serde(default)]
-    pub locked: bool,
     /// A week of the crew's first 7 days, open for every member (quest gift 4).
     #[serde(default)]
     pub founding: bool,
@@ -435,27 +434,9 @@ pub struct ZoneHistoryWeek {
     pub session_count: i32,
     #[serde(default)]
     pub recap: Option<FeedEntry>,
-    /// An open week: the clips, then the streams, then the game sessions.
+    /// The clips, then the streams, then the game sessions.
     #[serde(default)]
     pub items: Vec<FeedEntry>,
-    #[serde(default)]
-    pub teasers: Vec<ZoneTeaser>,
-}
-
-/// A locked clip or stream: who, what kind, how long. No URL.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ZoneTeaser {
-    /// `clip`, `voice` or `stream`.
-    #[serde(default)]
-    pub kind: String,
-    #[serde(default)]
-    pub actor_id: String,
-    #[serde(default)]
-    pub actor_name: String,
-    #[serde(default)]
-    pub duration_seconds: f64,
-    #[serde(default)]
-    pub ts: i64,
 }
 
 // --- PostClip ---

@@ -17,6 +17,7 @@ mod chat_ui;
 mod cjk_fonts;
 mod clip_key;
 mod converters;
+mod cursor;
 #[cfg(test)]
 mod cut_shape_tests;
 #[cfg(target_os = "windows")]
@@ -53,7 +54,11 @@ mod live_session;
 pub mod locale;
 mod looking_to_play;
 mod member_audio;
+#[cfg(test)]
+mod no_plus_lint;
 mod notifications;
+#[cfg(test)]
+mod og_avatar_lint;
 mod onboarding;
 mod onboarding_invite;
 mod open_url;
@@ -469,9 +474,6 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
     locale::apply(&settings.borrow().language);
     locale::apply_theme(&app, &locale::ui_language());
     about::show_build(&app);
-    // m3llo+ has no purchase flow yet: the zone feed's locked weeks and strip
-    // open the coming soon modal and record the intent.
-    app.on_zones_plus_clicked(|| log::info!("feed: m3llo+ clicked (no purchase flow yet)"));
     #[cfg(target_os = "windows")]
     platform::set_exe_icon(&app);
 
@@ -685,6 +687,8 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
         media_images: Rc::new(RefCell::new(std::collections::HashMap::new())),
         crew_emoji: Rc::new(RefCell::new(Vec::new())),
         crew_emoji_owner: Rc::new(std::cell::Cell::new(false)),
+        og_members: Rc::new(RefCell::new(Default::default())),
+        cursor_crews: Rc::new(RefCell::new(Default::default())),
         last_feed: Rc::new(RefCell::new(None)),
         zones_history_pending: Rc::new(std::cell::Cell::new(0)),
         live_games: Rc::new(RefCell::new(Default::default())),
@@ -823,6 +827,7 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
 
     ctx.app.show()?;
     log::info!("[startup] window shown");
+    cursor::apply_at_start(&ctx.app, &ctx.settings.borrow().cursor);
     if let Some(perf_rx) = perf_event_rx {
         // Resolve the device id here, on the app's own Settings instance. The
         // scenario thread cannot hold it (Rc is not Send), and loading a second

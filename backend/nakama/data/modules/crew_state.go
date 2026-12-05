@@ -76,6 +76,9 @@ type CrewMemberInfo struct {
 	Avatar   string        `json:"avatar,omitempty"`
 	Role     int           `json:"role"`
 	Presence *UserPresence `json:"presence,omitempty"`
+	// OG is true for a member who shows the OG badge (gift 5 of the quests,
+	// og_badge.go).
+	OG bool `json:"og,omitempty"`
 }
 
 type ActiveGameEntry struct {
@@ -111,6 +114,11 @@ type CrewState struct {
 	Banner     *CrewBanner `json:"banner,omitempty"`
 	InviteName string      `json:"invite_name,omitempty"`
 	Emoji      []CrewEmoji `json:"emoji,omitempty"`
+	// Cursors is gift 4: the crew opens the cursors for its members.
+	Cursors bool `json:"cursors,omitempty"`
+	// MyOGBadge is the caller's own OG badge: "shown", "hidden", or empty
+	// for none. Set for each request, as MyRole is.
+	MyOGBadge string `json:"my_og_badge,omitempty"`
 }
 
 // CrewSidebarState is a lighter view for the sidebar.
@@ -125,6 +133,8 @@ type CrewSidebarState struct {
 	RecentMessages []*MessagePreview        `json:"recent_messages,omitempty"`
 	Idle           bool                     `json:"idle,omitempty"`
 	SFUEnabled     bool                     `json:"sfu_enabled,omitempty"`
+	// Cursors is gift 4 of the quests, as in CrewState.
+	Cursors bool `json:"cursors,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -181,8 +191,22 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 	onlineCount := 0
 	callerRole := 2 // default to member if not found
 	var memberInfos []*CrewMemberInfo
+	// Step 4 of the quests opens the cursors (gift 4).
+	quests, _ := readCrewQuests(ctx, nk, crewID)
+	// Gift 5: a badge that step 5 still owes, after a failed write, goes
+	// out now, before the badges are read (og_badge.go).
+	if quests != nil && len(quests.OgOwed) > 0 {
+		settleOgBadges(ctx, logger, nk, crewID)
+	}
+	// The OG badges of the members (gift 5), in one read.
+	var badges map[string]OgBadge
 	if includeMembers {
 		memberInfos = make([]*CrewMemberInfo, 0, len(members))
+		ids := make([]string, 0, len(members))
+		for _, m := range members {
+			ids = append(ids, m.GetUser().GetId())
+		}
+		badges = readOgBadges(ctx, nk, ids)
 	}
 	for _, m := range members {
 		u := m.GetUser()
@@ -200,6 +224,7 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 				Avatar:   u.GetAvatarUrl(),
 				Role:     int(m.GetState().GetValue()),
 				Presence: p,
+				OG:       ogShown(badges, u.GetId()),
 			})
 		}
 	}
@@ -319,6 +344,10 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 		Open:           group.GetOpen().GetValue(),
 		InvitePolicy:   invitePolicy,
 		SFUEnabled:     sfuEnabledForCrew(ctx, nk, crewID),
+		Cursors:        giftOpen(quests, giftCursors),
+	}
+	if includeMembers && callerID != "" {
+		state.MyOGBadge = ogState(badges, callerID)
 	}
 	profile, _ := readCrewProfile(ctx, nk, crewID)
 	state.Banner = profile.Banner
@@ -381,6 +410,7 @@ func (cs *CrewState) ToSidebar() *CrewSidebarState {
 		RecentMessages: cs.RecentMessages,
 		Idle:           cs.Counts.Online == 0,
 		SFUEnabled:     cs.SFUEnabled,
+		Cursors:        cs.Cursors,
 	}
 	// Sidebar voice: strip speaking state
 	if cs.Voice != nil {

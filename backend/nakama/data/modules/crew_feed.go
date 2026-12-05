@@ -612,8 +612,9 @@ func CrewFeedRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runt
 	return string(data), nil
 }
 
-// crewFeedZones reads the stores the zone feed needs and builds it. The gate
-// is per viewer: IsUserPremium decides if Crew history is open.
+// crewFeedZones reads the stores the zone feed needs and builds it. With
+// crewHistoryGate off every viewer reads Crew history open. With it on the
+// gate is per viewer: IsUserPremium decides if Crew history is open.
 func crewFeedZones(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, req FeedRequest, userID string, timeline []TimelineEntry, h2h *Head2headFeedData, joins []FeedJoin, nowMs int64) FeedZones {
 	cfg := readFeedConfig(ctx, logger, nk)
 	in := zonesInput{
@@ -627,7 +628,7 @@ func crewFeedZones(ctx context.Context, logger runtime.Logger, nk runtime.Nakama
 	// store after it.
 	// The gate comes first: the read does not load the clips of a week that
 	// the viewer cannot open.
-	in.Plus = IsUserPremium(ctx, nk, userID)
+	in.Plus = !crewHistoryGate || IsUserPremium(ctx, nk, userID)
 	quests, _ := readCrewQuests(ctx, nk, req.CrewID)
 	hist := loadZoneHistory(ctx, nk, req.CrewID, in.windowStart(), req.HistoryBefore, zoneWeekOpen(in.Plus, quests))
 	stampRecapWeeks(ctx, nk, req.CrewID, hist.Recaps)

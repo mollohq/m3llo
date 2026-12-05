@@ -144,44 +144,9 @@ msgstr "Starta röst"
 msgid "JOIN"
 msgstr "GÅ MED"
 
-#. which shows as it is.
-#: client/ui/components/feed_board.slint
-msgid "Locked clip, m3llo+"
-msgstr "Låst klipp, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked stream, m3llo+"
-msgstr "Låst stream, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked {}, m3llo+"
-msgstr "Låst {}, m3llo+"
-
 #: client/ui/components/feed_board.slint
 msgid "CLIP"
 msgstr "KLIPP"
-
-#: client/ui/components/feed_board.slint
-msgid "STREAM"
-msgstr "STREAM"
-
-#: client/ui/components/feed_board.slint
-msgid "Unlock your crew's full story"
-msgstr "Lås upp crewets hela historia"
-
-#: client/ui/components/feed_board.slint
-msgid "Keep every clip and recap forever with m3llo+. {n} week so far."
-msgid_plural "Keep every clip and recap forever with m3llo+. {n} weeks so far."
-msgstr[0] "Spara alla klipp och summeringar för alltid med m3llo+. {n} vecka hittills."
-msgstr[1] "Spara alla klipp och summeringar för alltid med m3llo+. {n} veckor hittills."
-
-#: client/ui/components/feed_board.slint
-msgid "Coming soon"
-msgstr "Kommer snart"
-
-#: client/ui/components/feed_board.slint
-msgid "Every clip and recap of your crew, kept forever."
-msgstr "Alla crewets klipp och summeringar, sparade för alltid."
 
 #: client/ui/components/feed_board.slint
 msgid "CLOSE"
@@ -3138,10 +3103,6 @@ msgstr "VECKA {}"
 msgid "Week {}"
 msgstr "Vecka {}"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "v{}"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3822,20 +3783,6 @@ msgstr "DROPP {}"
 msgid "QUEST  ·  {}"
 msgstr "UPPDRAG  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "FÖRSTA VECKAN"
-
-#. 30 days of m3llo+. "D" is the short form of "days".
-#: client/ui/tr.slint
-msgid "M3LLO+ 30 D"
-msgstr "m3llo+ 30 D"
-
-#. The gift of the last step: 30 days of m3llo+.
-#: client/ui/tr.slint
-msgid "30 DAYS"
-msgstr "30 DAGAR"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3897,14 +3844,6 @@ msgid "Crew emoji"
 msgstr "Crewemoji"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "Grundarveckan"
-
-#: client/ui/tr.slint
-msgid "For the crew"
-msgstr "För crewet"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "Välj länken"
 
@@ -3944,16 +3883,6 @@ msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n} plats"
 msgstr[1] "{n} platser"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "Öppna i crewhistoriken för alla medlemmar"
-
-#. The gift of the last step, on two lines.
-#: client/ui/tr.slint
-msgid "30 days of m3llo+\nfor every member in the crew"
-msgstr "30 dagar m3llo+\nför alla i crewet"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

@@ -120,66 +120,6 @@ fn the_zones_payload_drives_every_zone() {
     assert!(z.people);
 }
 
-/// A locked week of the payload shows sealed with its teasers, and the
-/// carousel's history tile counts it.
-#[test]
-fn a_locked_week_of_the_payload_is_sealed_with_teasers() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.emit(Event::FeedLoaded {
-        response: zones_response(serde_json::json!({
-            "board": {"mode": "tabs"},
-            "history": [{"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": true,
-                         "clip_count": 5, "stream_count": 1,
-                         "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64},
-                                     {"kind": "stream", "actor_name": "Ida", "duration_seconds": 4320.0, "ts": 1_792_500_000_000_i64}]}],
-            "history_next": 0
-        })),
-    });
-    let z = h.app().get_feed_zones();
-    let week = z.history.row_data(0).expect("a week");
-    assert!(week.locked && week.seal.sealed);
-    assert_eq!(week.label.as_str(), "Week 44");
-    assert_eq!(week.teasers.row_count(), 2);
-    assert_eq!(
-        week.teasers.row_data(1).map(|t| t.duration.to_string()),
-        Some("1 h 12".into())
-    );
-    assert_eq!(week.more, 4, "six items, two teasers shown");
-    assert_eq!(week.clips.row_count(), 0, "nothing plays in a locked week");
-    assert!(!z.history_more);
-}
-
-/// A locked week with a clip counts its game sessions in "+N". A game session
-/// has no teaser. A locked week with a recap and no clip or stream is the
-/// week card alone: the server sends no session count for it.
-#[test]
-fn a_locked_week_counts_its_game_sessions() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.emit(Event::FeedLoaded {
-        response: zones_response(serde_json::json!({
-            "board": {"mode": "tabs"},
-            "history": [
-                {"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": true,
-                 "clip_count": 1, "stream_count": 0, "session_count": 5,
-                 "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64}]},
-                {"week_start": 1_791_763_200_000_i64, "week_number": 43, "locked": true,
-                 "clip_count": 0, "stream_count": 0, "session_count": 0}],
-            "history_next": 0
-        })),
-    });
-    let z = h.app().get_feed_zones();
-    let week = z.history.row_data(0).expect("week 44");
-    assert_eq!(week.teasers.row_count(), 1);
-    assert_eq!(week.more, 5, "six items, one teaser shown");
-    let quiet = z.history.row_data(1).expect("week 43");
-    assert!(quiet.locked && quiet.seal.sealed);
-    assert_eq!(quiet.teasers.row_count(), 0);
-    assert_eq!(quiet.more, 0, "the week card and nothing beside it");
-    assert_eq!(quiet.clips.row_count(), 0, "nothing shows in a locked week");
-}
-
 /// An open week shows its game sessions as session cards after its clips. A
 /// week with no recap shows its counts: a week of game sessions only leads
 /// with them.
@@ -230,8 +170,7 @@ fn an_open_week_shows_its_game_sessions() {
 fn crew_history_pages_by_week() {
     let mut h = Harness::new();
     zones_on(&mut h, 12);
-    let week =
-        |start: i64| serde_json::json!({"week_start": start, "locked": true, "clip_count": 1});
+    let week = |start: i64| serde_json::json!({"week_start": start, "clip_count": 1, "items": [clip_json(&format!("c{start}"), "voice")]});
     h.emit(Event::FeedLoaded {
         response: zones_response(serde_json::json!({
             "board": {"mode": "tabs"},
@@ -267,17 +206,6 @@ fn crew_history_pages_by_week() {
     let z = h.app().get_feed_zones();
     assert_eq!(z.history.row_count(), 2, "the page appends its week");
     assert!(!z.history_more, "the last page");
-}
-
-/// The m3llo+ coming soon modal closes with its Close button.
-#[test]
-fn the_coming_soon_modal_closes() {
-    let mut h = Harness::new();
-    zones_on(&mut h, 12);
-    h.app().set_plus_soon_open(true);
-    h.pump();
-    h.click_label("CLOSE");
-    assert!(!h.app().get_plus_soon_open());
 }
 
 /// A poster on a card stays on it when the zones are built again. The Stage
@@ -634,4 +562,177 @@ fn a_voice_session_card_shows_the_channel_and_the_people() {
         "the call count in {texts:?}"
     );
     assert!(!texts.iter().any(|t| t == "SESSION"), "{texts:?}");
+}
+
+// ── Crew history with the gate off ──────────────────────────────────────────
+
+/// The elements of these component types that are on screen.
+fn on_screen(h: &Harness, type_name: &str) -> usize {
+    ElementHandle::find_by_element_type_name(h.app(), type_name).count()
+}
+
+/// A window tall enough that the whole feed is in view: an element outside
+/// the feed's clip is absent from queries.
+fn tall_window(h: &mut Harness) {
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(1600, 6000));
+    h.pump();
+}
+
+/// A game session of a past week, as the server sends it.
+fn game_session_json(id: &str, ts: i64) -> serde_json::Value {
+    serde_json::json!({"id": id, "type": "session", "ts": ts,
+        "data": {"game_name": "Counter-Strike 2", "duration_min": 60, "player_ids": ["user-1"]}})
+}
+
+/// The crew history of a server with the gate off: every week open, with its
+/// clips, its streams and its game sessions.
+fn open_history() -> serde_json::Value {
+    let mut stream = clip_json("st", "voice");
+    stream["id"] = serde_json::json!("st");
+    stream["type"] = serde_json::json!("session-preview");
+    stream["data"] = serde_json::json!({"event_id": "st", "session_id": "sess_st", "streamer_name": "Ida",
+        "title": "Late night", "duration_min": 40, "snapshot_urls": ["https://media.example/st/1.jpg"]});
+    serde_json::json!([
+        {"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": false,
+         "clip_count": 2, "stream_count": 1, "session_count": 1,
+         "items": [clip_json("c1", "game"), clip_json("c2", "voice"), stream, game_session_json("g1", 1_792_400_000_000)]},
+        {"week_start": 1_791_763_200_000_i64, "week_number": 43, "locked": false,
+         "clip_count": 0, "stream_count": 0, "session_count": 2,
+         "items": [game_session_json("g2", 1_791_800_000_000), game_session_json("g3", 1_791_790_000_000)]},
+        {"week_start": 1_791_158_400_000_i64, "week_number": 42, "locked": false,
+         "clip_count": 1, "stream_count": 0, "session_count": 0,
+         "items": [clip_json("c3", "voice")]}
+    ])
+}
+
+/// What a server with the gate off sends: `plus: true` and every week open.
+/// Each past week draws open, with its cards, and nothing else is new on
+/// screen: no strip above the weeks, no locked tile, no modal.
+#[test]
+fn a_gate_off_payload_shows_every_past_week_open() {
+    let mut h = Harness::new();
+    zones_on(&mut h, 12);
+    tall_window(&mut h);
+    h.emit(Event::FeedLoaded {
+        response: zones_response(serde_json::json!({
+            "plus": true,
+            "board": {"mode": "tabs"},
+            "history": open_history(),
+            "history_next": 0
+        })),
+    });
+    let z = h.app().get_feed_zones();
+    let weeks: Vec<(String, Vec<String>)> = z
+        .history
+        .iter()
+        .map(|w| {
+            (
+                w.label.to_string(),
+                w.clips.iter().map(|c| c.card_type.to_string()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        weeks,
+        [
+            (
+                "Week 44".to_string(),
+                vec!["clip", "clip", "session-preview", "game-session"]
+                    .into_iter()
+                    .map(String::from)
+                    .collect::<Vec<_>>()
+            ),
+            (
+                "Week 43".to_string(),
+                vec!["game-session".to_string(), "game-session".to_string()]
+            ),
+            ("Week 42".to_string(), vec!["clip".to_string()]),
+        ]
+    );
+    assert_eq!(on_screen(&h, "HistoryRow"), 3, "three weeks on screen");
+    for name in [
+        "PlusStrip",
+        "LockedTeaserTile",
+        "PlusSoonModal",
+        "SealedRecap",
+    ] {
+        assert_eq!(on_screen(&h, name), 0, "{name} is on screen");
+    }
+    assert!(h.controls_labelled("Coming soon").is_empty());
+}
+
+/// An older server, or a server with the gate on, sends `plus: false` and
+/// locked weeks: counts and teasers, no item and no recap. A week with
+/// nothing to show is not drawn. There is no strip, no modal and no tile for
+/// it, and an open week of the same page still draws.
+///
+/// Replaces `a_locked_week_of_the_payload_is_sealed_with_teasers`,
+/// `a_locked_week_counts_its_game_sessions` and `the_coming_soon_modal_closes`.
+#[test]
+fn a_locked_week_of_an_older_server_is_not_drawn() {
+    let mut h = Harness::new();
+    zones_on(&mut h, 12);
+    tall_window(&mut h);
+    h.emit(Event::FeedLoaded {
+        response: zones_response(serde_json::json!({
+            "plus": false,
+            "board": {"mode": "tabs"},
+            "history": [
+                {"week_start": 1_792_368_000_000_i64, "week_number": 44, "locked": true,
+                 "clip_count": 5, "stream_count": 1, "session_count": 3,
+                 "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64},
+                             {"kind": "stream", "actor_name": "Ida", "duration_seconds": 4320.0, "ts": 1_792_500_000_000_i64}]},
+                {"week_start": 1_791_763_200_000_i64, "week_number": 43, "locked": true,
+                 "clip_count": 0, "stream_count": 0, "session_count": 0},
+                {"week_start": 1_791_158_400_000_i64, "week_number": 42, "locked": false, "founding": true,
+                 "clip_count": 1, "items": [clip_json("c3", "voice")]}],
+            "history_next": 1_791_158_400_000_i64
+        })),
+    });
+    let z = h.app().get_feed_zones();
+    let labels: Vec<String> = z.history.iter().map(|w| w.label.to_string()).collect();
+    assert_eq!(labels, ["Week 42"], "only the week with something to show");
+    assert!(z.history_more, "the next page is still asked for");
+    assert_eq!(on_screen(&h, "HistoryRow"), 1);
+    for name in [
+        "PlusStrip",
+        "LockedTeaserTile",
+        "PlusSoonModal",
+        "SealedRecap",
+    ] {
+        assert_eq!(on_screen(&h, name), 0, "{name} is on screen");
+    }
+    assert!(h.controls_labelled("Coming soon").is_empty());
+    h.assert_not_blank();
+}
+
+/// A page with only locked weeks draws no week, and the feed still asks for
+/// the page after it.
+#[test]
+fn a_page_of_locked_weeks_draws_nothing_and_pages_on() {
+    let mut h = Harness::new();
+    zones_on(&mut h, 12);
+    h.emit(Event::FeedLoaded {
+        response: zones_response(serde_json::json!({
+            "plus": false,
+            "board": {"mode": "tabs"},
+            "history": [{"week_start": 1_792_368_000_000_i64, "locked": true, "clip_count": 1,
+                         "teasers": [{"kind": "clip", "actor_name": "Leo", "duration_seconds": 30.0, "ts": 1_792_400_000_000_i64}]}],
+            "history_next": 1_792_368_000_000_i64
+        })),
+    });
+    let z = h.app().get_feed_zones();
+    assert_eq!(z.history.row_count(), 0);
+    assert!(z.history_more);
+    h.commands();
+    h.app().invoke_zones_history_more();
+    h.pump();
+    assert!(
+        h.commands().iter().any(
+            |c| matches!(c, Command::LoadCrewHistory { before, .. } if *before == 1_792_368_000_000)
+        ),
+        "the next page is asked for"
+    );
 }

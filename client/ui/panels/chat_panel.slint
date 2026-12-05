@@ -960,6 +960,7 @@ export component ChatPanel inherits Rectangle {
                             horizontal-stretch: 0;
 
                             UserAvatar {
+                                user-id: msg.sender-id;
                                 initials: msg.sender-initials;
                                 avatar: msg.sender-avatar;
                                 has-avatar: msg.has-sender-avatar;

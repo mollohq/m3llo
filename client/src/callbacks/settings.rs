@@ -299,6 +299,7 @@ pub fn wire(ctx: &AppContext) {
                 app.set_settings_auto_connect(settings.auto_connect);
                 app.set_settings_minimize_on_join(settings.minimize_on_join);
                 app.set_settings_hw_acceleration(settings.hardware_acceleration);
+                app.set_settings_cursor(settings.cursor.as_str().into());
                 app.set_settings_show_openh264(cfg!(target_os = "linux"));
                 app.set_settings_openh264_enabled(settings.openh264_enabled);
                 app.set_settings_input_volume(settings.input_volume);
@@ -466,6 +467,38 @@ pub fn wire(ctx: &AppContext) {
             let mut settings = s.borrow_mut();
             settings.hardware_acceleration = v;
             settings.save();
+        });
+    }
+    // Settings, Profile: show or hide the user's own OG badge in every crew
+    // (crew quests gift 5). The server keeps the choice with the badge.
+    {
+        let tx = ctx.cmd_tx.clone();
+        ctx.app
+            .global::<crate::OgBadge>()
+            .on_show_changed(move |show| {
+                let _ = tx.send(Command::SetOgBadgeHidden { hidden: !show });
+            });
+    }
+    // Every UserAvatar asks if its user shows the OG badge. The set is filled
+    // from crew state (handlers/presence.rs, apply_og), which bumps
+    // `OgBadge.revision` when it changes.
+    {
+        let og_members = ctx.og_members.clone();
+        ctx.app
+            .global::<crate::OgBadge>()
+            .on_shows(move |_revision, id| og_members.borrow().contains(id.as_str()));
+    }
+    // The cursor of the main window (cursor.rs). It applies at once.
+    {
+        let s = ctx.settings.clone();
+        let app_weak = ctx.app.as_weak();
+        ctx.app.on_setting_changed_cursor(move |id| {
+            let mut settings = s.borrow_mut();
+            settings.cursor = id.to_string();
+            settings.save();
+            if let Some(app) = app_weak.upgrade() {
+                crate::cursor::apply(&app, id.as_str());
+            }
         });
     }
     {
@@ -904,6 +937,8 @@ pub fn wire(ctx: &AppContext) {
                 app.set_settings_auto_connect(defaults.auto_connect);
                 app.set_settings_minimize_on_join(defaults.minimize_on_join);
                 app.set_settings_hw_acceleration(defaults.hardware_acceleration);
+                app.set_settings_cursor(defaults.cursor.as_str().into());
+                crate::cursor::apply(&app, &defaults.cursor);
                 app.set_settings_openh264_enabled(defaults.openh264_enabled);
                 app.set_settings_input_volume(defaults.input_volume);
                 app.set_settings_output_volume(defaults.output_volume);

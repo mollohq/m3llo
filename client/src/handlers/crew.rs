@@ -353,6 +353,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                     })
                     .collect();
                 crate::converters::sync_crews(&ctx.app, cleared);
+                super::presence::refresh_cursor_lock(ctx);
                 ctx.chat_messages.borrow_mut().clear();
                 ctx.chat_scroll.reset_on_messages_loaded(false);
                 let empty: Vec<ChatMessageData> = vec![];
@@ -408,6 +409,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 .filter(|c| c.id != crew_id.as_str())
                 .collect();
             crate::converters::sync_crews(&ctx.app, updated);
+            super::presence::refresh_cursor_lock(ctx);
             if ctx.app.get_active_crew_id() == crew_id.as_str() {
                 crate::converters::set_active_crew(&ctx.app, "");
             }
@@ -551,6 +553,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 .filter(|c| c.id != crew_id.as_str())
                 .collect();
             crate::converters::sync_crews(&ctx.app, updated);
+            super::presence::refresh_cursor_lock(ctx);
             if ctx.app.get_active_crew_id() == crew_id.as_str() {
                 crate::converters::set_active_crew(&ctx.app, "");
             }

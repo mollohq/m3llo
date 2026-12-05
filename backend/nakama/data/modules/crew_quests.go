@@ -38,6 +38,10 @@ type CrewQuests struct {
 	Steps   CrewQuestsSteps `json:"steps"`
 	// PlusGranted lists the members who got m3llo+ from this crew's step 5.
 	PlusGranted []string `json:"plus_granted,omitempty"`
+	// OgOwed lists the members at the moment of step 5 who do not have the
+	// OG badge yet. The write that marks step 5 sets it; settleOgBadges
+	// takes a user off when their badge is there (og_badge.go).
+	OgOwed []string `json:"og_owed,omitempty"`
 	// InviteCopiedMs is the first copy of an invite link, for the funnel.
 	InviteCopiedMs int64 `json:"invite_copied_ms,omitempty"`
 	// The invite page, for the funnel. None is a step, and each is the first
@@ -356,9 +360,14 @@ func questsMarkClip(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 		ClipperName: clip.ClipperName,
 		Game:        clip.Game,
 	}
-	questsMark(ctx, logger, nk, crewID, questStepClip, func(q *CrewQuests) bool {
+	done := questsMark(ctx, logger, nk, crewID, questStepClip, func(q *CrewQuests) bool {
 		return setQuestClip(&q.Steps, c)
 	})
+	// Gift 4: crew state opens the cursors. The open crew loads it again.
+	if done {
+		InvalidateCrewState(crewID)
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftCursors)
+	}
 }
 
 // questsMarkSession is called when a game_session event is stored.
@@ -373,10 +382,60 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		UserIDs:    ids,
 		Names:      names,
 	}
-	if questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
-		return setQuestSession(&q.Steps, gs)
-	}) {
-		// Gift 5: m3llo+ for every member at this moment.
+	// Gift 5, the OG badge: the members at this moment are owed it, in the
+	// same write that marks the step (og_badge.go). Without the member list
+	// the step waits for the next session: a done step with no one owed
+	// would give the badge to no one.
+	members, err := crewMembersAll(ctx, nk, crewID)
+	if err != nil {
+		logger.Warn("crew_quests step 5 of crew %s waits, no member list for the og badge: %v", crewID, err)
+		return
+	}
+	var owed []string
+	if ogBadgeGrantOpen(doneMs) {
+		owed = members
+	}
+	done := questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
+		if !setQuestSession(&q.Steps, gs) {
+			return false
+		}
+		q.OgOwed = owed
+		return true
+	})
+	if done {
+		settleOgBadges(ctx, logger, nk, crewID)
+	}
+	// Gift 5 (m3llo+ for every member at this moment) only while the Crew
+	// history gate is on. With the gate off every member reads Crew history,
+	// and the step is done with no grant.
+	if done && crewHistoryGate {
 		questsGrantPlus(ctx, logger, nk, crewID)
+	}
+}
+
+// crewMembersAll lists the user ids of every joined member of the crew, in
+// the order Nakama lists them. A crew has no member cap, and Nakama lists at
+// most 100 members for each call: read every page.
+func crewMembersAll(ctx context.Context, nk runtime.NakamaModule, crewID string) ([]string, error) {
+	var ids []string
+	cursor := ""
+	for {
+		members, next, err := nk.GroupUsersList(ctx, crewID, groupUsersPage, nil, cursor)
+		if err != nil {
+			return ids, err
+		}
+		for _, m := range members {
+			// 0 superadmin, 1 admin, 2 member; 3 is a join request.
+			if m.GetState().GetValue() > 2 {
+				continue
+			}
+			if id := m.GetUser().GetId(); id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if next == "" {
+			return ids, nil
+		}
+		cursor = next
 	}
 }

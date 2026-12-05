@@ -23,7 +23,8 @@ Phase 1 is in the specs. The code is in `backend/nakama/data/modules/`.
 ## 2. Decisions that hold for the next phases
 
 - Every event is kept. A plan never causes a delete. The gate is on read.
-- m3llo+ is per user, never per crew.
+- The Crew history gate is off (`crewHistoryGate`): every member reads every
+  week (CREW-FEED-ZONES.md section 7.1).
 - Counted events: `clip`, `stream_session`, `game_session`, `weekly_recap`
   (`ledgerCountedTypes`). Voice sessions, joins and chat activity are stored
   but do not count.
@@ -35,8 +36,8 @@ Phase 1 is in the specs. The code is in `backend/nakama/data/modules/`.
 | 1a | Ledger events in the durable store, dual write, reconcile, readers moved, deletion rules | None | Built |
 | 1b | Clips, stream sessions and recaps in the same store, caps removed | A crew over an old cap sees all its clips and streams | Built |
 | 2 | Game sessions in Crew history | Yes | Built, iOS open |
-| 3 | The free rule, as an admin setting | Yes | Plan |
-| 4 | m3llo+ made real: admin grant, then purchase | Yes | Plan |
+| 3 | The free rule, as an admin setting | Yes | Parked |
+| 4 | A paid tier: admin grant, then purchase | Yes | Parked |
 
 ### Phase 2: game sessions in Crew history
 
@@ -45,8 +46,8 @@ CREW-FEED-ZONES.md section 7.
 
 - A voice session is not in Crew history. It is not a counted event
   (section 2). The first plan of this phase had it.
-- One `crew_feed` call reads the store 15 times with m3llo+ and at most 20
-  times without it. Before phase 2 it was 14 and 19.
+- One `crew_feed` call reads the store 15 times, and at most 20 times for a
+  locked viewer with the gate on. Before phase 2 it was 14 and 19.
 - A locked week shows nothing of a game session but the number in "+N". A
   locked week of game sessions only, with no recap, is not sent.
 
@@ -61,24 +62,11 @@ Still a plan:
 
 ### Phase 3: the free rule
 
-- A member without m3llo+ sees the last N counted events or the last D days,
-  whichever reaches further back.
-- Start values: N = 30, D = 14. Both are in the admin config
-  (`feed_config/config`).
-- Not built. The free window that ships is `free_days`
-  (CREW-FEED-ZONES.md section 7).
-- The store has the queries: `NewestN` for the Nth counted event, `CountOlder`
-  from the week rollup.
+Parked: with the history gate off there is no free rule to apply.
 
-| Query | How | Cost |
-|---|---|---|
-| Newest N counted | One `ORDER BY ts DESC LIMIT N` with `type IN (...)` | N rows |
-| Count older than t | Sum of the week rollup for whole weeks, index count for the partial week | No event rows |
+### Phase 4: a paid tier
 
-### Phase 4: m3llo+ made real
-
-- First an admin grant for a user. Then a purchase flow.
-- Until then every m3llo+ action opens the "coming soon" modal.
+Parked: dropped on 2026-11-30. There is no paid tier.
 
 ## 4. Retirement of the legacy documents
 

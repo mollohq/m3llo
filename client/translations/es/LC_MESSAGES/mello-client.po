@@ -144,44 +144,9 @@ msgstr "Iniciar voz"
 msgid "JOIN"
 msgstr "UNIRSE"
 
-#. which shows as it is.
-#: client/ui/components/feed_board.slint
-msgid "Locked clip, m3llo+"
-msgstr "Clip bloqueado, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked stream, m3llo+"
-msgstr "Directo bloqueado, m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked {}, m3llo+"
-msgstr "{} bloqueado, m3llo+"
-
 #: client/ui/components/feed_board.slint
 msgid "CLIP"
 msgstr "CLIP"
-
-#: client/ui/components/feed_board.slint
-msgid "STREAM"
-msgstr "DIRECTO"
-
-#: client/ui/components/feed_board.slint
-msgid "Unlock your crew's full story"
-msgstr "Desbloquea toda la historia de tu squad"
-
-#: client/ui/components/feed_board.slint
-msgid "Keep every clip and recap forever with m3llo+. {n} week so far."
-msgid_plural "Keep every clip and recap forever with m3llo+. {n} weeks so far."
-msgstr[0] "Guarda cada clip y resumen para siempre con m3llo+. {n} semana hasta ahora."
-msgstr[1] "Guarda cada clip y resumen para siempre con m3llo+. {n} semanas hasta ahora."
-
-#: client/ui/components/feed_board.slint
-msgid "Coming soon"
-msgstr "Muy pronto"
-
-#: client/ui/components/feed_board.slint
-msgid "Every clip and recap of your crew, kept forever."
-msgstr "Cada clip y resumen de tu squad, para siempre."
 
 #: client/ui/components/feed_board.slint
 msgid "CLOSE"
@@ -3138,10 +3103,6 @@ msgstr "SEMANA {}"
 msgid "Week {}"
 msgstr "Semana {}"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "S{}"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3822,20 +3783,6 @@ msgstr "RECOMPENSA {}"
 msgid "QUEST  ·  {}"
 msgstr "MISIÓN  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "PRIMERA SEMANA"
-
-#. 30 days of m3llo+. "D" is the short form of "days".
-#: client/ui/tr.slint
-msgid "M3LLO+ 30 D"
-msgstr "m3llo+ 30 D"
-
-#. The gift of the last step: 30 days of m3llo+.
-#: client/ui/tr.slint
-msgid "30 DAYS"
-msgstr "30 DÍAS"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3897,14 +3844,6 @@ msgid "Crew emoji"
 msgstr "Emojis del squad"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "Semana de fundación"
-
-#: client/ui/tr.slint
-msgid "For the crew"
-msgstr "Para el squad"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "Elige el enlace"
 
@@ -3944,16 +3883,6 @@ msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n} hueco"
 msgstr[1] "{n} huecos"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "Ábrela en Historial del squad, para cada miembro"
-
-#. The gift of the last step, on two lines.
-#: client/ui/tr.slint
-msgid "30 days of m3llo+\nfor every member in the crew"
-msgstr "30 días de m3llo+\npara cada miembro del squad"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint

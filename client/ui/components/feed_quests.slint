@@ -3,7 +3,7 @@ import { CutButtonShape, CutMask } from "./cut.slint";
 import { UserAvatar } from "./avatar.slint";
 import { StatValue } from "./stat.slint";
 import { CardLabel } from "./head2head.slint";
-import { BoardShell, Kicker, ZoneButton } from "./feed_board.slint";
+import { BoardShell, ZoneButton } from "./feed_board.slint";
 import { QuestGift, QuestRow } from "../types.slint";
 import { SealedUi } from "./sealed.slint";
 
@@ -14,19 +14,42 @@ import { SealedUi } from "./sealed.slint";
 //  It stands on the Stage for the first 14 days. On top a reward track:
 //  five gifts on a rail, the last one big. Under it the five steps. A done
 //  step unlocks its gift sealed; the owner opens it. The rows never seal.
+//  Gift 4 is the cursors, gift 5 the OG badge.
 // ============================================================
+
+/// What an open gift with nothing in it draws: the banner gift with no
+/// banner (or art not loaded yet) is a banner-shaped outline, the emoji gift
+/// with no emoji is the emoji icon.
+component GiftFallback inherits Rectangle {
+    in property <string> content;
+    if root.content == "art": CutButtonShape {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 40px; height: 22px;
+        n: 6px;
+        stroke: Theme.text-primary;
+        stroke-width: 1.5px;
+    }
+    if root.content == "emoji": Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 30px; height: 30px;
+        source: @image-url("../icons/smile.svg");
+        colorize: Theme.text-primary;
+    }
+}
 
 /// One gift tile: a two-corner tile. Locked: dim cells. Ready: the field
 /// and, for the owner, the red key and a white keyline. Open: the gift.
 component GiftTile inherits Rectangle {
     in property <QuestGift> gift;
     in property <bool> hot: false;
+    /// The last gift, the OG badge, is the big one.
+    in property <bool> big: false;
 
     property <bool> ready: root.gift.state == "ready";
     property <bool> open: root.gift.state == "open";
-    property <length> n: root.gift.big ? 14px : 10px;
-    property <length> key: root.gift.big ? 14px : 11px;
-    property <length> field: root.width - (root.gift.big ? 24px : 20px);
+    property <length> n: root.big ? 14px : 10px;
+    property <length> key: root.big ? 14px : 11px;
+    property <length> field: root.width - (root.big ? 24px : 20px);
 
     background: transparent;
 
@@ -78,6 +101,10 @@ component GiftTile inherits Rectangle {
         CutMask { width: parent.width; height: parent.height; n: root.n - 1px; corner: "tl"; fill: Theme.graphic-med; }
         CutMask { width: parent.width; height: parent.height; n: root.n - 1px; corner: "br"; fill: Theme.graphic-med; }
     }
+    if root.open && (root.gift.content == "art" || root.gift.content == "emoji") && !root.gift.has-art: GiftFallback {
+        width: parent.width; height: parent.height;
+        content: root.gift.content;
+    }
     if root.open && root.gift.content == "link": Image {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: 30px; height: 30px;
@@ -90,25 +117,21 @@ component GiftTile inherits Rectangle {
         source: root.gift.art;
         image-fit: cover;
     }
-    if root.open && root.gift.content == "week": Text {
-        width: parent.width; height: parent.height;
-        horizontal-alignment: center; vertical-alignment: center;
-        text: root.gift.text;
-        font-family: Theme.font-display;
-        font-weight: Theme.weight-display-bold;
-        font-size: 20px;
-        color: Theme.text-primary;
+    if root.open && root.gift.content == "cursors": Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: 36px; height: 36px;
+        source: @image-url("../cursors/tool_sword_a.svg");
     }
-    if root.open && root.gift.content == "plus": VerticalLayout {
-        alignment: center;
-        spacing: 2px;
-        HorizontalLayout {
-            alignment: center;
-            Text { text: "m"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.text-primary; }
-            Text { text: "3"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.live; }
-            Text { text: "llo+"; font-family: Theme.font-display; font-weight: Theme.weight-display-bold; font-size: 22px; color: Theme.text-primary; } // i18n: none (the brand name m3llo+)
-        }
-        Kicker { text: root.gift.text; horizontal-alignment: center; color: Theme.live; }
+    // The viewer's avatar with the badge on it.
+    if root.open && root.gift.content == "badge": UserAvatar {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        size: 60px;
+        initials: root.gift.text;
+        avatar: root.gift.art;
+        has-avatar: root.gift.has-art;
+        muted: true;
+        bg-color: Theme.card-bg;
+        og: true;
     }
 }
 
@@ -118,12 +141,13 @@ component GiftTile inherits Rectangle {
 /// and the gift is open when it lands.
 component GiftColumn inherits Rectangle {
     in property <QuestGift> gift;
+    in property <bool> big: false;
 
     property <string> slot-id: "quest:" + root.gift.key;
     property <bool> away: root.gift.key != "" && SealedUi.active-key == root.gift.key
         && SealedUi.active-slot == root.slot-id;
     property <bool> opens: root.gift.state == "ready" && root.gift.can-open && SealedUi.active-kind == "";
-    property <length> size: root.gift.big ? 96px : 72px;
+    property <length> size: root.big ? 96px : 72px;
     property <bool> hover: false;
 
     width: 96px;
@@ -134,7 +158,7 @@ component GiftColumn inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (96px - self.height) / 2;
         width: root.size; height: root.size;
-        n: root.gift.big ? 14px : 10px;
+        n: root.big ? 14px : 10px;
         stroke: Theme.card-border;
         stroke-width: Theme.keyline;
     }
@@ -146,6 +170,7 @@ component GiftColumn inherits Rectangle {
         width: root.size; height: root.size;
         gift: root.gift;
         hot: root.hover;
+        big: root.big;
     }
     Text {
         y: 102px;
@@ -200,8 +225,9 @@ component QuestTrack inherits Rectangle {
     }
     HorizontalLayout {
         alignment: space-between;
-        for g in root.gifts: GiftColumn {
+        for g[i] in root.gifts: GiftColumn {
             gift: g;
+            big: i == 4;
         }
     }
 }
@@ -252,6 +278,7 @@ component QuestRowView inherits Rectangle {
             cross-axis-alignment: center;
 
             if root.step.has-person: UserAvatar {
+                user-id: root.step.person.id;
                 size: 20px;
                 initials: root.step.person.initials;
                 color-index: root.step.person.hue-index;

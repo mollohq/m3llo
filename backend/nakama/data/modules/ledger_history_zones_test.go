@@ -361,6 +361,7 @@ func seedLargeCrewRows(t *testing.T, store ledgerStore, crewID string, nowMs int
 // The game sessions of a week come with the read of its clips. This crew has
 // none. TestCrewFeedLoadQueryCountWithGameSessions has the count with them.
 func TestCrewFeedLoadQueryCount(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	store := useHistoryStoreReads(t)
 	nk := hCrew(t, "big")
 	now := time.Now().UnixMilli()

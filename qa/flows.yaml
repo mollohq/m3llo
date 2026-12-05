@@ -660,7 +660,7 @@ flows:
     issues: []
 
   - id: FEED-15
-    title: "Crew history: a past week of game sessions is an open week for a viewer with m3llo+, and is not there for a viewer without it"
+    title: "Crew history: a member who joins after the sessions reads each past week of game sessions open; step 5 of the quests readies gift 5, the OG badge"
     priority: P1
     users: 2
     harness: []

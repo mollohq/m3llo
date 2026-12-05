@@ -454,6 +454,13 @@ pub struct WinitWindowAdapter {
 
     custom_cursor_source: Cell<Option<CustomCursorSource>>,
 
+    /// mello: the cursor that this window shows in place of the built-in
+    /// default arrow (MELLO-BACKPORT.md). `None`: the system arrow.
+    default_cursor_override: RefCell<Option<MouseCursorInner>>,
+    /// mello: the cursor that Slint asked for last. A new override applies
+    /// to it at once.
+    last_mouse_cursor: RefCell<MouseCursorInner>,
+
     /// Last seen cursor position.
     cursor_pos: Cell<LogicalPoint>,
     /// Whether a *mouse* button is currently pressed. Touch input is handled
@@ -512,6 +519,8 @@ impl WinitWindowAdapter {
             muda_enable_default_menu_bar,
             window_icon_cache_key: Default::default(),
             custom_cursor_source: Cell::new(None),
+            default_cursor_override: Default::default(),
+            last_mouse_cursor: Default::default(),
             cursor_pos: Default::default(),
             pressed: Default::default(),
             current_resize_direction: Default::default(),
@@ -1635,6 +1644,14 @@ impl WinitWindowAdapter {
         Ok(())
     }
 
+    /// mello: sets the cursor that replaces the built-in default arrow of
+    /// this window, and shows it at once. `None` gives the system arrow back.
+    pub(crate) fn set_default_cursor_override(&self, cursor: Option<MouseCursorInner>) {
+        self.default_cursor_override.replace(cursor);
+        let last = self.last_mouse_cursor.borrow().clone();
+        WindowAdapterInternal::set_mouse_cursor(self, last);
+    }
+
     /// Sets the cursor to a custom source, if there is a new one.
     fn maybe_set_custom_cursor(
         &self,
@@ -2073,6 +2090,15 @@ impl WindowAdapterInternal for WinitWindowAdapter {
     }
 
     fn set_mouse_cursor(&self, cursor: MouseCursorInner) {
+        // mello: the override replaces the built-in default arrow only.
+        self.last_mouse_cursor.replace(cursor.clone());
+        let default_override = self.default_cursor_override.borrow().clone();
+        let cursor = match default_override {
+            Some(custom) if cursor == MouseCursorInner::BuiltIn(BuiltInMouseCursor::Default) => {
+                custom
+            }
+            _ => cursor,
+        };
         let winit_cursor = match &cursor {
             MouseCursorInner::BuiltIn(cursor) => Some(match cursor {
                 BuiltInMouseCursor::Default => winit::window::CursorIcon::Default,
@@ -2108,6 +2134,12 @@ impl WindowAdapterInternal for WinitWindowAdapter {
             }),
             MouseCursorInner::CustomMouseCursor { image, hotspot_x, hotspot_y } => {
                 // Render scalable sources (SVG) at the display resolution so the cursor stays crisp.
+                // mello: not on macOS. winit makes the cursor as large in points as the image
+                // is in pixels, so an image at the display scale shows at twice its size on a
+                // Retina display.
+                #[cfg(target_os = "macos")]
+                let scale = 1.0_f32;
+                #[cfg(not(target_os = "macos"))]
                 let scale = self.window().scale_factor();
                 let source_size = image.size();
                 let target_size = IntSize::new(
@@ -2134,6 +2166,11 @@ impl WindowAdapterInternal for WinitWindowAdapter {
             }
             _ => None,
         };
+        if winit_cursor.is_some() {
+            // mello: a built-in cursor replaces a custom cursor that still waits for the
+            // event loop. Without this the custom cursor shows on the next event.
+            self.custom_cursor_source.set(None);
+        }
         if let Some(winit_window) = self.winit_window_or_none.borrow().as_window() {
             winit_window
                 .set_cursor_visible(cursor != MouseCursorInner::BuiltIn(BuiltInMouseCursor::None));

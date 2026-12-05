@@ -14,6 +14,8 @@ import { VideoRect } from "../types.slint";
 export global ClipPlayerUi {
     in-out property <bool> open: false;
     in-out property <string> clipper-name;
+    /// The user id of the clipper: their OG crown.
+    in-out property <string> clipper-id;
     in-out property <string> clipper-initials;
     in-out property <int> clipper-hue-index;
     in-out property <string> game-name;
@@ -110,6 +112,7 @@ export component ExpandedClipPlayer inherits Rectangle {
                 spacing: 10px;
                 cross-axis-alignment: center;
                 UserAvatar {
+                    user-id: ClipPlayerUi.clipper-id;
                     bg-color: #000000;
                     initials: ClipPlayerUi.clipper-initials;
                     color-index: ClipPlayerUi.clipper-hue-index;

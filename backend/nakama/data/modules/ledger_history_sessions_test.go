@@ -48,6 +48,7 @@ func weekOf(z FeedZones, weekStart int64) *ZoneHistoryWeek {
 // the session cards, newest first, after the clips. The viewer without it
 // gets the number only. A voice session does not make a week.
 func TestHistoryWeeksHoldGameSessionsFromTheStore(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	useHistoryStoreReads(t)
 	nk := hCrew(t, "gs")
 	hGameSession(t, nk, "gs", "g_old", "u1", hAt(-3, 1, 20), 60)
@@ -154,6 +155,7 @@ func TestHistoryTakesTheGameSessionCardsOlderThanTheFreeWindow(t *testing.T) {
 // count holds every one. A week over zonesWeekSessionsReadMax does not load
 // its rows.
 func TestHistoryWeekListsTheNewestGameSessions(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	store := useHistoryStoreReads(t)
 	nk := hCrew(t, "many")
 	some, many := zonesWeekSessionsMax+8, zonesWeekSessionsReadMax+12
@@ -195,6 +197,7 @@ func TestHistoryWeekListsTheNewestGameSessions(t *testing.T) {
 // week card of before: no session count. With no recap it is not sent, and a
 // page still holds four weeks that the viewer can see.
 func TestLockedWeekOfGameSessionsOnly(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	useHistoryStoreReads(t)
 	nk := hCrew(t, "lk")
 	// Weeks -2 to -9 hold game sessions only. Week -4 has a recap. The
@@ -239,6 +242,7 @@ func TestLockedWeekOfGameSessionsOnly(t *testing.T) {
 // with m3llo+: four to a page, and every week once. A viewer without it gets
 // none of them.
 func TestHistoryPagesWeeksOfGameSessions(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	useHistoryStoreReads(t)
 	nk := hCrew(t, "pg")
 	for week := -2; week >= -11; week-- {
@@ -312,6 +316,7 @@ func TestCrewFeedSplitsGameSessionsAtTheFreeWindow(t *testing.T) {
 // for a viewer with m3llo+ (the newest zonesWeekSessionsMax) and none for a
 // viewer without it.
 func TestCrewFeedLoadQueryCountWithGameSessions(t *testing.T) {
+	withCrewHistoryGate(t, true)
 	for _, c := range []struct {
 		name        string
 		everyHours  int64

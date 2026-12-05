@@ -143,43 +143,9 @@ msgstr "开启语音"
 msgid "JOIN"
 msgstr "加入"
 
-#. which shows as it is.
-#: client/ui/components/feed_board.slint
-msgid "Locked clip, m3llo+"
-msgstr "已锁定的高光，m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked stream, m3llo+"
-msgstr "已锁定的直播，m3llo+"
-
-#: client/ui/components/feed_board.slint
-msgid "Locked {}, m3llo+"
-msgstr "已锁定的{}，m3llo+"
-
 #: client/ui/components/feed_board.slint
 msgid "CLIP"
 msgstr "高光"
-
-#: client/ui/components/feed_board.slint
-msgid "STREAM"
-msgstr "直播"
-
-#: client/ui/components/feed_board.slint
-msgid "Unlock your crew's full story"
-msgstr "解锁小队的完整故事"
-
-#: client/ui/components/feed_board.slint
-msgid "Keep every clip and recap forever with m3llo+. {n} week so far."
-msgid_plural "Keep every clip and recap forever with m3llo+. {n} weeks so far."
-msgstr[0] "用 m3llo+ 永久保留每条高光和周报。目前已有 {n} 周。"
-
-#: client/ui/components/feed_board.slint
-msgid "Coming soon"
-msgstr "即将推出"
-
-#: client/ui/components/feed_board.slint
-msgid "Every clip and recap of your crew, kept forever."
-msgstr "小队的每条高光和周报，永久保留。"
 
 #: client/ui/components/feed_board.slint
 msgid "CLOSE"
@@ -3122,10 +3088,6 @@ msgstr "第 {} 周"
 msgid "Week {}"
 msgstr "第{}周"
 
-#: client/ui/tr.slint
-msgid "W{}"
-msgstr "第{}周"
-
 #. A time on a 24-hour clock: {0} is the hour, {1} is the minute.
 #: client/ui/tr.slint
 msgctxt "format"
@@ -3792,20 +3754,6 @@ msgstr "奖励 {}"
 msgid "QUEST  ·  {}"
 msgstr "任务  ·  {}"
 
-#: client/ui/tr.slint
-msgid "FIRST WEEK"
-msgstr "首周"
-
-#. 30 days of m3llo+. "D" is the short form of "days".
-#: client/ui/tr.slint
-msgid "M3LLO+ 30 D"
-msgstr "m3llo+ 30天"
-
-#. The gift of the last step: 30 days of m3llo+.
-#: client/ui/tr.slint
-msgid "30 DAYS"
-msgstr "30天"
-
 #. The names of the steps.
 #: client/ui/tr.slint
 msgid "Crew made"
@@ -3867,14 +3815,6 @@ msgid "Crew emoji"
 msgstr "小队表情"
 
 #: client/ui/tr.slint
-msgid "Founding week"
-msgstr "建队首周"
-
-#: client/ui/tr.slint
-msgid "For the crew"
-msgstr "全队福利"
-
-#: client/ui/tr.slint
 msgid "Set the link"
 msgstr "设置链接"
 
@@ -3913,16 +3853,6 @@ msgstr "由{}邀请"
 msgid "{n} slot"
 msgid_plural "{n} slots"
 msgstr[0] "{n}个栏位"
-
-#. Where the founding week opens.
-#: client/ui/tr.slint
-msgid "Open in Crew history for every member"
-msgstr "在小队历史中对所有成员开放"
-
-#. The gift of the last step, on two lines.
-#: client/ui/tr.slint
-msgid "30 days of m3llo+\nfor every member in the crew"
-msgstr "30天 m3llo+\n小队每位成员都有"
 
 #. {0} is the names, {n} is the count of guests.
 #: client/ui/tr.slint
