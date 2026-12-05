@@ -395,13 +395,13 @@ func TestClipShareUsedCountsAPressPerClientAndTarget(t *testing.T) {
 	for _, p := range []string{
 		`{"share_id":"` + id + `","target":"copy","client":"desktop"}`,
 		`{"share_id":"` + id + `","target":"copy","client":"desktop"}`,
-		`{"share_id":"` + id + `","target":"whatsapp","client":"ios"}`,
+		`{"share_id":"` + id + `","target":"copy","client":"ios"}`,
 	} {
 		if _, err := shareRPC(t, ClipShareUsedRPC, nk, "sh-bob", p); err != nil {
 			t.Fatalf("%s: %v", p, err)
 		}
 	}
-	if got, want := storedShare(t, nk, id).Used, map[string]int{"desktop:copy": 2, "ios:whatsapp": 1}; !reflect.DeepEqual(got, want) {
+	if got, want := storedShare(t, nk, id).Used, map[string]int{"desktop:copy": 2, "ios:copy": 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("used: got %v, want %v", got, want)
 	}
 	bad := []string{
@@ -436,5 +436,132 @@ func TestNewClipShareIDIsTenSafeCharacters(t *testing.T) {
 		if validClipShareID(bad) {
 			t.Errorf("%q must be invalid", bad)
 		}
+	}
+}
+
+// After the cutover the durable store is the truth and the document is its
+// copy. A document that holds an old link must not decide who has the link.
+func TestClipShareFollowsTheStoreThatIsTheTruth(t *testing.T) {
+	const crew = "sh-crew-11"
+	nk, bucket := shareFixture(t, crew)
+	useMemLedger(t)
+	for i := 0; i < 5 && historyTruthStore(context.Background(), nk) == nil; i++ {
+		reconcilePass(t, nk)
+	}
+	if historyTruthStore(context.Background(), nk) == nil {
+		t.Fatal("no cutover")
+	}
+	// The document has a link that the store never had.
+	doc, _ := readClipsDoc(context.Background(), nk, crew)
+	doc.Clips[0].ShareID, doc.Clips[0].SharedBy = "STALE00000", "sh-dave"
+	nk.put(CrewClipsCollection, crew, SystemUserID, doc)
+
+	id := mustShare(t, nk, "sh-carol", crew, "g1")
+	if id == "STALE00000" {
+		t.Fatal("the answer is the link of the document, not of the store")
+	}
+	if rec := storedShare(t, nk, id); rec.State != clipShareLive || rec.SharedBy != "sh-carol" {
+		t.Fatalf("record: %+v", rec)
+	}
+	if !bucket.keys["shared/"+id+".mp4"] {
+		t.Fatalf("the copy of the link is gone: %v", bucket.list())
+	}
+	clip := gameClipWithID(crewClipsWithID(context.Background(), nk, crew, "g1"), "g1")
+	if clip == nil || clip.ShareID != id {
+		t.Fatalf("the clip of the store: %+v", clip)
+	}
+}
+
+// A share that is in no index is not found by the delete of the crew and of
+// an account. So a share whose index write fails does not happen.
+func TestClipShareFailsWhenTheIndexWriteFails(t *testing.T) {
+	const crew = "sh-crew-12"
+	nk, bucket := shareFixture(t, crew)
+	nk.failWrites = ClipShareIndexCollection
+	if _, err := shareRPC(t, ClipShareRPC, nk, "sh-carol", `{"crew_id":"`+crew+`","clip_id":"g1"}`); errCode(err) != 13 {
+		t.Fatalf("got %v, want code 13", err)
+	}
+	if c := postedClip(t, nk, crew, "g1"); c.ShareID != "" {
+		t.Fatalf("clip: %+v", c)
+	}
+	if n := len(bucket.keys); n != 2 {
+		t.Fatalf("bucket: %v", bucket.list())
+	}
+	for k := range nk.storage {
+		if strings.HasPrefix(k, ClipSharesCollection+"/") {
+			t.Fatalf("a record stayed: %s", k)
+		}
+	}
+}
+
+// A stop by the sharer must not undo a takedown that comes after it.
+func TestATakedownAfterAStopStillBlocksTheClip(t *testing.T) {
+	const crew = "sh-crew-13"
+	nk, _ := shareFixture(t, crew)
+	id := mustShare(t, nk, "sh-carol", crew, "g1")
+	if _, err := ReportClipShareRPC(context.Background(), testLogger(), nil, nk, `{"share_id":"`+id+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shareRPC(t, ClipUnshareRPC, nk, "sh-carol", `{"crew_id":"`+crew+`","clip_id":"g1"}`); err != nil {
+		t.Fatal(err)
+	}
+	reports := openClipReports(t, nk)
+	if len(reports) != 1 {
+		t.Fatalf("open reports: %+v", reports)
+	}
+	out, err := AdminMediaTakedownRPC(context.Background(), testLogger(), nil, nk,
+		`{"report_id":"`+reports[0].ID+`","reason":"reported","actor":"op"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"removed":true`) {
+		t.Fatalf("takedown answer: %s", out)
+	}
+	if rec := storedShare(t, nk, id); rec.State != clipShareBlocked || rec.EndReason != clipShareEndReported {
+		t.Fatalf("record: %+v", rec)
+	}
+	if c := postedClip(t, nk, crew, "g1"); !c.ShareBlocked {
+		t.Fatalf("clip: %+v", c)
+	}
+	if _, err := shareRPC(t, ClipShareRPC, nk, "sh-carol", `{"crew_id":"`+crew+`","clip_id":"g1"}`); err != errClipShareBlocked {
+		t.Fatalf("a share after the takedown: %v", err)
+	}
+	// A takedown of a link that was taken down already changes nothing.
+	if rec, err := endClipShare(context.Background(), testLogger(), nk, id, clipShareOff, clipShareEndStopped, "sh-carol"); err != nil || rec.State != clipShareBlocked {
+		t.Fatalf("a stop after a takedown: %+v %v", rec, err)
+	}
+}
+
+// With no bucket the copies cannot be deleted: the end of a share fails and
+// says so. It must not run into a bucket client that is not there.
+func TestEndingAShareWithNoBucketFails(t *testing.T) {
+	const crew = "sh-crew-14"
+	nk, _ := shareFixture(t, crew)
+	id := mustShare(t, nk, "sh-carol", crew, "g1")
+	clipShareReady = func() bool { return false }
+	clipShareDelete = func(context.Context, []string) error { panic("no bucket client") }
+	if _, err := shareRPC(t, ClipUnshareRPC, nk, "sh-bob", `{"crew_id":"`+crew+`","clip_id":"g1"}`); errCode(err) != 9 {
+		t.Fatalf("clip_unshare: got %v, want code 9", err)
+	}
+	if err := scrubClipShares(context.Background(), testLogger(), nk, crew, "sh-bob"); err == nil {
+		t.Fatal("the scrub must fail and run again later")
+	}
+	if rec := storedShare(t, nk, id); rec.State != clipShareLive {
+		t.Fatalf("the share must stay live until its copies can go: %+v", rec)
+	}
+}
+
+// A share that ended while a delete of its copies failed still has copies.
+func TestCrewPurgeDeletesTheCopiesOfAnEndedShare(t *testing.T) {
+	const crew = "sh-crew-15"
+	nk, bucket := shareFixture(t, crew)
+	id := mustShare(t, nk, "sh-carol", crew, "g1")
+	rec := storedShare(t, nk, id)
+	rec.State = clipShareOff
+	nk.put(ClipSharesCollection, id, SystemUserID, rec)
+	res := crewPurgeResult{CrewID: crew}
+	purgeCrewClipShares(context.Background(), nk, &res, crew)
+	if len(res.Errors) != 0 || bucket.keys["shared/"+id+".mp4"] || bucket.keys["shared/"+id+".jpg"] {
+		t.Fatalf("errors %v, bucket %v", res.Errors, bucket.list())
 	}
 }

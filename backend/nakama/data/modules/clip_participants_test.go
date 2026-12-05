@@ -110,3 +110,12 @@ func TestPostClipMarksAGuestInTheClippersRoom(t *testing.T) {
 		t.Fatal("no guest in the room: guest_heard must stay false")
 	}
 }
+
+// When the members cannot be read, nobody knows who of the roster is in the
+// crew. The clip then has no roster: only its clipper shares it, and every
+// member can take its link down.
+func TestPostClipKeepsNoRosterWhenTheMembersCannotBeRead(t *testing.T) {
+	if got := clipRoster(context.Background(), &fakeGuestNk{failMembers: true}, "cp-crew-6", "gc-alice", []string{"gc-alice", "gc-bob"}); got != nil {
+		t.Fatalf("roster: %v, want none", got)
+	}
+}
