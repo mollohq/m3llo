@@ -899,6 +899,11 @@ func scrubCrewForUser(ctx context.Context, nk runtime.NakamaModule, logger runti
 			}
 		}
 	}
+	// The shares of clips outside the crew, before the clips change: a share
+	// of a clip the user is in ends, and its record loses the user.
+	if err := scrubClipShares(ctx, logger, nk, crewID, rec.UserID); err != nil {
+		return false, fmt.Errorf("clip shares: %w", err)
+	}
 	if err := c.documents(); err != nil {
 		return false, err
 	}

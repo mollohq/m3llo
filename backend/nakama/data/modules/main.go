@@ -454,6 +454,13 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("clip_share_used", ClipShareUsedRPC); err != nil {
 		return err
 	}
+	// Server-to-server: the clip page of the site.
+	if err := initializer.RegisterRpc("resolve_clip_share", ResolveClipShareRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("report_clip_share", ReportClipShareRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("chat_upload_url", ChatUploadURLRPC); err != nil {
 		return err
 	}

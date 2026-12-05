@@ -302,6 +302,8 @@ type crewPurgeDoc struct {
 //   - chat_reactions: keyed by a message. purgeCrewChat deletes the
 //     reactions of the messages it deletes.
 //   - thumbnails, media_reports: keyed by a stream or a report.
+//   - clip_shares, clip_share_index: purgeCrewClipShares deletes the shares
+//     of the crew with their copies, and then the index.
 //   - active_streams: owned by the streamer. purgeCrewDocs deletes it when
 //     stream_meta names the streamer.
 func crewPurgeDocs(crewID string) []crewPurgeDoc {
@@ -401,6 +403,7 @@ func purgeCrewData(ctx context.Context, nk runtime.NakamaModule, logger runtime.
 	}
 
 	purgeCrewMedia(ctx, logger, &res, crewID, deadline)
+	purgeCrewClipShares(ctx, nk, &res, crewID)
 	if purgeCrewChat(ctx, nk, &res, crewID, deadline, rec.ReactionsDone) {
 		rec.ReactionsDone = true
 	}

@@ -355,7 +355,9 @@ var serverOnlyRPCs = []string{
 	"admin_recent_signups",
 	"admin_scrub_user",
 	"guest_crew_feed",
+	"report_clip_share",
 	"report_invite_step",
+	"resolve_clip_share",
 }
 
 // clientPreSessionRPCs are called by released clients with the HTTP key, before

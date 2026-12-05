@@ -62,8 +62,9 @@ func shareFixture(t *testing.T, crew string) (*fakeGuestNk, *fakeShareBucket) {
 
 	poster, video := gameClipKeys(crew, "g1")
 	bucket := &fakeShareBucket{keys: map[string]bool{poster: true, video: true}}
-	oldReady, oldCopy, oldDelete := clipShareReady, clipShareCopy, clipShareDelete
+	oldReady, oldCopy, oldDelete, oldURL := clipShareReady, clipShareCopy, clipShareDelete, clipSharePublicURL
 	clipShareReady = func() bool { return true }
+	clipSharePublicURL = func(key string) string { return "https://clips.test/" + key }
 	clipShareCopy = func(_ context.Context, src, dst, _ string) error {
 		if bucket.failCopy || !bucket.keys[src] {
 			return runtime.NewError("copy failed", 13)
@@ -77,7 +78,9 @@ func shareFixture(t *testing.T, crew string) (*fakeGuestNk, *fakeShareBucket) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { clipShareReady, clipShareCopy, clipShareDelete = oldReady, oldCopy, oldDelete })
+	t.Cleanup(func() {
+		clipShareReady, clipShareCopy, clipShareDelete, clipSharePublicURL = oldReady, oldCopy, oldDelete, oldURL
+	})
 
 	putShareClip(nk, crew, StoredClip{
 		EventID: "ev-g1", ClipID: "g1", ActorID: "sh-alice", Ts: 1000, ClipType: clipTypeGame,
