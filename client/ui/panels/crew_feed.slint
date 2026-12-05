@@ -676,7 +676,9 @@ component RecapHeld inherits Rectangle {
                         horizontal-stretch: i < root.max-held ? 1 : 0;
                         max-width: i < root.max-held ? 10000px : 0px;
                         min-width: 0px;
-                        clip: true;
+                        // A column past max-held is hidden, not clipped: a
+                        // clip would cut the OG crown of a shown column.
+                        visible: i < root.max-held;
                         VerticalLayout {
                             alignment: start;
                             spacing: 1px;
