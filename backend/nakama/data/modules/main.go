@@ -557,6 +557,8 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	go StartSnapshotBackfillJob(ctx, nk, logger)
 	go StartLedgerReconcile(ctx, nk, logger)
 	go StartLedgerDeletionJob(ctx, nk, logger)
+	// The one-time OG badge backfill, in the background (og_backfill.go).
+	go StartOgBackfill(ctx, nk, logger)
 	go StartJoinRequestSweep(ctx, nk, logger)
 	go StartWeeklyRecapJob(ctx, nk, logger)
 	go StartGameClipUploadCleanupJob(ctx, logger)

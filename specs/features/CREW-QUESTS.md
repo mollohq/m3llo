@@ -145,6 +145,15 @@ The badge belongs to the user, in every crew.
 After step 5, and after a hide or a show, the open crews get `crew_gifts`
 (gift `og`), so the members load again.
 
+**The backfill.** A crew whose step 5 was done before the step owed the badge
+(its record has no `og_step`) gives the badge once to its members of the day
+the backfill runs, at the time of step 5. A crew with no quest record gets
+none: the code cannot tell a crew made before quests from one whose record
+write failed. `og_backfill.go` runs in the background at each module start
+until the record `og_backfill/done` exists, and writes that record only when
+every crew went through. It reads every member page, writes only missing
+badges, sends no push, and drops the cached crew state of a crew it changed.
+
 ### 3.6 The m3llo+ grant of step 5 (off)
 
 The server has a m3llo+ grant for step 5 that is off with the Crew history
