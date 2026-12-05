@@ -79,6 +79,7 @@ pub(crate) fn handle(ctx: &AppContext, event: Event) {
                 width,
                 height,
                 game_name,
+                participants: crate::clip_share::voice_roster(ctx),
             });
         }
         Event::GameClipFailed { reason } => {

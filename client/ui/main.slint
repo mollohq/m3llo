@@ -78,6 +78,9 @@ import { StreamVolumePopover, StreamSettingsPopover, ExpandedStreamCard } from "
 export { StreamCardUi, StreamStatsData }
 import { ClipPlayerUi, ExpandedClipPlayer } from "panels/clip_player_view.slint";
 export { ClipPlayerUi }
+// The link of a game clip for people outside the crew (CLIPS.md 16).
+import { ClipShareUi, ClipSharePerson, ClipShareDialog, ClipSharedToast } from "components/clip_share.slint";
+export { ClipShareUi, ClipSharePerson }
 // --- end stage 9 ---
 
 
@@ -1508,6 +1511,15 @@ export component MainWindow inherits Window {
     // right corner, over the content, 16px in as in the mockup. No scrim
     // and no focus: input outside the card reaches the window. Rust decides
     // when it shows (`handlers/looking_to_play.rs`, `sync_toast`).
+    // A member shared a clip this member is in (CLIPS.md 16). The same
+    // corner and the same rules: no scrim, no focus. Under the Looking to
+    // play toast when both show.
+    if logged-in && ClipShareUi.toast-open && !ClipShareUi.open: ClipSharedToast {
+        x: root.width - self.width - 16px;
+        y: LookingToPlayUi.toast-open ? 132px : 16px;
+        height: self.preferred-height;
+    }
+
     if logged-in && LookingToPlayUi.toast-open: LookingToPlayToast {
         x: root.width - self.width - 16px;
         y: 16px;
@@ -1868,6 +1880,9 @@ export component MainWindow inherits Window {
             }
         }
     }
+
+    // The share dialog of a game clip. The user opens it, so it has a scrim.
+    if logged-in && ClipShareUi.open: ClipShareDialog { }
 
     if invite-share-open: InviteShareModal {
         invite-url: root.invite-share-url;

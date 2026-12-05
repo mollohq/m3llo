@@ -124,7 +124,7 @@ impl Drop for Harness {
     /// Cut the cycles that would keep the window, and with it the runtime's
     /// kqueue, open for the rest of the process.
     ///
-    /// A few callbacks on `StreamCardUi`, `SealedUi`, `ClipPlayerUi`,
+    /// A few callbacks on `StreamCardUi`, `SealedUi`, `ClipPlayerUi`, `ClipShareUi`,
     /// `BannerPicker`, `InviteNamePicker`, `CrewEmojiUi`, `LookingToPlayUi` and
     /// `MainWindow::play-clip` capture a strong `AppContext` clone. That
     /// clone owns the `MainWindow` that owns the callback, so the window
@@ -140,6 +140,10 @@ impl Drop for Harness {
         ui.on_popout_requested(|_| {});
         self.ctx.app.global::<crate::SealedUi>().on_landed(|| {});
         self.ctx.app.global::<crate::ClipPlayerUi>().on_close(|| {});
+        let cs = self.ctx.app.global::<crate::ClipShareUi>();
+        cs.on_open_for(|_| {});
+        cs.on_close(|| {});
+        cs.on_toast_view(|| {});
         self.ctx.app.on_play_clip(|_| {});
         self.ctx.app.on_clip_captured(|| {});
         self.ctx

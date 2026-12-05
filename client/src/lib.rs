@@ -16,6 +16,7 @@ mod chat_images;
 mod chat_ui;
 mod cjk_fonts;
 mod clip_key;
+mod clip_share;
 mod converters;
 mod cursor;
 #[cfg(test)]

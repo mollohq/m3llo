@@ -5224,6 +5224,65 @@ fn a_saved_game_clip_is_shared_with_the_active_crew() {
     );
 }
 
+/// The roster of the clips a harness sent: `ShareGameClip` and `PostClip`.
+fn clip_rosters(cmds: Vec<Command>) -> Vec<Vec<String>> {
+    cmds.into_iter()
+        .filter_map(|c| match c {
+            Command::ShareGameClip { participants, .. }
+            | Command::PostClip { participants, .. } => Some(participants),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A clip names who is in the voice channel of the clipper at the clip key,
+/// the clipper first (CLIPS.md 16). Out of voice it names the clipper only.
+#[test]
+fn a_clip_names_who_is_in_the_voice_channel() {
+    let game_clip = || Event::GameClipCaptured {
+        clip_id: "game_clip_1".into(),
+        path: "C:/clips/game_clip_1.mp4".into(),
+        poster_path: "C:/clips/game_clip_1.jpg".into(),
+        duration_seconds: 30.2,
+        width: 1280,
+        height: 720,
+        game_name: "Hearthstone".into(),
+    };
+    let voice_clip = || Event::ClipCaptured {
+        clip_id: "clip-1".into(),
+        path: "/tmp/clip.wav".into(),
+        duration_seconds: 30.0,
+        waveform: String::new(),
+    };
+
+    let mut h = Harness::new();
+    join_squad_before_the_call_starts(&mut h);
+    h.emit(Event::CrewStateLoaded {
+        state: crew_state_with_channels(&["u-mate", "u-me", "u-third"]),
+    });
+    let _ = h.commands();
+    h.emit(game_clip());
+    h.emit(voice_clip());
+    let me_first = vec![
+        "u-me".to_string(),
+        "u-mate".to_string(),
+        "u-third".to_string(),
+    ];
+    assert_eq!(
+        clip_rosters(h.commands()),
+        vec![me_first.clone(), me_first],
+        "the game clip and the voice clip name the channel, the clipper first"
+    );
+
+    // Out of voice.
+    let mut h = Harness::new();
+    h.app().set_user_id("u-me".into());
+    h.app().set_active_crew_id("crew-1".into());
+    let _ = h.commands();
+    h.emit(game_clip());
+    assert_eq!(clip_rosters(h.commands()), vec![vec!["u-me".to_string()]]);
+}
+
 /// A game clip in the feed is footage with a play ring, not the waveform
 /// card. Before its video is up, the crew sees "Uploading" and cannot play.
 #[test]
@@ -10475,6 +10534,7 @@ fn the_format_label_follows_the_rung_and_the_decoded_size() {
 
 mod account_delete;
 mod art_worker;
+mod clip_share;
 mod crew_delete;
 mod crew_leave;
 mod looking_to_play;

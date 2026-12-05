@@ -856,6 +856,11 @@ pub fn handle(ctx: &AppContext, event: Event) {
             if event.event == "clip_posted" {
                 return;
             }
+            // A member shared a clip outside the crew: a toast for a member
+            // in it. The feed loads again on feed_changed.
+            if crate::clip_share::on_crew_event(ctx, &event) {
+                return;
+            }
             let crew_id = event.crew_id.clone();
             // The server sends 111 to sidebar subscribers too. set_active_crew
             // moves the server's active crew and its subscriptions, so it is

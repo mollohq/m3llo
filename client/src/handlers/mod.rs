@@ -210,6 +210,11 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::FeedLoaded { .. }
         | Event::FeedHistoryLoaded { .. } => clip::handle(ctx, event),
 
+        // The link of a game clip outside the crew
+        Event::ClipLinkReady { .. } | Event::ClipLinkEnded { .. } | Event::ClipLinkFailed { .. } => {
+            crate::clip_share::handle(ctx, event)
+        }
+
         // Game clips (F8)
         Event::GameClipStateChanged { .. }
         | Event::GameClipCaptured { .. }
