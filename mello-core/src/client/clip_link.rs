@@ -30,6 +30,7 @@ impl super::Client {
                     clip_id: clip_id.to_string(),
                     share_id: resp.share_id,
                     url: resp.url,
+                    shared_by: resp.shared_by,
                 });
             }
             Ok(_) => {

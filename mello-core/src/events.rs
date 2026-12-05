@@ -963,6 +963,9 @@ pub enum Event {
         clip_id: String,
         share_id: String,
         url: String,
+        /// The user id of the member who made the link. Another member's
+        /// when the clip had a link already.
+        shared_by: String,
     },
     /// The link of a game clip ended. `blocked`: it was taken down for good.
     ClipLinkEnded {

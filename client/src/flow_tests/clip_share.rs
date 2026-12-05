@@ -133,6 +133,7 @@ fn copy_link_asks_for_the_link_and_fills_the_clipboard() {
         clip_id: "g1".into(),
         share_id: "k7Qm2xVdAb".into(),
         url: "https://m3llo.app/c/k7Qm2xVdAb".into(),
+        shared_by: "user-1".into(),
     });
     assert_eq!(
         crate::clip_share::take_copied(),
@@ -143,6 +144,30 @@ fn copy_link_asks_for_the_link_and_fills_the_clipboard() {
     assert!(ui(&h).get_shared_by_me());
     assert_eq!(ui(&h).get_end_action(), 1, "the sharer can stop it");
     assert_eq!(link_commands(&mut h), vec!["used k7Qm2xVdAb copy"]);
+}
+
+/// Another member shared the clip a moment before this press: the server
+/// answers with that member's link. The dialog does not say "by you" and
+/// offers no stop. The feed load that follows fills in who shared it.
+#[test]
+fn a_link_that_another_member_made_is_not_shown_as_ones_own() {
+    let mut h = with_feed(serde_json::json!({}));
+    open_dialog(&mut h);
+    h.click_label("Copy link");
+    h.emit(Event::ClipLinkReady {
+        crew_id: "crew-0".into(),
+        clip_id: "g1".into(),
+        share_id: "k7Qm2xVdAb".into(),
+        url: "https://m3llo.app/c/k7Qm2xVdAb".into(),
+        shared_by: "u-mate".into(),
+    });
+    assert_eq!(
+        crate::clip_share::take_copied(),
+        vec!["https://m3llo.app/c/k7Qm2xVdAb"],
+        "the link is copied all the same"
+    );
+    assert!(!ui(&h).get_shared_by_me());
+    assert!(h.controls_labelled("STOP SHARING").is_empty());
 }
 
 #[test]

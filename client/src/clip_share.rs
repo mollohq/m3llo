@@ -371,7 +371,9 @@ pub(crate) fn handle(ctx: &AppContext, event: Event) {
             clip_id,
             share_id,
             url,
+            shared_by,
         } => {
+            let _ = &shared_by;
             if !for_dialog(&crew_id, &clip_id) {
                 return;
             }
