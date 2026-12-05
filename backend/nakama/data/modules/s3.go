@@ -381,6 +381,24 @@ func deleteObject(ctx context.Context, c *s3.Client, bucket, key string) error {
 	return nil
 }
 
+// copyObject copies an object inside a bucket and sets the type and the
+// cache control of the copy. An object of a clip is at most 64 MiB, so one
+// CopyObject call is enough.
+func copyObject(ctx context.Context, c *s3.Client, bucket, srcKey, dstKey, contentType, cacheControl string) error {
+	_, err := c.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket:            aws.String(bucket),
+		Key:               aws.String(dstKey),
+		CopySource:        aws.String(bucket + "/" + srcKey),
+		MetadataDirective: types.MetadataDirectiveReplace,
+		ContentType:       aws.String(contentType),
+		CacheControl:      aws.String(cacheControl),
+	})
+	if err != nil {
+		return fmt.Errorf("CopyObject failed: %w", err)
+	}
+	return nil
+}
+
 // s3ObjectEntry is one object of a bucket list.
 type s3ObjectEntry struct {
 	Key          string

@@ -445,6 +445,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("clip_upload_complete", ClipUploadCompleteRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("clip_share", ClipShareRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("clip_unshare", ClipUnshareRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("clip_share_used", ClipShareUsedRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("chat_upload_url", ChatUploadURLRPC); err != nil {
 		return err
 	}
