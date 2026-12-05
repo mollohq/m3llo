@@ -84,6 +84,15 @@ type StoredClip struct {
 	// GuestHeard: a browser guest was in the voice channel of the clipper
 	// when the clip was posted. A guest has no account, so no id is kept.
 	GuestHeard bool `json:"guest_heard,omitempty"`
+	// The share of a game clip outside the crew (clip_share.go). ShareID is
+	// set while a link is live. SharedBy is a user id. ShareBlocked: a member
+	// in the clip, an admin or the operator took the link down, and the clip
+	// cannot be shared again.
+	ShareID      string `json:"share_id,omitempty"`
+	SharedBy     string `json:"shared_by,omitempty"`
+	SharedByName string `json:"shared_by_name,omitempty"`
+	SharedAt     int64  `json:"shared_at,omitempty"`
+	ShareBlocked bool   `json:"share_blocked,omitempty"`
 }
 
 type CrewClipsDoc struct {
