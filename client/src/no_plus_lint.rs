@@ -68,7 +68,16 @@ fn the_client_holds_no_m3llo_plus() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("the repository root");
-    let me = Path::new(env!("CARGO_MANIFEST_DIR")).join(file!().trim_start_matches("client/"));
+    // This file names the patterns, so it is skipped. Built from parts, not
+    // from file!(): on Windows file!() has a backslash.
+    let me = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join("no_plus_lint.rs");
+    assert!(
+        me.is_file(),
+        "the lint does not find itself at {}",
+        me.display()
+    );
     let mut all = Vec::new();
     for dir in ROOTS {
         let before = all.len();
