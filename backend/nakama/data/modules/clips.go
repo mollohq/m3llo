@@ -296,16 +296,18 @@ func validateClipWaveform(waveform string) string {
 // channel of the clipper at the press. The client sends the list. Only ids of
 // crew members stay, each once, the clipper first, at most
 // clipMaxParticipants. An empty list stays empty: a client from before the
-// roster sends none, and the clip then has an unknown roster.
+// roster sends none, and the clip then has an unknown roster. So has a clip
+// whose members could not be read.
 func clipRoster(ctx context.Context, nk runtime.NakamaModule, crewID, clipperID string, sent []string) []string {
 	if len(sent) == 0 {
 		return nil
 	}
 	members, err := crewMembersAmong(ctx, nk, crewID, sent)
 	if err != nil {
-		// The clipper is a member (checked by the caller). The others are
-		// not known, so they are not kept.
-		members = map[string]bool{}
+		// Nobody knows who of the list is in the crew. A roster of the
+		// clipper alone would say that nobody else is in the clip, so the
+		// clip gets no roster.
+		return nil
 	}
 	out := []string{clipperID}
 	seen := map[string]bool{clipperID: true}

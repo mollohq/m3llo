@@ -444,13 +444,7 @@ func TestNewClipShareIDIsTenSafeCharacters(t *testing.T) {
 func TestClipShareFollowsTheStoreThatIsTheTruth(t *testing.T) {
 	const crew = "sh-crew-11"
 	nk, bucket := shareFixture(t, crew)
-	useMemLedger(t)
-	for i := 0; i < 5 && historyTruthStore(context.Background(), nk) == nil; i++ {
-		reconcilePass(t, nk)
-	}
-	if historyTruthStore(context.Background(), nk) == nil {
-		t.Fatal("no cutover")
-	}
+	importAndCutOver(t, nk)
 	// The document has a link that the store never had.
 	doc, _ := readClipsDoc(context.Background(), nk, crew)
 	doc.Clips[0].ShareID, doc.Clips[0].SharedBy = "STALE00000", "sh-dave"

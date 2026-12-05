@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"os"
@@ -77,8 +78,7 @@ var (
 	clipShareIDPattern = regexp.MustCompile(`^[A-Za-z0-9]{10}$`)
 
 	// clipShareTargets are the share targets a client counts a press of.
-	clipShareTargets = map[string]bool{"copy": true, "save": true, "tiktok": true, "reels": true, "shorts": true,
-		"message": true, "whatsapp": true, "discord": true, "more": true}
+	clipShareTargets = map[string]bool{"copy": true}
 	clipShareClients = map[string]bool{"desktop": true, "ios": true}
 )
 
@@ -238,18 +238,18 @@ func readClipShareIndex(ctx context.Context, nk runtime.NakamaModule, crewID str
 	return idx, objects[0].GetVersion(), nil
 }
 
-// addToClipShareIndex adds a share id to the index of its crew. first is true
-// when the crew chat did not get the message about sharing yet: this call
-// then marks it as sent.
-func addToClipShareIndex(ctx context.Context, nk runtime.NakamaModule, crewID, shareID string) (first bool, err error) {
+// updateClipShareIndex changes the index of a crew with the version retry of
+// the other document writers. change returns false to leave it as it is.
+func updateClipShareIndex(ctx context.Context, nk runtime.NakamaModule, crewID string, change func(*ClipShareIndex) bool) error {
+	var err error
 	for attempt := 0; attempt < 3; attempt++ {
 		idx, version, rerr := readClipShareIndex(ctx, nk, crewID)
 		if rerr != nil {
-			return false, rerr
+			return rerr
 		}
-		first = !idx.Announced
-		idx.Announced = true
-		idx.ShareIDs = append(idx.ShareIDs, shareID)
+		if !change(idx) {
+			return nil
+		}
 		data, _ := json.Marshal(idx)
 		if version == "" {
 			version = "*"
@@ -258,11 +258,34 @@ func addToClipShareIndex(ctx context.Context, nk runtime.NakamaModule, crewID, s
 			Collection: ClipShareIndexCollection, Key: crewID, UserID: SystemUserID,
 			Value: string(data), Version: version, PermissionRead: 0, PermissionWrite: 0,
 		}}); err == nil {
-			return first, nil
+			return nil
 		}
 		retryWait(attempt)
 	}
-	return false, err
+	return err
+}
+
+// addToClipShareIndex adds a share id to the index of its crew. The delete
+// of a crew and of an account find a share only through the index, so a
+// share id goes in before the clip takes the link. An id of a share that
+// did not happen does no harm: it has no record.
+func addToClipShareIndex(ctx context.Context, nk runtime.NakamaModule, crewID, shareID string) error {
+	return updateClipShareIndex(ctx, nk, crewID, func(idx *ClipShareIndex) bool {
+		idx.ShareIDs = append(idx.ShareIDs, shareID)
+		return true
+	})
+}
+
+// announceClipSharing reports whether the crew chat did not get the message
+// about sharing yet, and marks it as sent.
+func announceClipSharing(ctx context.Context, nk runtime.NakamaModule, crewID string) bool {
+	first := false
+	err := updateClipShareIndex(ctx, nk, crewID, func(idx *ClipShareIndex) bool {
+		first = !idx.Announced
+		idx.Announced = true
+		return first
+	})
+	return err == nil && first
 }
 
 // crewStateOf returns the group_edge state of a user in a crew. member is
@@ -331,13 +354,27 @@ func clipShareRoleOf(rec ClipShare, userID string, crewState int32) clipShareRol
 	return clipShareRoleNone
 }
 
-// endClipShare ends a live share: the record gets the state, the two copies
-// are deleted, and the clip loses its link. state blocked also marks the
-// clip, so it is not shared again. The record changes first: the page then
-// answers gone while the copies go. It can run again on a share that ended.
+// errClipShareNoBucket: the copies of a share cannot be deleted, because the
+// server has no clips bucket now. The share stays as it is.
+var errClipShareNoBucket = errors.New("the clips bucket is not configured")
+
+// endClipShare ends a share: the record gets the state, the two copies are
+// deleted, and the clip loses its link. state blocked also marks the clip,
+// so it is not shared again. The record changes first: the page then
+// answers gone while the copies go.
+//
+// A live share takes either state. A share that was stopped (off) still
+// takes a takedown (blocked): a stop by the member who shared it must not
+// keep the clip shareable when a member in it, an admin or the operator
+// takes it down a moment later. Nothing changes a blocked share. It can run
+// again on a share that ended: the copies are deleted again, in case an
+// earlier delete failed. It returns the record as it is after the call.
 func endClipShare(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, shareID, state, reason, by string) (*ClipShare, error) {
+	if !clipShareReady() {
+		return nil, errClipShareNoBucket
+	}
 	rec, err := updateClipShare(ctx, nk, shareID, func(r *ClipShare) bool {
-		if r.State != clipShareLive {
+		if r.State != clipShareLive && (r.State != clipShareOff || state != clipShareBlocked) {
 			return false
 		}
 		r.State, r.EndReason, r.EndedBy, r.EndedAt = state, reason, by, time.Now().UnixMilli()
@@ -473,36 +510,40 @@ func ClipShareRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk run
 		}
 	}
 
+	// The index first: without it the delete of the crew and of an account
+	// do not find the share.
+	if err := addToClipShareIndex(ctx, nk, req.CrewID, shareID); err != nil {
+		undo()
+		return "", rpcFail(logger, errInternal, "clip_share: index write: %v", err)
+	}
+
 	// The clip takes the link only when it has none: two members who share
-	// at the same moment get one link.
+	// at the same moment get one link. The update runs on both stores of the
+	// dual write (ledgerWriteOrdered), so what the clip holds afterwards is
+	// read from the store that is the truth, not taken from the update.
 	name := resolveUsername(ctx, nk, userID)
 	find := func(clips []StoredClip) *StoredClip { return gameClipWithID(clips, req.ClipID) }
-	var won StoredClip
-	blocked := false
 	if err := updateStoredClip(ctx, nk, req.CrewID, req.ClipID, find, func(c *StoredClip) {
-		blocked = c.ShareBlocked
-		if !blocked && c.ShareID == "" {
+		if !c.ShareBlocked && c.ShareID == "" {
 			c.ShareID, c.SharedBy, c.SharedByName, c.SharedAt = shareID, userID, name, now
 		}
-		won = *c
 	}); err != nil {
 		undo()
 		return "", rpcFail(logger, errInternal, "clip_share: clip update: %v", err)
 	}
-	if blocked {
+	after := gameClipWithID(crewClipsWithID(ctx, nk, req.CrewID, req.ClipID), req.ClipID)
+	if after == nil {
+		undo()
+		return "", rpcFail(logger, errInternal, "clip_share: the clip is gone after the update")
+	}
+	won := *after
+	if won.ShareBlocked {
 		undo()
 		return "", errClipShareBlocked
 	}
 	if won.ShareID != shareID {
 		undo()
 		return clipShareResponse(won), nil
-	}
-
-	first, err := addToClipShareIndex(ctx, nk, req.CrewID, shareID)
-	if err != nil {
-		// The share works without the index. The delete of the crew then
-		// does not find it: log it loud.
-		logger.Error("clip_share_index_failed crew=%s share=%s: %v", req.CrewID, shareID, err)
 	}
 	logger.Info("clip_share: crew=%s clip=%s share=%s by=%s in_clip=%d", req.CrewID, req.ClipID, shareID, userID, len(rec.InClip))
 
@@ -513,7 +554,7 @@ func ClipShareRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk run
 		"shared_by": userID,
 		"in_clip":   rec.InClip,
 	})
-	if first {
+	if announceClipSharing(ctx, nk, req.CrewID) {
 		if channelID, err := nk.ChannelIdBuild(ctx, "", req.CrewID, runtime.Group); err == nil {
 			SendSystemMessage(ctx, logger, nk, channelID, clipShareFirstEvent, clipShareFirstBody, nil)
 		}
@@ -544,6 +585,9 @@ func ClipUnshareRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 	clip := gameClipWithID(crewClipsWithID(ctx, nk, req.CrewID, req.ClipID), req.ClipID)
 	if clip == nil {
 		return "", errClipNotFound
+	}
+	if !clipShareReady() {
+		return "", rpcFail(logger, errMediaOff, "clip_unshare: the clips bucket is not configured")
 	}
 	answer := func(state string) (string, error) {
 		out, _ := json.Marshal(map[string]interface{}{"success": true, "state": state})
@@ -586,6 +630,10 @@ func ClipUnshareRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 			return "", rpcFail(logger, errInternal, "clip_unshare: clip update: %v", err)
 		}
 		PushFeedChanged(ctx, logger, nk, req.CrewID, "clip_share")
+	}
+	if ended != nil {
+		// What the record holds: a takedown that came first stays.
+		state = ended.State
 	}
 	logger.Info("clip_unshare: crew=%s clip=%s share=%s by=%s state=%s", req.CrewID, req.ClipID, clip.ShareID, userID, state)
 	return answer(state)

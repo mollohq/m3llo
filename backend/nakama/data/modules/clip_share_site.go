@@ -165,18 +165,20 @@ func purgeCrewClipShares(ctx context.Context, nk runtime.NakamaModule, res *crew
 			failed = true
 			continue
 		}
+		// Also for a share that ended: a delete of its copies can have
+		// failed then.
+		if !clipShareReady() {
+			res.MediaSkipped = append(res.MediaSkipped, "clip shares: not configured")
+			failed = true
+			continue
+		}
+		posterKey, videoKey := clipShareKeys(id)
+		if err := clipShareDelete(ctx, []string{posterKey, videoKey}); err != nil {
+			res.fail("clip share %s: copies: %v", id, err)
+			failed = true
+			continue
+		}
 		if rec.State == clipShareLive {
-			if !clipShareReady() {
-				res.MediaSkipped = append(res.MediaSkipped, "clip shares: not configured")
-				failed = true
-				continue
-			}
-			posterKey, videoKey := clipShareKeys(id)
-			if err := clipShareDelete(ctx, []string{posterKey, videoKey}); err != nil {
-				res.fail("clip share %s: copies: %v", id, err)
-				failed = true
-				continue
-			}
 			res.MediaDeleted += 2
 		}
 		if err := nk.StorageDelete(ctx, []*runtime.StorageDelete{{Collection: ClipSharesCollection, Key: id, UserID: SystemUserID}}); err != nil {
