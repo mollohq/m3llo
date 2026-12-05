@@ -1172,7 +1172,7 @@ What the scrub does to each thing that names the user:
 | Clip of another member that names the user | The user leaves `participants` and `participant_names`. The clip and its media stay |
 | Stream session of the user | Deleted, with its snapshots |
 | Head2head holders (`crew_head2head`) | A title the user holds is removed. A title taken from the user loses `previous_holder_user_id`. The user leaves `members` and `pairs` |
-| Quests record (`crew_quests`) | No step is taken back. `owner_id` becomes the owner the crew has now, or empty. `friend` loses the id and the name of the user, as the friend or as the inviter. The user leaves the lists of `call` and `session`, and `plus_granted`. `clip` loses the clipper |
+| Quests record (`crew_quests`) | No step is taken back. `owner_id` becomes the owner the crew has now, or empty. `friend` loses the id and the name of the user, as the friend or as the inviter. The user leaves the lists of `call` and `session`, `plus_granted` and `og_owed`. `clip` loses the clipper |
 | Crew emoji (`crew_emoji`) | `added_by` and `added_by_name` are cleared. The emoji stays. Then only the owner can remove it |
 | Push queues (`recap_pushes`: recap, belt, join) | An item for the user is removed. An item whose text or event names the user is removed, sent or not |
 | Chat images the user posted | Every object under `{crew_id}/{user_id}/` in the media bucket is deleted, for each crew of the record |
