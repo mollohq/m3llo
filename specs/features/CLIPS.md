@@ -862,8 +862,117 @@ Estimates at 720p60. The perf scenario that measures them is not built yet
 | Gates | The hw lane floors, the real loopback row (`tone_player.cpp` is built and not run), the remote voice check of the journey (a tone burst from the second client within ±20 ms; the mic path removes a tone, so the burst needs a path past the noise suppression), the stream and replay together case (12-STREAMING.md §3.7, F8 and G7), the perf scenario (section 15.11), the QA harness checks. |
 | The upload budget | 1 Mbps and 25 % of the headroom are starting values. The G7 gate confirms or moves them. |
 | Auto highlights | A second iteration. A clip that the user did not choose needs a way to ask the user first (opt in, per user or per crew). Then: a trigger and a tag on `CaptureGameClip` and `post_clip`, the poster at the marker time, 45 ring segments (a marker at round end needs 35 s back), and the CS2 adapter (`telemetry/cs2_gsi.rs`) as the first marker source. |
-| Stream clips, trim, share export | Sections 3.2 and 14. |
+| Stream clips, trim | Sections 3.2 and 14. |
+| A video file of a shared clip | Section 16 ships the link. A video file for TikTok, Reels or Shorts, a mark on a saved file, and the share on iOS are not built. |
 | iOS and the web lounge | The MP4 plays in `AVPlayer` and `<video>` as is. The cards there are follow-ups. |
+
+---
+
+## 16. Sharing a Game Clip Outside the Crew
+
+A member can share a game clip with a link. Anyone who has the link can watch
+the clip on a page of the site. The crew keeps its clip.
+
+### 16.1 Who Is in a Clip
+
+| Item | Rule |
+|---|---|
+| The roster | At the clip key the client takes the members of its voice channel, itself first, and sends their user ids as `participants` of `post_clip`. Out of voice it sends only itself. Both clip types send it. A game clip keeps the roster in its upload queue entry, so a clip that goes up later still has it. |
+| The server | `post_clip` keeps the ids that are members of the crew, each once, the clipper first, at most 64. A browser guest has no id on the list. `guest_heard` is true when the voice channel of the clipper holds a guest at that time. |
+| Meaning | "In the clip" means in the voice channel at the clip key. A member who was muted is on the list. |
+| No roster | A clip from a client before this section has no `participants`. Nobody knows who is in it. |
+
+### 16.2 The Share
+
+| Item | Rule |
+|---|---|
+| What can be shared | A game clip whose video is uploaded. A voice clip cannot. |
+| Who shares | Any member of the crew, for a clip with a roster. For a clip with no roster, only its clipper. |
+| The record | `clip_shares/{share_id}`, system-owned: the crew, the clip, the clipper, who shared it and when, the roster at the share, the state (`live`, `off`, `blocked`), who ended it and why, and a count of presses for each share target. |
+| `share_id` | 10 random letters and digits from the server. It is not the `clip_id` and it does not hold the crew id. |
+| The files | The server copies the video and the poster of the clip to `shared/{share_id}.mp4` and `shared/{share_id}.jpg` in the clips bucket, with `Cache-Control: public, max-age=300`. The address of the original holds the crew id and is cached for a year, so only a copy can be taken back. |
+| One share for a clip | A second member who shares the clip gets the same link. |
+| On the clip | The stored clip gets `share_id`, `shared_by`, `shared_by_name`, `shared_at` while the link is live, and `share_blocked` after a takedown. The feed reads them. |
+| Who is told | The crew gets `feed_changed`. Every subscriber gets the crew event `clip_shared` with `clip_id`, `shared_by` and `in_clip` (ids only). The crew chat gets one system message at the first share in the crew. |
+
+### 16.3 The End of a Share
+
+| Who | What it is | After it |
+|---|---|---|
+| The member who shared the clip | Stop sharing (`off`) | Any member can share the clip again. The new link has a new `share_id`. The old link stays dead. |
+| The clipper, a member in the clip, the owner or an admin of the crew | Take it down (`blocked`) | The clip cannot be shared again. |
+| Any member, for a clip with no roster | Take it down (`blocked`) | The same. |
+| The operator, after a report | Take it down (`blocked`) | The same. |
+
+An end sets the state of the record first, then deletes the two copies, then
+clears the link on the clip. The page answers "gone" within 60 seconds (the
+page cache) and the files within 5 minutes (the cache of the copies). A copy
+that somebody saved before that is not reachable.
+
+| Event | The share |
+|---|---|
+| The clipper or a member in the clip deletes the account | Ends, as a takedown. The record loses the id of the user. |
+| The member who shared it deletes the account | Stays. The record and the clip lose the id of the user. |
+| The crew is deleted | Every share of the crew goes: the copies, the records, the index of the crew. |
+| A member leaves the crew | Stays. |
+
+### 16.4 The RPCs
+
+| RPC | Caller | Request and answer |
+|---|---|---|
+| `clip_share` | A member | `{crew_id, clip_id}` → `{share_id, url, shared_by, shared_at}`. A clip with a live link answers with that link. |
+| `clip_unshare` | A member | `{crew_id, clip_id}` → `{success, state: "off" \| "blocked"}`. A clip with no link answers with its state and no error. |
+| `clip_share_used` | A member | `{share_id, target, client}`. Counts one press of a share target (`copy`) on a client (`desktop`, `ios`). |
+| `resolve_clip_share` | The site, server-to-server | `{share_id}` → `{clipper_name, crew_name, game, duration_seconds, width, height, media_url, poster_url, ts}`. No user id, no crew id, no roster. |
+| `report_clip_share` | The site, server-to-server | `{share_id}`. Records a report of kind `clip` in `media_reports`. A share has at most one open report. |
+
+The error codes of the client RPCs: `CLIP_NOT_SHAREABLE` (a voice clip, or the
+video is not uploaded), `CLIP_SHARE_CLIPPER_ONLY` (no roster, and the caller
+is not the clipper), `CLIP_SHARE_BLOCKED`, `CLIP_UNSHARE_NOT_ALLOWED` (the
+caller did not share the clip, is not in it and is not an admin),
+`CLIP_NOT_FOUND`, `NOT_A_MEMBER`. The two site RPCs answer `CLIP_SHARE_GONE`
+for a share that ended, for an id that was never a share and for an id of a
+wrong form: the three are the same answer.
+
+The address of the link is `{site}/c/{share_id}`. The site address comes from
+the environment variable `MELLO_SITE_URL`, with `https://m3llo.app` as the
+default.
+
+### 16.5 The Client
+
+| Part | Rule |
+|---|---|
+| SHARE | In the bar of the clip player, for a clip the member may share and for a clip that has a link. |
+| The share dialog | The poster, the clipper, the game and the day, and "In this clip" with the first three members of the roster and a count of the rest. One line: "Anyone with the link can watch it". COPY LINK calls `clip_share`, writes the address from the answer to the clipboard and turns to "Copied". A clip with a link shows the link, who shared it and the day. |
+| The way back | STOP SHARING for the member who shared the clip, one press. TAKE IT DOWN for the clipper, a member in the clip and an owner or admin, and for every member when the clip has no roster. It needs a second press: it ends the link for good. A member with no part in the clip sees the link and no way back. |
+| The clip card | SHARED OUTSIDE beside the CLIP tag while the link is live. A press on it opens the share dialog. TAKEN DOWN after a takedown, with no press. |
+| The toast | A member who is in a clip that another member shares gets a toast in the top right corner of the window, in the open crew: "{name} shared a clip you're in", with VIEW. It has no scrim, takes no focus and closes after 12 seconds. VIEW opens the share dialog of the clip. |
+| The player | The clip pauses while the dialog is open. On Windows the native picture of the clip hides while the dialog is open, because it would cover the dialog. |
+
+### 16.6 The Page
+
+The site renders `/c/{share_id}` from `resolve_clip_share`. The page plays the
+clip with a plain `<video>` on the file. It starts muted, with a button for
+the sound. Chats get a picture card of the clip. Discord plays the clip in
+the chat. The page has "Report this clip", which calls `report_clip_share`.
+The page shows the clipper and the crew by name, and no other member.
+
+### 16.7 Tests
+
+| Level | Where |
+|---|---|
+| Go | `clip_participants_test.go`, `clip_share_test.go`, `clip_share_site_test.go`, and `clip_share_live_test.go` for the copy and the delete against the local MinIO (`MELLO_S3_LIVE=1`). |
+| Rust | `clip_upload` (the roster of the post, an old queue entry), `flow_tests/clip_share.rs` (the dialog, the way back, the card, the toast), `flow_tests.rs` (the roster of both clip types). |
+
+### 16.8 Not Built Yet
+
+| Item | State |
+|---|---|
+| A push to the phone of a member in a shared clip | Not built. The toast is on the desktop client. |
+| The toast for a crew that is not open | Not built: the client has the member names and the feed of the open crew only. |
+| The share on iOS, a video file for other apps, a gallery of a crew | Not built. |
+| Copies with no record | A crash between the copy and the record leaves a copy under `shared/` that nothing lists. No scan removes it yet. |
+| The picture of the clip under the dialog on Windows | The hide is built. It is not checked on a Windows PC. |
 
 ---
 

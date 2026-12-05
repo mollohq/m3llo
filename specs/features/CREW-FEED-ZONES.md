@@ -106,6 +106,11 @@ server's order (game clips first, then newest), unread first. The carousel
 ends in a Crew history tile when there are past weeks. A click on it scrolls
 to Crew history.
 
+A game clip that a member shared outside the crew wears SHARED OUTSIDE beside
+its CLIP tag, on the Stage, in the carousel and in Crew history. A press on
+it opens the share dialog of the clip. After a takedown the card wears TAKEN
+DOWN, with no press (CLIPS.md section 16.5).
+
 ## 5. People
 
 - The first five: an octagon for the viewer, then the crew in roster order,
