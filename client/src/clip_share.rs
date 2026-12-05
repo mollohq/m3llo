@@ -373,14 +373,18 @@ pub(crate) fn handle(ctx: &AppContext, event: Event) {
             url,
             shared_by,
         } => {
-            let _ = &shared_by;
             if !for_dialog(&crew_id, &clip_id) {
                 return;
             }
             ui.set_busy(false);
             if ui.get_link().is_empty() {
-                // This member made the link now.
-                ui.set_shared_by_me(true);
+                // The clip had no link when the dialog opened. The server
+                // says who made this one: this member now, or another member
+                // a moment before. The feed load that follows fills in the
+                // other member's name and this member's way back.
+                let mine = !shared_by.is_empty() && shared_by == ctx.app.get_user_id().as_str();
+                ui.set_shared_by_me(mine);
+                ui.set_shared_by_name("".into());
                 ui.set_shared_date(
                     crate::l10n_format::day_month_short(
                         &ctx.app.global::<crate::Tr>(),
@@ -388,7 +392,7 @@ pub(crate) fn handle(ctx: &AppContext, event: Event) {
                     )
                     .into(),
                 );
-                ui.set_end_action(1);
+                ui.set_end_action(if mine { 1 } else { 0 });
             }
             ui.set_link(link_text(&share_id).into());
             if copy_to_clipboard(&url) {

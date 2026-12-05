@@ -398,6 +398,7 @@ export component ClipShareDialog inherits Rectangle {
                             // register may set their case.
                             text: (ClipShareUi.shared-by-me
                                 ? @tr("SHARED BY YOU")
+                                : ClipShareUi.shared-by-name == "" ? @tr("SHARED")
                                 : @tr("SHARED BY {}", ClipShareUi.shared-by-name.to-uppercase()))
                                 + (ClipShareUi.shared-date != "" ? " · " + ClipShareUi.shared-date.to-uppercase() : "");
                             overflow: elide;

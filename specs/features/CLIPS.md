@@ -863,7 +863,7 @@ Estimates at 720p60. The perf scenario that measures them is not built yet
 | The upload budget | 1 Mbps and 25 % of the headroom are starting values. The G7 gate confirms or moves them. |
 | Auto highlights | A second iteration. A clip that the user did not choose needs a way to ask the user first (opt in, per user or per crew). Then: a trigger and a tag on `CaptureGameClip` and `post_clip`, the poster at the marker time, 45 ring segments (a marker at round end needs 35 s back), and the CS2 adapter (`telemetry/cs2_gsi.rs`) as the first marker source. |
 | Stream clips, trim | Sections 3.2 and 14. |
-| A video file of a shared clip | Section 16 ships the link. A video file for TikTok, Reels or Shorts, a mark on a saved file, and the share on iOS are not built. |
+| A video file of a shared clip | Section 16 ships the link. A video file to post in another app is not built. |
 | iOS and the web lounge | The MP4 plays in `AVPlayer` and `<video>` as is. The cards there are follow-ups. |
 
 ---
@@ -878,7 +878,7 @@ the clip on a page of the site. The crew keeps its clip.
 | Item | Rule |
 |---|---|
 | The roster | At the clip key the client takes the members of its voice channel, itself first, and sends their user ids as `participants` of `post_clip`. Out of voice it sends only itself. Both clip types send it. A game clip keeps the roster in its upload queue entry, so a clip that goes up later still has it. |
-| The server | `post_clip` keeps the ids that are members of the crew, each once, the clipper first, at most 64. A browser guest has no id on the list. `guest_heard` is true when the voice channel of the clipper holds a guest at that time. |
+| The server | `post_clip` keeps the ids that are members of the crew, each once, the clipper first, at most 64. When the members cannot be read, the clip gets no roster. A browser guest has no id on the list. `guest_heard` is true when the voice channel of the clipper holds a guest at that time. |
 | Meaning | "In the clip" means in the voice channel at the clip key. A member who was muted is on the list. |
 | No roster | A clip from a client before this section has no `participants`. Nobody knows who is in it. |
 
@@ -891,7 +891,8 @@ the clip on a page of the site. The crew keeps its clip.
 | The record | `clip_shares/{share_id}`, system-owned: the crew, the clip, the clipper, who shared it and when, the roster at the share, the state (`live`, `off`, `blocked`), who ended it and why, and a count of presses for each share target. |
 | `share_id` | 10 random letters and digits from the server. It is not the `clip_id` and it does not hold the crew id. |
 | The files | The server copies the video and the poster of the clip to `shared/{share_id}.mp4` and `shared/{share_id}.jpg` in the clips bucket, with `Cache-Control: public, max-age=300`. The address of the original holds the crew id and is cached for a year, so only a copy can be taken back. |
-| One share for a clip | A second member who shares the clip gets the same link. |
+| One share for a clip | A second member who shares the clip gets the same link. The clip takes a link only when it has none, and the answer is read from the store that is the truth for clips (16-CREW-EVENT-LEDGER.md section 3.8). |
+| The index | `clip_share_index/{crew_id}` lists the share ids of a crew. An id goes in before the clip takes the link, and a share whose index write fails does not happen: the delete of a crew and of an account find a share only there. |
 | On the clip | The stored clip gets `share_id`, `shared_by`, `shared_by_name`, `shared_at` while the link is live, and `share_blocked` after a takedown. The feed reads them. |
 | Who is told | The crew gets `feed_changed`. Every subscriber gets the crew event `clip_shared` with `clip_id`, `shared_by` and `in_clip` (ids only). The crew chat gets one system message at the first share in the crew. |
 
@@ -904,8 +905,14 @@ the clip on a page of the site. The crew keeps its clip.
 | Any member, for a clip with no roster | Take it down (`blocked`) | The same. |
 | The operator, after a report | Take it down (`blocked`) | The same. |
 
+A share that was stopped still takes a takedown: a stop by the member who
+shared the clip does not keep the clip shareable when a member in it, an
+admin or the operator takes it down after that. Nothing changes a share
+that was taken down.
+
 An end sets the state of the record first, then deletes the two copies, then
-clears the link on the clip. The page answers "gone" within 60 seconds (the
+clears the link on the clip. With no clips bucket configured an end fails
+and the share stays as it is. The page answers "gone" within 60 seconds (the
 page cache) and the files within 5 minutes (the cache of the copies). A copy
 that somebody saved before that is not reachable.
 
@@ -970,7 +977,7 @@ The page shows the clipper and the crew by name, and no other member.
 |---|---|
 | A push to the phone of a member in a shared clip | Not built. The toast is on the desktop client. |
 | The toast for a crew that is not open | Not built: the client has the member names and the feed of the open crew only. |
-| The share on iOS, a video file for other apps, a gallery of a crew | Not built. |
+| The share on the phone, a video file for other apps | Not built. |
 | Copies with no record | A crash between the copy and the record leaves a copy under `shared/` that nothing lists. No scan removes it yet. |
 | The picture of the clip under the dialog on Windows | The hide is built. It is not checked on a Windows PC. |
 

@@ -52,6 +52,10 @@ msgid "SHARED BY YOU"
 msgstr ""
 
 #: client/ui/components/clip_share.slint
+msgid "SHARED"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
 msgid "SHARED BY {}"
 msgstr ""
 
