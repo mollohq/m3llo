@@ -30,6 +30,9 @@ const (
 	// phase 1b every clip is kept and read (spec 16 section 3.8). The document keeps its cap until it is removed.
 	CrewClipsMaxRetained = 250
 	clipWaveformBytes    = 64
+	// clipMaxParticipants bounds the roster of a clip: who was in the voice
+	// channel of the clipper at the press.
+	clipMaxParticipants = 64
 
 	// An empty clip_type is a voice clip. A game clip is F8 footage
 	// (CLIPS.md 15.8).
@@ -78,6 +81,9 @@ type StoredClip struct {
 	Height    int    `json:"height,omitempty"`
 	HasVoice  bool   `json:"has_voice,omitempty"`
 	PosterURL string `json:"poster_url,omitempty"`
+	// GuestHeard: a browser guest was in the voice channel of the clipper
+	// when the clip was posted. A guest has no account, so no id is kept.
+	GuestHeard bool `json:"guest_heard,omitempty"`
 }
 
 type CrewClipsDoc struct {
