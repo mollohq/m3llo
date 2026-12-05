@@ -2,6 +2,7 @@ mod auth;
 mod browser_flow;
 mod chat;
 mod clip;
+mod clip_link;
 mod connection;
 #[cfg(test)]
 mod connection_tests;
@@ -1317,6 +1318,7 @@ impl Client {
                 width,
                 height,
                 game_name,
+                participants,
             } => {
                 self.handle_share_game_clip(crate::clip_upload::PendingClip {
                     user_id: String::new(),
@@ -1331,7 +1333,7 @@ impl Client {
                     // The replay runs only in voice (CLIPS.md 15.2): every game
                     // clip has the crew voice.
                     has_voice: true,
-                    participants: Vec::new(),
+                    participants,
                     created_ms: chrono::Utc::now().timestamp_millis(),
                     posted: false,
                     poster_done: false,
@@ -1345,9 +1347,26 @@ impl Client {
                 duration_seconds,
                 local_path,
                 waveform,
+                participants,
             } => {
-                self.handle_post_clip(&crew_id, &clip_id, duration_seconds, &local_path, &waveform)
-                    .await;
+                self.handle_post_clip(
+                    &crew_id,
+                    &clip_id,
+                    duration_seconds,
+                    &local_path,
+                    &waveform,
+                    participants,
+                )
+                .await;
+            }
+            Command::CreateClipLink { crew_id, clip_id } => {
+                self.handle_create_clip_link(&crew_id, &clip_id).await;
+            }
+            Command::EndClipLink { crew_id, clip_id } => {
+                self.handle_end_clip_link(&crew_id, &clip_id).await;
+            }
+            Command::ClipLinkUsed { share_id, target } => {
+                self.handle_clip_link_used(&share_id, &target).await;
             }
             Command::UploadClip {
                 crew_id,

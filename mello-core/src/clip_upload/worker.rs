@@ -164,7 +164,7 @@ impl<B: Backend, S: Storage> Uploader<B, S> {
             clip_id: c.clip_id.clone(),
             clip_type: "game".into(),
             duration_seconds: c.duration_seconds,
-            participants: Vec::new(),
+            participants: c.participants.clone(),
             game: c.game.clone(),
             local_path: c.mp4_path.clone(),
             waveform: String::new(),

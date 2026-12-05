@@ -87,13 +87,14 @@ impl super::Client {
         duration_seconds: f64,
         local_path: &str,
         waveform: &str,
+        participants: Vec<String>,
     ) {
         let req = PostClipRequest {
             crew_id: crew_id.to_string(),
             clip_id: clip_id.to_string(),
             clip_type: "voice".to_string(),
             duration_seconds,
-            participants: Vec::new(),
+            participants,
             game: String::new(),
             local_path: local_path.to_string(),
             waveform: waveform.to_string(),
