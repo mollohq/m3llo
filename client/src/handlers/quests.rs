@@ -835,7 +835,7 @@ mod tests {
         assert_eq!(states(&c)[3..], ["open", "open"]);
         assert_eq!(
             (c.gifts[3].label.as_str(), c.gifts[3].content.as_str()),
-            ("CURSORS", "cursors")
+            ("CUSTOM CURSORS", "cursors")
         );
         assert_eq!(
             (c.gifts[4].label.as_str(), c.gifts[4].content.as_str()),
@@ -875,7 +875,7 @@ mod tests {
         let cursors = &c.gifts[3].reveal;
         assert_eq!(cursors.label, "QUEST  ·  FIRST CLIP");
         assert_eq!(cursors.moment_title, "You clipped");
-        assert_eq!(cursors.name, "Cursors");
+        assert_eq!(cursors.name, "Custom cursors");
         assert_eq!(cursors.content, "cursors");
         assert_eq!(cursors.action1, "cursor");
         let badge = &c.gifts[4].reveal;

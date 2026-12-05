@@ -21,7 +21,7 @@ with the sealed reveal.
 | 1 | Crew made | `create_crew` | none | Crew banner |
 | 2 | A friend joins | The first member who is not the owner joins | Invite (opens the invite modal) | Custom invite link |
 | 3 | First call | A second person joins a voice room of the crew. A browser guest counts | Start voice (joins the default channel) | Five crew emoji |
-| 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Cursors |
+| 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Custom cursors |
 | 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | OG badge |
 
 - Crew made is done at the start, so the card opens at 1 / 5.
@@ -180,7 +180,7 @@ Stage (`CREW-FEED-ZONES.md` section 2).
 - A gift track of five tiles on top, the last one big, then the five step
   rows.
 - A gift that is not open shows `DROP 1` to `DROP 5`. An open gift shows its
-  name: BANNER, INVITE LINK, CREW EMOJI, CURSORS, OG BADGE.
+  name: BANNER, INVITE LINK, CREW EMOJI, CUSTOM CURSORS, OG BADGE.
 - A gift is `locked` (its step is not done), `ready` (done, not opened) or
   `open`.
 - Only the owner opens a gift. A member sees a gift open once it holds
@@ -206,7 +206,7 @@ A ready gift opens with the sealed reveal in the centre of the feed
 | Banner | `QUEST · CREW MADE` | The crew name, the date | A banner preview | Game art, Upload |
 | Link | `QUEST · A FRIEND JOINS` | Who joined, who invited them | The suggested link | Set the link |
 | Emoji | `QUEST · FIRST CALL` | Who was in the call, the guests, the channel | Five empty slots | Add emoji |
-| Cursors | `QUEST · FIRST CLIP` | Who clipped, the game | Five of the cursors | Pick a cursor (Settings, PROFILE) |
+| Custom cursors | `QUEST · FIRST CLIP` | Who clipped, the game | Five of the cursors | Pick a cursor (Settings, PROFILE) |
 | OG badge | `QUEST · FIRST SESSION` | The length and the game, who played | The viewer's avatar with the badge | none |
 
 - The opened state is per device and per gift: the key
@@ -239,7 +239,7 @@ A ready gift opens with the sealed reveal in the centre of the feed
   `og_avatar_lint.rs` fails on a `UserAvatar` that passes no `user-id`
   and is not on its list.
 - **Settings, PROFILE.** `Show my OG badge`, for a user who has the badge.
-  Then the Cursor row: System and the ten cursors. Until a crew of the user
+  Then the Custom cursors row: System and the ten cursors. Until a crew of the user
   opens them, a cursor is dim, takes no press, and the row says so.
 
 ## 8. Test hooks

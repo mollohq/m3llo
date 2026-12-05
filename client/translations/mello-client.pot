@@ -2497,6 +2497,14 @@ msgid "Use"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
+msgid "Delete account"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "DELETE ACCOUNT"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
 msgid "Hide"
 msgstr ""
 
@@ -2524,20 +2532,12 @@ msgstr ""
 msgid "The gold OG on your avatar, in every crew"
 msgstr ""
 
-#: client/ui/panels/settings_modal.slint
-msgid "Cursor"
+#: client/ui/panels/settings_modal.slint client/ui/tr.slint
+msgid "Custom cursors"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
 msgid "Your crew's first clip unlocks these"
-msgstr ""
-
-#: client/ui/panels/settings_modal.slint
-msgid "Delete account"
-msgstr ""
-
-#: client/ui/panels/settings_modal.slint
-msgid "DELETE ACCOUNT"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
@@ -3998,7 +3998,7 @@ msgid "QUEST  ·  {}"
 msgstr ""
 
 #: client/ui/tr.slint
-msgid "CURSORS"
+msgid "CUSTOM CURSORS"
 msgstr ""
 
 #. The OG badge: "OG" is its name and stays as it is.
@@ -4064,10 +4064,6 @@ msgstr ""
 
 #: client/ui/tr.slint
 msgid "Crew emoji"
-msgstr ""
-
-#: client/ui/tr.slint
-msgid "Cursors"
 msgstr ""
 
 #: client/ui/tr.slint

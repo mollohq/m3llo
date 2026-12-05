@@ -163,7 +163,7 @@ PROFILE, GENERAL, AUDIO, GAMES, ABOUT, KEYBINDS.
 
 From top to bottom: the avatar and the display name (with the avatar grid when it is open),
 the "Language" row (specs/features/LOCALIZATION.md, "The Settings row"), "Show my OG badge"
-for a user who has the badge (`CREW-QUESTS.md` section 3.5), the Cursor row (`CREW-QUESTS.md` section 3.4), then
+for a user who has the badge (`CREW-QUESTS.md` section 3.5), the Custom cursors row (`CREW-QUESTS.md` section 3.4), then
 the ACCOUNT panel.
 
 #### PROFILE tab: ACCOUNT
