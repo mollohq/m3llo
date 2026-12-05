@@ -38,6 +38,10 @@ type CrewQuests struct {
 	Steps   CrewQuestsSteps `json:"steps"`
 	// PlusGranted lists the members who got m3llo+ from this crew's step 5.
 	PlusGranted []string `json:"plus_granted,omitempty"`
+	// OgOwed lists the members at the moment of step 5 who do not have the
+	// OG badge yet. The write that marks step 5 sets it; settleOgBadges
+	// takes a user off when their badge is there (og_badge.go).
+	OgOwed []string `json:"og_owed,omitempty"`
 	// InviteCopiedMs is the first copy of an invite link, for the funnel.
 	InviteCopiedMs int64 `json:"invite_copied_ms,omitempty"`
 	// The invite page, for the funnel. None is a step, and each is the first
@@ -378,17 +382,28 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		UserIDs:    ids,
 		Names:      names,
 	}
-	// Gift 5, the OG badge: the members at this moment get it (og_badge.go).
+	// Gift 5, the OG badge: the members at this moment are owed it, in the
+	// same write that marks the step (og_badge.go). Without the member list
+	// the step waits for the next session: a done step with no one owed
+	// would give the badge to no one.
 	members, err := crewMembersAll(ctx, nk, crewID)
 	if err != nil {
-		logger.Warn("crew_quests members of crew %s for the og badge: %v", crewID, err)
+		logger.Warn("crew_quests step 5 of crew %s waits, no member list for the og badge: %v", crewID, err)
+		return
+	}
+	var owed []string
+	if ogBadgeGrantOpen(doneMs) {
+		owed = members
 	}
 	done := questsMark(ctx, logger, nk, crewID, questStepSession, func(q *CrewQuests) bool {
-		return setQuestSession(&q.Steps, gs)
+		if !setQuestSession(&q.Steps, gs) {
+			return false
+		}
+		q.OgOwed = owed
+		return true
 	})
-	if done && grantOgBadges(ctx, logger, nk, crewID, members, time.Now().UnixMilli()) > 0 {
-		InvalidateCrewState(crewID)
-		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftOG)
+	if done {
+		settleOgBadges(ctx, logger, nk, crewID)
 	}
 	// Gift 5 (m3llo+ for every member at this moment) only while the Crew
 	// history gate is on. With the gate off every member reads Crew history,

@@ -193,6 +193,11 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 	var memberInfos []*CrewMemberInfo
 	// Step 4 of the quests opens the cursors (gift 4).
 	quests, _ := readCrewQuests(ctx, nk, crewID)
+	// Gift 5: a badge that step 5 still owes, after a failed write, goes
+	// out now, before the badges are read (og_badge.go).
+	if quests != nil && len(quests.OgOwed) > 0 {
+		settleOgBadges(ctx, logger, nk, crewID)
+	}
 	// The OG badges of the members (gift 5), in one read.
 	var badges map[string]OgBadge
 	if includeMembers {

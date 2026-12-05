@@ -137,7 +137,8 @@ The badge belongs to the user, in every crew.
 | Record | `og_badges/og` of the user: `crew_id`, `at_ms` (the crew whose step 5 gave it, and when), `hidden`. System-written, the user reads it |
 | Who | Every member of a crew (state 0 to 2) at the moment its step 5 is done. A member who joins later gets none from that crew |
 | Once | The write only creates: a user who has the badge keeps the first one, also after leaving that crew |
-| End | `ogBadgeGrantOpen` decides if step 5 still gives it. It is open: the end rule is not set |
+| Owed | The write that marks step 5 lists those members in `og_owed` of the quest record. A grant reads the badges, writes only the missing ones, and takes each user who has a badge off the list. A failed write stays on it, and a crew state load runs the grant again while the list is not empty. When the member list fails, step 5 waits for the next session |
+| End | `ogBadgeGrantOpen` decides, at the time of step 5, if the step still gives it. It is open: the end rule is not set. A member owed the badge keeps the debt after the end |
 | Hide | `set_og_badge_hidden {hidden}`. The user keeps the badge. A user with no badge is refused (code 9) |
 | Crew state | A member has `og` while their badge is shown. `my_og_badge` is the caller's own badge: `shown`, `hidden` or empty. Both read the records of the members in one storage read |
 

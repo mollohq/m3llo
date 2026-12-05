@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -26,23 +27,31 @@ type OgBadge struct {
 	Hidden bool `json:"hidden,omitempty"`
 }
 
-// ogBadgeGrantOpen says if step 5 of a crew still gives the badge at nowMs.
-// The badge is for the first users of m3llo: the end rule (a date or a
-// count) goes here. It is open until Bob sets one.
-func ogBadgeGrantOpen(nowMs int64) bool {
+// ogBadgeGrantOpen says if step 5 of a crew still gives the badge, for a
+// step done at doneMs. The badge is for the first users of m3llo: the end
+// rule (a date or a count) goes here. It is open until Bob sets one. A user
+// owed the badge at step 5 keeps the debt after the end.
+func ogBadgeGrantOpen(doneMs int64) bool {
 	return true
 }
 
-// grantOgBadges gives the badge to each user who has none yet. A user who
-// has it keeps the first one: the write only creates. It returns how many
-// users got it now.
-func grantOgBadges(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string, userIDs []string, nowMs int64) int {
-	if !ogBadgeGrantOpen(nowMs) {
-		return 0
+// grantOgBadges gives the badge to each user in userIDs who has none. It
+// reads the badges first and writes only the missing ones, so a write that
+// fails is a real failure. A user who has a badge keeps the first one: the
+// write only creates. It returns how many badges it wrote, and the users who
+// have a badge now. A user whose write failed is not in settled.
+func grantOgBadges(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string, userIDs []string, atMs int64) (granted int, settled []string) {
+	if len(userIDs) == 0 {
+		return 0, nil
 	}
-	value, _ := json.Marshal(OgBadge{CrewID: crewID, AtMs: nowMs})
-	n := 0
+	have := readOgBadges(ctx, nk, userIDs)
+	value, _ := json.Marshal(OgBadge{CrewID: crewID, AtMs: atMs})
+	var failed []string
 	for _, uid := range userIDs {
+		if _, ok := have[uid]; ok {
+			settled = append(settled, uid)
+			continue
+		}
 		_, err := nk.StorageWrite(ctx, []*runtime.StorageWrite{{
 			Collection:      OgBadgeCollection,
 			Key:             OgBadgeKey,
@@ -53,14 +62,66 @@ func grantOgBadges(ctx context.Context, logger runtime.Logger, nk runtime.Nakama
 			PermissionWrite: 0,
 		}})
 		if err != nil {
-			// The usual case is a user who has the badge already.
-			logger.Debug("og badge: %s not written: %v", uid, err)
+			failed = append(failed, uid)
 			continue
 		}
-		n++
+		granted++
+		settled = append(settled, uid)
 	}
-	logger.Info("og badge: crew %s gave %d of %d members the badge", crewID, n, len(userIDs))
-	return n
+	if len(failed) > 0 {
+		// A badge written in between also makes the create fail: read again.
+		now := readOgBadges(ctx, nk, failed)
+		for _, uid := range failed {
+			if _, ok := now[uid]; ok {
+				settled = append(settled, uid)
+				continue
+			}
+			logger.Warn("og badge: crew %s, the badge of %s is not written, it stays owed", crewID, uid)
+		}
+	}
+	logger.Info("og badge: crew %s gave %d of %d owed members the badge", crewID, granted, len(userIDs))
+	return granted, settled
+}
+
+// settleOgBadges gives the badge to the members that step 5 of the crew still
+// owes it to (CrewQuests.OgOwed), and takes each user who has it now off the
+// list. It is safe to run again: a user who has a badge keeps it, and a
+// member who joined after step 5 is never on the list. The write that marks
+// step 5 runs it, and a crew state load runs it again while the list is not
+// empty.
+func settleOgBadges(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) {
+	q, _ := readCrewQuests(ctx, nk, crewID)
+	if q == nil || len(q.OgOwed) == 0 {
+		return
+	}
+	atMs := time.Now().UnixMilli()
+	if q.Steps.Session != nil && q.Steps.Session.DoneMs > 0 {
+		atMs = q.Steps.Session.DoneMs
+	}
+	granted, settled := grantOgBadges(ctx, logger, nk, crewID, q.OgOwed, atMs)
+	if len(settled) > 0 {
+		done := make(map[string]bool, len(settled))
+		for _, uid := range settled {
+			done[uid] = true
+		}
+		questsNote(ctx, logger, nk, crewID, "og_owed", func(q *CrewQuests) bool {
+			kept := q.OgOwed[:0:0]
+			for _, uid := range q.OgOwed {
+				if !done[uid] {
+					kept = append(kept, uid)
+				}
+			}
+			if len(kept) == len(q.OgOwed) {
+				return false
+			}
+			q.OgOwed = kept
+			return true
+		})
+	}
+	if granted > 0 {
+		InvalidateCrewState(crewID)
+		pushCrewGiftsChanged(ctx, logger, nk, crewID, giftOG)
+	}
 }
 
 // readOgBadges reads the badges of the users in one storage read. A user
