@@ -162,3 +162,17 @@ func mustJSON(t *testing.T, v interface{}) string {
 	}
 	return string(b)
 }
+
+// A deleted account leaves the list of members still owed the badge: the
+// record keeps no id of the user, and no grant is tried for an account that
+// is gone.
+func TestAccountScrubTakesTheUserOffTheOgDebt(t *testing.T) {
+	q := CrewQuests{OgOwed: []string{"u1", "gone", "u3"}}
+	out, changed := scrubQuestsForUser(q, scrubWho{UserID: "gone"}, "")
+	if !changed || len(out.OgOwed) != 2 || out.OgOwed[0] != "u1" || out.OgOwed[1] != "u3" {
+		t.Fatalf("og_owed = %v (changed %v), want [u1 u3]", out.OgOwed, changed)
+	}
+	if len(q.OgOwed) != 3 {
+		t.Fatal("the scrub changed its input")
+	}
+}
