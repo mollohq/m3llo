@@ -39,7 +39,9 @@ func SendSystemMessage(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		return
 	}
 
-	_, err = nk.ChannelMessageSend(ctx, channelID, contentMap, "", "", true)
+	// The sender is the system user. Nakama stores the sender as a UUID, so an
+	// empty id fails ("invalid input syntax for type uuid").
+	_, err = nk.ChannelMessageSend(ctx, channelID, contentMap, SystemUserID, "", true)
 	if err != nil {
 		logger.Warn("Failed to send system message to channel %s: %v", channelID, err)
 	}

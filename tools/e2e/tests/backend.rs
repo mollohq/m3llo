@@ -1513,6 +1513,16 @@ fn a_shared_game_clip_has_its_own_copy_until_it_is_taken_down() {
         assert_eq!(share.share_id.len(), 10, "share id: {}", share.share_id);
         assert!(share.url.ends_with(&format!("/c/{}", share.share_id)));
         assert_eq!(share.shared_by, mate_id);
+        // The crew chat has the line of the first share, once.
+        let chat = owner
+            .list_channel_messages(&format!("3.{crew_id}.."), 50)
+            .await
+            .expect("crew chat");
+        let first_share_lines = chat
+            .iter()
+            .filter(|m| m.is_system && m.event.as_deref() == Some("clip_share_first"))
+            .count();
+        assert_eq!(first_share_lines, 1, "chat: {chat:?}");
         // A second member gets the same link.
         let again = other.clip_share(&req).await.expect("a second clip_share");
         assert_eq!(again.share_id, share.share_id);
