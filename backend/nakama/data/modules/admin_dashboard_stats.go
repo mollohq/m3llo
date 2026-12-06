@@ -31,6 +31,7 @@ type DashboardStats struct {
 	UsersNew24h    int                   `json:"users_new_24h"`
 	UsersNew7d     int                   `json:"users_new_7d"`
 	UsersActive24h int                   `json:"users_active_24h"`
+	UsersOnlineNow int                   `json:"users_online_now"`
 	CrewsTotal     int                   `json:"crews_total"`
 	CrewsNew24h    int                   `json:"crews_new_24h"`
 	UsersDaily     []dashboardDailyPoint `json:"users_daily"`
@@ -94,6 +95,10 @@ func collectDashboardStats(ctx context.Context, db *sql.DB) (*DashboardStats, er
 	if err != nil {
 		return nil, err
 	}
+
+	// Users with an open socket now. It comes from the session counts of this
+	// node, not from the database, and is as old as the cache (60 s at most).
+	stats.UsersOnlineNow = onlineUserCount()
 
 	// Crew (group) totals.
 	err = db.QueryRowContext(ctx, `
