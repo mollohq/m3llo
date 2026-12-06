@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
@@ -15,7 +16,11 @@ import (
 )
 
 // ChannelMessageSend records the system messages of a test.
-func (f *fakeGuestNk) ChannelMessageSend(_ context.Context, channelID string, content map[string]interface{}, _, _ string, _ bool) (*rtapi.ChannelMessageAck, error) {
+func (f *fakeGuestNk) ChannelMessageSend(_ context.Context, channelID string, content map[string]interface{}, senderID, _ string, _ bool) (*rtapi.ChannelMessageAck, error) {
+	// As the real module: the sender is stored as a UUID.
+	if len(senderID) != 36 {
+		return nil, errors.New(`invalid input syntax for type uuid: "` + senderID + `"`)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	raw, _ := json.Marshal(content)
