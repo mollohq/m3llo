@@ -1376,6 +1376,267 @@ fn a_clip_uploads_to_local_storage_and_plays_back_without_credentials() {
     });
 }
 
+/// One call of a server-to-server RPC, as the site makes it: the http key and
+/// no session. The status and the body.
+async fn site_rpc(name: &str, body: serde_json::Value) -> (u16, serde_json::Value) {
+    let cfg = e2e_config();
+    let scheme = if cfg.nakama_ssl { "https" } else { "http" };
+    let url = format!(
+        "{scheme}://{}:{}/v2/rpc/{name}?unwrap=true&http_key={}",
+        cfg.nakama_host, cfg.nakama_port, cfg.nakama_http_key
+    );
+    let resp = reqwest::Client::new()
+        .post(url)
+        .json(&body)
+        .send()
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    let status = resp.status().as_u16();
+    let value = resp.json().await.unwrap_or(serde_json::Value::Null);
+    (status, value)
+}
+
+/// A game clip of `clipper` in the crew with its poster and its video on the
+/// local storage, and `roster` as who is in it. The bytes that went up as the
+/// video.
+async fn uploaded_game_clip(
+    clipper: &NakamaClient,
+    crew_id: &str,
+    clip_id: &str,
+    roster: &[String],
+) -> Vec<u8> {
+    clipper
+        .post_clip(&mello_core::crew_events::PostClipRequest {
+            crew_id: crew_id.to_string(),
+            clip_id: clip_id.to_string(),
+            clip_type: "game".into(),
+            duration_seconds: 30.0,
+            participants: roster.to_vec(),
+            game: "Hearthstone".into(),
+            local_path: String::new(),
+            waveform: String::new(),
+            width: 1280,
+            height: 720,
+            has_voice: true,
+        })
+        .await
+        .expect("post_clip of a game clip");
+
+    // Not a real JPEG and not a real MP4: the storage stores bytes.
+    let poster: Vec<u8> = (0..2000).map(|i| (i % 249) as u8).collect();
+    let video: Vec<u8> = (0..96 * 1024).map(|i| (i % 251) as u8).collect();
+    let raw = clipper
+        .rpc(
+            "clip_upload_url",
+            &serde_json::json!({
+                "crew_id": crew_id, "clip_id": clip_id, "clip_type": "game",
+                "poster_bytes": poster.len(), "video_bytes": video.len(),
+            }),
+        )
+        .await
+        .expect("clip_upload_url of a game clip");
+    let urls: mello_core::crew_events::GameClipUploadUrlResponse =
+        serde_json::from_str(&raw).expect("the upload URLs");
+    assert_eq!(urls.parts.len(), 1, "a small video is one part");
+
+    let http = reqwest::Client::new();
+    let put = http
+        .put(&urls.poster_upload_url)
+        .header("Content-Type", "image/jpeg")
+        .header("Cache-Control", &urls.cache_control)
+        .body(poster)
+        .send()
+        .await
+        .expect("PUT of the poster");
+    assert!(put.status().is_success(), "poster PUT: {}", put.status());
+    let part = http
+        .put(&urls.parts[0].url)
+        .body(video.clone())
+        .send()
+        .await
+        .expect("PUT of the video part");
+    assert!(part.status().is_success(), "part PUT: {}", part.status());
+    let etag = part
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .expect("the part PUT answers with an ETag")
+        .to_string();
+
+    for done in [
+        serde_json::json!({"crew_id": crew_id, "clip_id": clip_id, "clip_type": "game", "part": "poster"}),
+        serde_json::json!({
+            "crew_id": crew_id, "clip_id": clip_id, "clip_type": "game", "part": "video",
+            "upload_id": urls.upload_id, "parts": [{"part_number": 1, "etag": etag}],
+        }),
+    ] {
+        clipper
+            .rpc("clip_upload_complete", &done)
+            .await
+            .unwrap_or_else(|e| panic!("clip_upload_complete {done}: {e}"));
+    }
+    video
+}
+
+/// A member shares a game clip outside the crew (CLIPS.md 16). The link has
+/// its own copy of the video, which plays with no credentials. A second
+/// share is the same link. The clipper takes the link down: the page data
+/// and the copy are gone, the clip of the crew stays, and the clip is not
+/// shared again.
+#[test]
+fn a_shared_game_clip_has_its_own_copy_until_it_is_taken_down() {
+    if !e2e_enabled("a_shared_game_clip_has_its_own_copy_until_it_is_taken_down") {
+        return;
+    }
+
+    rt().block_on(async {
+        let (owner, crew_id, code) = crew_with_invite(false).await;
+        let owner_id = owner.current_user_id().expect("owner id").to_string();
+        let (mate, mate_id) = joined_account(&code).await;
+        let (other, _) = joined_account(&code).await;
+
+        let clip_id = format!("e2e-share-{:x}", rand::random::<u64>());
+        // A stranger's id in the roster does not stay.
+        let roster = vec![
+            owner_id.clone(),
+            mate_id.clone(),
+            "not-a-member".to_string(),
+        ];
+        let video = uploaded_game_clip(&owner, &crew_id, &clip_id, &roster).await;
+
+        // A member who is in the clip shares it.
+        let req = mello_core::crew_events::ClipShareRequest {
+            crew_id: crew_id.clone(),
+            clip_id: clip_id.clone(),
+        };
+        let share = mate.clip_share(&req).await.expect("clip_share");
+        assert_eq!(share.share_id.len(), 10, "share id: {}", share.share_id);
+        assert!(share.url.ends_with(&format!("/c/{}", share.share_id)));
+        assert_eq!(share.shared_by, mate_id);
+        // The crew chat has the line of the first share, once.
+        let chat = owner
+            .list_channel_messages(&format!("3.{crew_id}.."), 50)
+            .await
+            .expect("crew chat");
+        let first_share_lines = chat
+            .iter()
+            .filter(|m| m.is_system && m.event.as_deref() == Some("clip_share_first"))
+            .count();
+        assert_eq!(first_share_lines, 1, "chat: {chat:?}");
+        // A second member gets the same link.
+        let again = other.clip_share(&req).await.expect("a second clip_share");
+        assert_eq!(again.share_id, share.share_id);
+        mate.clip_share_used(&share.share_id, "copy")
+            .await
+            .expect("clip_share_used");
+
+        // The page data: names, the two copies, no ids.
+        let (status, page) = site_rpc(
+            "resolve_clip_share",
+            serde_json::json!({"share_id": share.share_id}),
+        )
+        .await;
+        assert_eq!(status, 200, "resolve_clip_share: {page}");
+        assert_eq!(page["game"], "Hearthstone");
+        let text = page.to_string();
+        for id in [&crew_id, &owner_id, &mate_id] {
+            assert!(
+                !text.contains(id.as_str()),
+                "the page data holds an id: {text}"
+            );
+        }
+        let media_url = page["media_url"].as_str().expect("media_url").to_string();
+        let poster_url = page["poster_url"].as_str().expect("poster_url").to_string();
+        assert!(media_url.ends_with(&format!("/shared/{}.mp4", share.share_id)));
+
+        // The copy plays with no credentials and has the short cache.
+        let http = reqwest::Client::new();
+        let get = http.get(&media_url).send().await.expect("GET of the copy");
+        assert_eq!(get.status(), 200);
+        assert_eq!(
+            get.headers()
+                .get("cache-control")
+                .and_then(|v| v.to_str().ok()),
+            Some("public, max-age=300")
+        );
+        assert_eq!(
+            get.bytes().await.expect("copy body").as_ref(),
+            video.as_slice()
+        );
+        assert_eq!(
+            http.get(&poster_url)
+                .send()
+                .await
+                .expect("poster copy")
+                .status(),
+            200
+        );
+
+        // A member with no part in the clip cannot end the link.
+        let refused = other
+            .clip_unshare(&req)
+            .await
+            .expect_err("no part in the clip");
+        assert_eq!(
+            refused.server_token().as_deref(),
+            Some("CLIP_UNSHARE_NOT_ALLOWED")
+        );
+
+        // A report from the page: one open report, however often it comes.
+        for _ in 0..2 {
+            let (status, _) = site_rpc(
+                "report_clip_share",
+                serde_json::json!({"share_id": share.share_id}),
+            )
+            .await;
+            assert_eq!(status, 200);
+        }
+
+        // The clipper takes it down.
+        let ended = owner.clip_unshare(&req).await.expect("clip_unshare");
+        assert_eq!(ended.state, "blocked");
+        let (status, _) = site_rpc(
+            "resolve_clip_share",
+            serde_json::json!({"share_id": share.share_id}),
+        )
+        .await;
+        assert_eq!(status, 404, "the page data of a link that was taken down");
+        assert_eq!(
+            http.get(&media_url).send().await.expect("copy").status(),
+            404
+        );
+        assert_eq!(
+            http.get(&poster_url).send().await.expect("poster").status(),
+            404
+        );
+        let blocked = mate
+            .clip_share(&req)
+            .await
+            .expect_err("a share after a takedown");
+        assert_eq!(
+            blocked.server_token().as_deref(),
+            Some("CLIP_SHARE_BLOCKED")
+        );
+
+        // The crew keeps its clip, with the roster the server kept.
+        let feed = owner.crew_feed(&crew_id, 0).await.expect("crew_feed");
+        let clip = serde_json::to_value(&feed).expect("feed json").to_string();
+        assert!(
+            clip.contains(&clip_id),
+            "the clip is in the feed of the crew"
+        );
+        assert!(clip.contains("\"share_blocked\":true"));
+        assert!(
+            !clip.contains("not-a-member"),
+            "a stranger is not in the roster"
+        );
+
+        for account in [&other, &mate, &owner] {
+            let _ = account.delete_account().await;
+        }
+    });
+}
+
 /// The SQL crew ledger store keeps the store contract on the real tables.
 /// `dev_ledger_selftest` runs the same conformance function that `go test`
 /// runs on the in-memory store (TESTING.md). It writes

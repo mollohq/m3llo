@@ -955,6 +955,32 @@ pub enum Event {
         clip_id: String,
         event_id: String,
     },
+    /// A game clip has a link for people outside the crew (CLIPS.md 16):
+    /// this member made it, or asked for one that was there. `url` is the
+    /// address to copy.
+    ClipLinkReady {
+        crew_id: String,
+        clip_id: String,
+        share_id: String,
+        url: String,
+        /// The user id of the member who made the link. Another member's
+        /// when the clip had a link already.
+        shared_by: String,
+    },
+    /// The link of a game clip ended. `blocked`: it was taken down for good.
+    ClipLinkEnded {
+        crew_id: String,
+        clip_id: String,
+        blocked: bool,
+    },
+    /// `CreateClipLink` or `EndClipLink` failed. `token` is the stable error
+    /// code of the server (`CLIP_SHARE_BLOCKED`), `None` when there was no
+    /// answer.
+    ClipLinkFailed {
+        crew_id: String,
+        clip_id: String,
+        token: Option<String>,
+    },
     /// A chat image is on the bucket. `attachment_id` is the composer's own
     /// id for the pending chip.
     ChatImageUploaded {

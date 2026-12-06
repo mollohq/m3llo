@@ -30,6 +30,9 @@ const (
 	// phase 1b every clip is kept and read (spec 16 section 3.8). The document keeps its cap until it is removed.
 	CrewClipsMaxRetained = 250
 	clipWaveformBytes    = 64
+	// clipMaxParticipants bounds the roster of a clip: who was in the voice
+	// channel of the clipper at the press.
+	clipMaxParticipants = 64
 
 	// An empty clip_type is a voice clip. A game clip is F8 footage
 	// (CLIPS.md 15.8).
@@ -78,6 +81,18 @@ type StoredClip struct {
 	Height    int    `json:"height,omitempty"`
 	HasVoice  bool   `json:"has_voice,omitempty"`
 	PosterURL string `json:"poster_url,omitempty"`
+	// GuestHeard: a browser guest was in the voice channel of the clipper
+	// when the clip was posted. A guest has no account, so no id is kept.
+	GuestHeard bool `json:"guest_heard,omitempty"`
+	// The share of a game clip outside the crew (clip_share.go). ShareID is
+	// set while a link is live. SharedBy is a user id. ShareBlocked: a member
+	// in the clip, an admin or the operator took the link down, and the clip
+	// cannot be shared again.
+	ShareID      string `json:"share_id,omitempty"`
+	SharedBy     string `json:"shared_by,omitempty"`
+	SharedByName string `json:"shared_by_name,omitempty"`
+	SharedAt     int64  `json:"shared_at,omitempty"`
+	ShareBlocked bool   `json:"share_blocked,omitempty"`
 }
 
 type CrewClipsDoc struct {
@@ -277,6 +292,61 @@ func validateClipWaveform(waveform string) string {
 	return ""
 }
 
+// clipRoster is the roster of a clip as it is stored: who was in the voice
+// channel of the clipper at the press. The client sends the list. Only ids of
+// crew members stay, each once, the clipper first, at most
+// clipMaxParticipants. An empty list stays empty: a client from before the
+// roster sends none, and the clip then has an unknown roster. So has a clip
+// whose members could not be read.
+func clipRoster(ctx context.Context, nk runtime.NakamaModule, crewID, clipperID string, sent []string) []string {
+	if len(sent) == 0 {
+		return nil
+	}
+	members, err := crewMembersAmong(ctx, nk, crewID, sent)
+	if err != nil {
+		// Nobody knows who of the list is in the crew. A roster of the
+		// clipper alone would say that nobody else is in the clip, so the
+		// clip gets no roster.
+		return nil
+	}
+	out := []string{clipperID}
+	seen := map[string]bool{clipperID: true}
+	for _, id := range sent {
+		if len(out) == clipMaxParticipants {
+			break
+		}
+		if seen[id] || !members[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+// voiceRoomOfUserHasGuest reports whether the voice channel the user is in
+// holds a browser guest now.
+func voiceRoomOfUserHasGuest(userID string) bool {
+	voiceUserChannelMu.RLock()
+	channelID := voiceUserChannel[userID]
+	voiceUserChannelMu.RUnlock()
+	if channelID == "" {
+		return false
+	}
+	voiceRoomsMu.RLock()
+	defer voiceRoomsMu.RUnlock()
+	room := voiceRooms[channelID]
+	if room == nil {
+		return false
+	}
+	for _, m := range room.Members {
+		if m.IsGuest {
+			return true
+		}
+	}
+	return false
+}
+
 // ---------------------------------------------------------------------------
 // PostClip RPC — store clip metadata in the crew event ledger
 // ---------------------------------------------------------------------------
@@ -370,8 +440,9 @@ func PostClipRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runt
 	}
 
 	username := resolveUsername(ctx, nk, userID)
-	participantNames := make([]string, 0, len(req.Participants))
-	for _, pid := range req.Participants {
+	participants := clipRoster(ctx, nk, req.CrewID, userID, req.Participants)
+	participantNames := make([]string, 0, len(participants))
+	for _, pid := range participants {
 		if n := resolveUsername(ctx, nk, pid); n != "" {
 			participantNames = append(participantNames, n)
 		}
@@ -387,11 +458,12 @@ func PostClipRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runt
 		ClipType:         req.ClipType,
 		ClipperName:      username,
 		DurationSeconds:  req.DurationSeconds,
-		Participants:     req.Participants,
+		Participants:     participants,
 		ParticipantNames: participantNames,
 		Game:             req.Game,
 		LocalPath:        req.LocalPath,
 		Waveform:         req.Waveform,
+		GuestHeard:       voiceRoomOfUserHasGuest(userID),
 	}
 	if req.ClipType == clipTypeGame {
 		clip.Width = req.Width

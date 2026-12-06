@@ -58,8 +58,13 @@ export component GameClipCard inherits Rectangle {
 
     /// The feed card id, for the poster request.
     in property <string> card-id;
+    /// The link of the clip outside the crew (CLIPS.md 16): 0 none,
+    /// 1 shared outside, 2 taken down.
+    in property <int> share-state;
 
     callback play-clicked();
+    /// A press on SHARED OUTSIDE: the share dialog of the clip.
+    callback share-clicked();
 
     // The poster is decoded only while the card is within one band height of
     // the feed's visible band (FeedView); out of it, Rust drops the poster.
@@ -133,7 +138,7 @@ export component GameClipCard inherits Rectangle {
             height: parent.height;
         }
 
-        ClipTag {
+        clip-tag := ClipTag {
             x: root.edge;
             y: root.is-hero ? 14px : 9px;
             unread: root.is-new;
@@ -255,6 +260,48 @@ export component GameClipCard inherits Rectangle {
         mouse-cursor: root.can-play ? pointer : default;
         clicked => { root.play-clicked(); }
     }
+
+    // The link of the clip outside the crew, beside the CLIP tag. It is over
+    // the card touch: a press opens the share dialog, which holds the link
+    // and the way back.
+    if root.share-state == 1: Rectangle {
+        x: Theme.keyline + clip-tag.x + clip-tag.width + 6px;
+        y: Theme.keyline + clip-tag.y;
+        width: shared-chip.width;
+        height: shared-chip.height;
+        shared-chip := MediaChip {
+            x: 0;
+            y: 0;
+            pad-x: root.is-hero ? 10px : 8px;
+            Text {
+                text: @tr("SHARED OUTSIDE");
+                font-family: Theme.font-label;
+                font-weight: Theme.weight-label;
+                font-size: 9px;
+                letter-spacing: 1.4px;
+                color: share-touch.has-hover ? Theme.text-primary : Theme.text-sub;
+            }
+        }
+        share-touch := TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("SHARED OUTSIDE");
+            mouse-cursor: pointer;
+            clicked => { root.share-clicked(); }
+        }
+    }
+    if root.share-state == 2: MediaChip {
+        x: Theme.keyline + clip-tag.x + clip-tag.width + 6px;
+        y: Theme.keyline + clip-tag.y;
+        pad-x: root.is-hero ? 10px : 8px;
+        Text {
+            text: @tr("TAKEN DOWN");
+            font-family: Theme.font-label;
+            font-weight: Theme.weight-label;
+            font-size: 9px;
+            letter-spacing: 1.4px;
+            color: Theme.text-sub;
+        }
+    }
 }
 
 // Headless preview:
@@ -285,6 +332,7 @@ export component Preview inherits Rectangle {
             clipper-hue-index: 2;
             game-name: "Hearthstone";
             duration: "0:31";
+            share-state: 1;
         }
 
         HorizontalLayout {
@@ -301,6 +349,8 @@ export component Preview inherits Rectangle {
                 clipper-hue-index: 4;
                 game-name: "Counter-Strike 2";
                 duration: "0:30";
+                // Shared outside the crew.
+                share-state: 1;
             }
             // Another member's clip, still uploading.
             GameClipCard {
@@ -323,6 +373,8 @@ export component Preview inherits Rectangle {
                 clipper-hue-index: 1;
                 game-name: "Valorant";
                 duration: "0:29";
+                // Its link was taken down.
+                share-state: 2;
             }
         }
     }

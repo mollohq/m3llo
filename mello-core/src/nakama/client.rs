@@ -1777,6 +1777,37 @@ impl NakamaClient {
         Ok(parsed)
     }
 
+    /// Make, or read, the link of a game clip for people outside the crew.
+    pub async fn clip_share(
+        &self,
+        req: &crate::crew_events::ClipShareRequest,
+    ) -> Result<crate::crew_events::ClipShareResponse> {
+        let resp = self.rpc("clip_share", &serde_json::to_value(req)?).await?;
+        Ok(serde_json::from_str(&resp)?)
+    }
+
+    /// End the link of a game clip.
+    pub async fn clip_unshare(
+        &self,
+        req: &crate::crew_events::ClipShareRequest,
+    ) -> Result<crate::crew_events::ClipUnshareResponse> {
+        let resp = self
+            .rpc("clip_unshare", &serde_json::to_value(req)?)
+            .await?;
+        Ok(serde_json::from_str(&resp)?)
+    }
+
+    /// Count one press of a share target on the desktop client.
+    pub async fn clip_share_used(&self, share_id: &str, target: &str) -> Result<()> {
+        let payload = serde_json::json!({
+            "share_id": share_id,
+            "target": target,
+            "client": "desktop",
+        });
+        self.rpc("clip_share_used", &payload).await?;
+        Ok(())
+    }
+
     /// The crew feed with its zones. `history_before` asks for the page of
     /// Crew history whose weeks start before it (zero: the first page).
     pub async fn crew_feed(

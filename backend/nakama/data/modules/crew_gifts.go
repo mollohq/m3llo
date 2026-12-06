@@ -853,11 +853,12 @@ func pushCrewGiftsChanged(ctx context.Context, logger runtime.Logger, nk runtime
 
 const MediaReportsCollection = "media_reports"
 
-// MediaReport is media_reports/{id}: a report of a banner or an emoji, for
+// MediaReport is media_reports/{id}: a report of a banner, an emoji or a
+// shared clip (kind clip, clip_share_site.go: Name is the share id), for
 // the takedown in mello-admin.
 type MediaReport struct {
 	CrewID     string `json:"crew_id"`
-	Kind       string `json:"kind"` // banner | emoji
+	Kind       string `json:"kind"` // banner | emoji | clip
 	Name       string `json:"name,omitempty"`
 	URL        string `json:"url"`
 	ReporterID string `json:"reporter_id,omitempty"`

@@ -1521,6 +1521,17 @@ fn game_clip_fields(
     })
 }
 
+/// The first clip card of the zones that `pick` takes.
+pub(crate) fn clip_card(
+    app: &MainWindow,
+    pick: impl Fn(&FeedCardData) -> bool,
+) -> Option<FeedCardData> {
+    super::zones::cards(&app.get_feed_zones())
+        .into_iter()
+        .map(|(_, c)| c)
+        .find(|c| c.card_type.as_str() == "clip" && pick(c))
+}
+
 /// The game clip card of the zones that plays `path`.
 pub(crate) fn game_clip_card(app: &MainWindow, path: &str) -> Option<FeedCardData> {
     if path.is_empty() {
@@ -1534,6 +1545,66 @@ pub(crate) fn game_clip_card(app: &MainWindow, path: &str) -> Option<FeedCardDat
                 && c.clip_kind.as_str() == "game"
                 && c.clip_path.as_str() == path
         })
+}
+
+/// What a game clip card holds of the link outside the crew (CLIPS.md 16).
+#[derive(Default)]
+struct ClipShareFields {
+    id: String,
+    meta: String,
+    link: String,
+    shared_by_name: String,
+    shared_date: String,
+    view: crate::clip_share::ShareView,
+    people: Vec<crate::ClipSharePerson>,
+    people_more: i32,
+}
+
+fn clip_share_fields(
+    ctx: &AppContext,
+    tr: &crate::Tr<'_>,
+    data: &serde_json::Value,
+    game: &str,
+    ts: i64,
+) -> ClipShareFields {
+    let text = |key: &str| {
+        data.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let day = |ms: i64| {
+        if ms > 0 {
+            crate::l10n_format::day_month_short(tr, crate::l10n_format::civil_day(ms))
+        } else {
+            String::new()
+        }
+    };
+    let view = crate::clip_share::share_view(
+        data,
+        ctx.app.get_user_id().as_str(),
+        crate::clip_share::viewer_role(ctx),
+    );
+    let (people, people_more) = crate::clip_share::people(ctx, data);
+    let clip_day = day(ts);
+    ClipShareFields {
+        id: text("clip_id"),
+        meta: match (game.is_empty(), clip_day.is_empty()) {
+            (false, false) => crate::l10n_format::dot_pair(tr, game, &clip_day),
+            (false, true) => game.to_string(),
+            _ => clip_day,
+        },
+        link: if view.state == 1 {
+            crate::clip_share::link_text(&text("share_id"))
+        } else {
+            String::new()
+        },
+        shared_by_name: text("shared_by_name"),
+        shared_date: day(data.get("shared_at").and_then(|v| v.as_i64()).unwrap_or(0)),
+        view,
+        people,
+        people_more,
+    }
 }
 
 // Build a feed card from a server feed entry. card_type is the server-provided
@@ -1875,6 +1946,12 @@ pub(super) fn build_feed_card(
     let (part1_initials, part1_avatar, part1_has_avatar) = part_slot(1);
     let (part2_initials, part2_avatar, part2_has_avatar) = part_slot(2);
 
+    let clip_share = if game_clip.is_some() {
+        clip_share_fields(ctx, &tr, &data, &game, ts)
+    } else {
+        ClipShareFields::default()
+    };
+
     let (mvp_count, mvp0, mvp1, mvp2) = extract_mvps(&tr, &data, backend_type);
     let (mvp0_av, mvp0_has_av) = resolve_avatar(ctx, &mvp0.3);
     let (mvp1_av, mvp1_has_av) = resolve_avatar(ctx, &mvp1.3);
@@ -2092,6 +2169,17 @@ pub(super) fn build_feed_card(
             .into(),
         clip_uploading: game_clip.as_ref().is_some_and(|g| g.uploading),
         clip_can_play: game_clip.as_ref().is_some_and(|g| g.can_play),
+        clip_id: clip_share.id.into(),
+        clip_meta: clip_share.meta.into(),
+        clip_link: clip_share.link.into(),
+        clip_share_state: clip_share.view.state,
+        clip_shared_by_me: clip_share.view.shared_by_me,
+        clip_shared_by_name: clip_share.shared_by_name.into(),
+        clip_shared_date: clip_share.shared_date.into(),
+        clip_can_share: clip_share.view.can_share,
+        clip_end_action: clip_share.view.end_action,
+        clip_people: crate::clip_share::people_model(clip_share.people),
+        clip_people_more: clip_share.people_more,
         snapshot_poster_ready: false,
         snapshot_error: false,
         snapshot_playback_index: 0,
@@ -2164,6 +2252,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                     duration_seconds: duration_seconds as f64,
                     local_path: path.clone(),
                     waveform: waveform.clone(),
+                    participants: crate::clip_share::voice_roster(ctx),
                 });
                 let _ = ctx.cmd_tx.send(Command::UploadClip {
                     crew_id,
@@ -2214,6 +2303,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 }
             }
             super::zones::refresh(ctx);
+            crate::clip_share::feed_loaded(ctx);
             super::quests::refresh_emoji_gift(ctx);
             ctx.app.set_feed_clip_count(clip_count);
 

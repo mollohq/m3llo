@@ -470,6 +470,37 @@ fn is_zero(v: &u32) -> bool {
     *v == 0
 }
 
+/// `clip_share` and `clip_unshare`: one game clip of a crew (CLIPS.md 16).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClipShareRequest {
+    pub crew_id: String,
+    pub clip_id: String,
+}
+
+/// The link of a shared clip.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClipShareResponse {
+    #[serde(default)]
+    pub share_id: String,
+    /// The address of the clip page.
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub shared_by: String,
+    #[serde(default)]
+    pub shared_at: i64,
+}
+
+/// `state` is `off` (the link stopped, the clip can be shared again) or
+/// `blocked` (taken down for good).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClipUnshareResponse {
+    #[serde(default)]
+    pub success: bool,
+    #[serde(default)]
+    pub state: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PostClipResponse {
     #[serde(default)]

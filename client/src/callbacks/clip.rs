@@ -75,6 +75,7 @@ pub fn wire(ctx: &AppContext) {
     });
 
     crate::game_clip_player::wire(ctx);
+    crate::clip_share::wire(ctx);
 
     let cmd = ctx.cmd_tx.clone();
     // A strong `AppContext`: the clip player opens the presenter with it.

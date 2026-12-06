@@ -29,6 +29,10 @@ type fakeGuestNk struct {
 	reads map[string]int
 	// failReads makes a read of this collection fail.
 	failReads string
+	// failWrites makes a write of this collection fail.
+	failWrites string
+	// failMembers makes GroupUsersList fail.
+	failMembers bool
 	// userReads counts the calls of UsersGetId.
 	userReads int
 	// memberPage, when above zero, is the size of the first page of
@@ -98,6 +102,9 @@ func (f *fakeGuestNk) StorageWrite(_ context.Context, writes []*runtime.StorageW
 	defer f.mu.Unlock()
 	acks := make([]*api.StorageObjectAck, 0, len(writes))
 	for _, w := range writes {
+		if f.failWrites != "" && w.Collection == f.failWrites {
+			return nil, errors.New("storage write failed")
+		}
 		f.storage[fakeStorageKey(w.Collection, w.Key, w.UserID)] = w.Value
 		f.perms[fakeStorageKey(w.Collection, w.Key, w.UserID)] = [2]int{w.PermissionRead, w.PermissionWrite}
 		acks = append(acks, &api.StorageObjectAck{Collection: w.Collection, Key: w.Key, UserId: w.UserID})
@@ -116,6 +123,9 @@ func (f *fakeGuestNk) GroupsGetId(_ context.Context, ids []string) ([]*api.Group
 }
 
 func (f *fakeGuestNk) GroupUsersList(_ context.Context, id string, _ int, _ *int, _ string) ([]*api.GroupUserList_GroupUser, string, error) {
+	if f.failMembers {
+		return nil, "", errors.New("member read failed")
+	}
 	if f.memberPage > 0 && len(f.members[id]) > f.memberPage {
 		return f.members[id][:f.memberPage], "next-page", nil
 	}

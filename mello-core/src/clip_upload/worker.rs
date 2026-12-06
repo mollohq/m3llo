@@ -164,7 +164,7 @@ impl<B: Backend, S: Storage> Uploader<B, S> {
             clip_id: c.clip_id.clone(),
             clip_type: "game".into(),
             duration_seconds: c.duration_seconds,
-            participants: Vec::new(),
+            participants: c.participants.clone(),
             game: c.game.clone(),
             local_path: c.mp4_path.clone(),
             waveform: String::new(),
@@ -572,6 +572,8 @@ mod tests {
     #[derive(Default)]
     struct FakeBackend {
         calls: RefCell<Vec<String>>,
+        /// The `participants` of each `post_clip`.
+        rosters: RefCell<Vec<Vec<String>>>,
         post: RefCell<VecDeque<Result<PostClipResponse, Failure>>>,
         upload_ids: RefCell<VecDeque<String>>,
         parts: u32,
@@ -592,6 +594,7 @@ mod tests {
                 "post {} {}x{} voice={}",
                 req.clip_type, req.width, req.height, req.has_voice
             ));
+            self.rosters.borrow_mut().push(req.participants.clone());
             self.post
                 .borrow_mut()
                 .pop_front()
@@ -748,6 +751,23 @@ mod tests {
             events.try_recv(),
             Ok(Event::ClipPosted { event_id, .. }) if event_id == "evt"
         ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // The roster is taken at the clip key and waits in the queue with the
+    // clip, so a clip that goes up later still names who was in voice.
+    #[test]
+    fn the_post_carries_the_roster_of_the_clip() {
+        let (dir, mut c) = files("roster");
+        c.participants = vec!["me".into(), "mate".into()];
+        let backend = FakeBackend::with_parts(1);
+        let storage = FakeStorage::default();
+        let (mut up, _events) = uploader(&backend, &storage, None);
+        assert_eq!(run_clip(&mut up, &mut c), Step::Finished("media".into()));
+        assert_eq!(
+            *backend.rosters.borrow(),
+            vec![vec!["me".to_string(), "mate".to_string()]]
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

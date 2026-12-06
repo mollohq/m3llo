@@ -1,0 +1,592 @@
+import { Theme, MelloTextInput } from "../theme.slint";
+import { CutShape, CutButton, CutCard, CutMask } from "cut.slint";
+import { UserAvatar } from "avatar.slint";
+import { ClipSharePerson } from "../types.slint";
+export { ClipSharePerson }
+
+// ============================================================
+//  Sharing a game clip outside the crew (CLIPS.md 16): the share dialog
+//  and the corner toast for a member who is in a shared clip.
+//
+//  The dialog is the user's own action, so it sits on a scrim, as the
+//  invite dialog does. The toast comes from another member's action: it has
+//  no scrim and takes no focus.
+// ============================================================
+
+export global ClipShareUi {
+    // ---- the dialog ----
+    in-out property <bool> open: false;
+    in-out property <string> crew-id;
+    in-out property <string> clip-id;
+    in-out property <image> poster;
+    in-out property <bool> has-poster;
+    in-out property <string> clipper-name;
+    /// "Counter-Strike 2 · 3 Dec"
+    in-out property <string> meta;
+    /// "0:31"
+    in-out property <string> length;
+    /// Who is in the clip, the first three. Empty for a clip with no roster.
+    in-out property <[ClipSharePerson]> in-clip;
+    /// How many more are in the clip than `in-clip` shows.
+    in-out property <int> in-clip-more;
+    /// "m3llo.app/c/k7Qm2xVd". Empty: the clip has no link yet.
+    in-out property <string> link;
+    /// A call to the server runs.
+    in-out property <bool> busy;
+    in-out property <bool> copied;
+    in-out property <bool> shared-by-me;
+    in-out property <string> shared-by-name;
+    /// "3 Dec"
+    in-out property <string> shared-date;
+    /// The way back for this member: 0 none, 1 stop sharing, 2 take it down.
+    in-out property <int> end-action;
+    /// TAKE IT DOWN was pressed once: the next press ends the link for good.
+    in-out property <bool> end-armed;
+    /// The link was taken down: the clip cannot be shared again.
+    in-out property <bool> blocked;
+    in-out property <string> error;
+    callback copy-link();
+    callback end-link();
+    callback close();
+    /// A press on the share state of a clip card, or SHARE in the player:
+    /// Rust opens the dialog for the clip of this feed card.
+    callback open-for(/* card-id */ string);
+
+    // ---- the toast ----
+    in-out property <bool> toast-open: false;
+    in-out property <ClipSharePerson> toast-sharer;
+    in-out property <string> toast-clip-id;
+    callback toast-view();
+    callback toast-dismissed();
+}
+
+/// A label in the 600 register.
+component ShareLabel inherits Text {
+    font-family: Theme.font-label;
+    font-weight: Theme.weight-label;
+    letter-spacing: Theme.track-label;
+    font-size: 9.5px;
+    color: Theme.text-secondary;
+    vertical-alignment: center;
+}
+
+/// An action with no fill: a label that lights up under the pointer.
+component TextAction inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    width: label.preferred-width;
+    height: 20px;
+    label := ShareLabel {
+        text: root.text;
+        color: touch.has-hover ? Theme.text-primary : Theme.text-sub;
+    }
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: root.text;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ClipShareDialog inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: Theme.scrim;
+
+    revert-timer := Timer {
+        interval: 3s;
+        running: false;
+        triggered => {
+            ClipShareUi.copied = false;
+            self.running = false;
+        }
+    }
+
+    // The revert follows the state: Rust sets `copied` after the clipboard
+    // write succeeds.
+    property <bool> copied: ClipShareUi.copied;
+    changed copied => {
+        revert-timer.running = false;
+        revert-timer.running = root.copied;
+    }
+
+    init => {
+        key-scope.focus();
+    }
+
+    key-scope := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                ClipShareUi.close();
+                accept
+            } else {
+                reject
+            }
+        }
+
+        TouchArea {
+            // a11y: none (backdrop: a click outside the dialog closes it)
+            clicked => { ClipShareUi.close(); }
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 400px;
+            height: inner.preferred-height;
+            background: transparent;
+
+            CutShape {
+                width: parent.width;
+                height: parent.height;
+                n: Theme.notch;
+                fill: Theme.graphic-light;
+            }
+            CutShape {
+                width: parent.width;
+                height: parent.height;
+                n: Theme.notch;
+                inset: Theme.keyline;
+                fill: Theme.surface;
+            }
+
+            TouchArea {
+                // a11y: none (input blocker: stops clicks reaching the backdrop)
+            }
+
+            inner := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+
+                HorizontalLayout {
+                    height: 24px;
+                    // Clear of the cut corner of the card.
+                    padding-right: 10px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: @tr("Share clip");
+                        font-family: Theme.font-display;
+                        font-size: Theme.font-xl;
+                        font-weight: Theme.weight-display-bold;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 24px;
+                        Image {
+                            source: @image-url("../icons/x.svg");
+                            width: 14px;
+                            height: 14px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            colorize: close-touch.has-hover ? Theme.text-primary : Theme.text-secondary;
+                        }
+                        close-touch := TouchArea {
+                            accessible-role: button;
+                            accessible-label: @tr("Close");
+                            mouse-cursor: pointer;
+                            clicked => { ClipShareUi.close(); }
+                        }
+                    }
+                }
+
+                // The clip: its poster, who clipped it, what and when.
+                HorizontalLayout {
+                    height: 68px;
+                    spacing: 14px;
+                    Rectangle {
+                        width: 120px;
+                        background: Theme.media-ground;
+                        clip: true;
+                        if ClipShareUi.has-poster: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: ClipShareUi.poster;
+                            image-fit: cover;
+                        }
+                        CutMask {
+                            width: parent.width;
+                            height: parent.height;
+                            n: 10px;
+                            fill: Theme.surface;
+                        }
+                        if ClipShareUi.length != "": Rectangle {
+                            x: parent.width - self.width - 6px;
+                            y: parent.height - self.height - 6px;
+                            width: length-text.preferred-width + 10px;
+                            height: 16px;
+                            background: #000000B8;
+                            length-text := Text {
+                                text: ClipShareUi.length;
+                                font-family: Theme.font-display;
+                                font-weight: Theme.weight-display-bold;
+                                font-size: 10px;
+                                color: Theme.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: ClipShareUi.clipper-name;
+                            font-family: Theme.font-display;
+                            font-weight: Theme.weight-display;
+                            font-size: 16px;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+                        // A game name and a date are data, so the label
+                        // register may set their case.
+                        ShareLabel {
+                            text: ClipShareUi.meta.to-uppercase();
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                if ClipShareUi.in-clip.length > 0: VerticalLayout {
+                    spacing: 8px;
+                    ShareLabel {
+                        height: 12px;
+                        text: @tr("IN THIS CLIP");
+                    }
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 14px;
+                        alignment: start;
+                        for p in ClipShareUi.in-clip: HorizontalLayout {
+                            spacing: 6px;
+                            cross-axis-alignment: center;
+                            UserAvatar {
+                                user-id: p.id;
+                                size: 22px;
+                                initials: p.initials;
+                                color-index: p.color-index;
+                                avatar: p.avatar;
+                                has-avatar: p.has-avatar;
+                                bg-color: Theme.surface;
+                            }
+                            Text {
+                                text: p.name;
+                                max-width: 84px;
+                                font-family: Theme.font-display;
+                                font-weight: Theme.weight-display;
+                                font-size: 13px;
+                                color: Theme.text-primary;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                        }
+                        if ClipShareUi.in-clip-more > 0: Text {
+                            text: "+" + ClipShareUi.in-clip-more;
+                            font-family: Theme.font-display;
+                            font-weight: Theme.weight-display;
+                            font-size: 13px;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                if ClipShareUi.blocked: Text {
+                    text: @tr("This link was taken down. The clip stays in the crew.");
+                    font-family: Theme.font-body;
+                    font-weight: Theme.weight-sentence;
+                    font-size: Theme.font-md;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+
+                if !ClipShareUi.blocked: VerticalLayout {
+                    spacing: 12px;
+
+                    // The one line of the dialog: a small warning.
+                    HorizontalLayout {
+                        height: 16px;
+                        spacing: 6px;
+                        cross-axis-alignment: center;
+                        Image {
+                            source: @image-url("../icons/info.svg");
+                            width: 12px;
+                            height: 12px;
+                            colorize: Theme.text-secondary;
+                        }
+                        Text {
+                            text: @tr("Anyone with the link can watch it");
+                            font-family: Theme.font-body;
+                            font-weight: Theme.weight-sentence;
+                            font-size: Theme.font-sm;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        height: 40px;
+                        spacing: 8px;
+
+                        if ClipShareUi.link != "": Rectangle {
+                            horizontal-stretch: 1;
+                            background: Theme.bg-app;
+                            MelloTextInput {
+                                accessible-label: @tr("Clip link");
+                                x: 12px;
+                                width: parent.width - 24px;
+                                text: ClipShareUi.link;
+                                font-family: Theme.font-mono;
+                                font-size: 12px;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                                read-only: true;
+                                single-line: true;
+                            }
+                        }
+
+                        // Copying is an action, not a commit, so it is white.
+                        // Once copied the button turns to its outline.
+                        CutButton {
+                            horizontal-stretch: ClipShareUi.link != "" ? 0 : 1;
+                            min-width: max(120px, copy-row.preferred-width + 2 * Theme.spacing-md);
+                            fill-color: ClipShareUi.busy ? Theme.graphic-med
+                                : copy-touch.has-hover ? Theme.action-press : Theme.action;
+                            outlined: ClipShareUi.copied;
+                            line-color: Theme.action-line;
+                            surface-color: Theme.surface;
+
+                            copy-row := HorizontalLayout {
+                                alignment: center;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+                                Image {
+                                    source: @image-url("../icons/link.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: ClipShareUi.copied ? Theme.text-primary : Theme.on-action;
+                                }
+                                Text {
+                                    font-family: Theme.font-display;
+                                    text: ClipShareUi.copied ? @tr("Copied") : @tr("Copy link");
+                                    font-size: Theme.font-md;
+                                    font-weight: Theme.weight-display;
+                                    color: ClipShareUi.copied ? Theme.text-primary : Theme.on-action;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            copy-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: @tr("Copy link");
+                                accessible-enabled: !ClipShareUi.busy;
+                                enabled: !ClipShareUi.busy;
+                                mouse-cursor: pointer;
+                                clicked => { ClipShareUi.copy-link(); }
+                            }
+                        }
+                    }
+
+                    if ClipShareUi.link != "": HorizontalLayout {
+                        height: 20px;
+                        ShareLabel {
+                            horizontal-stretch: 1;
+                            // A name and a date are data, so the label
+                            // register may set their case.
+                            text: (ClipShareUi.shared-by-me
+                                ? @tr("SHARED BY YOU")
+                                : ClipShareUi.shared-by-name == "" ? @tr("SHARED")
+                                : @tr("SHARED BY {}", ClipShareUi.shared-by-name.to-uppercase()))
+                                + (ClipShareUi.shared-date != "" ? " · " + ClipShareUi.shared-date.to-uppercase() : "");
+                            overflow: elide;
+                        }
+                        if ClipShareUi.end-action == 1: TextAction {
+                            text: @tr("STOP SHARING");
+                            clicked => { ClipShareUi.end-link(); }
+                        }
+                        if ClipShareUi.end-action == 2: TextAction {
+                            text: ClipShareUi.end-armed ? @tr("SURE? TAKE IT DOWN") : @tr("TAKE IT DOWN");
+                            clicked => { ClipShareUi.end-link(); }
+                        }
+                    }
+                }
+
+                if ClipShareUi.error != "": Text {
+                    text: ClipShareUi.error;
+                    font-family: Theme.font-body;
+                    font-weight: Theme.weight-sentence;
+                    font-size: Theme.font-sm;
+                    color: Theme.live;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+/// The toast in the top right corner of the window for a member who is in a
+/// clip that another member shared. No scrim, no focus scope: the window
+/// under it keeps working. It closes by itself.
+export component ClipSharedToast inherits CutCard {
+    width: 330px;
+    fill-color: Theme.raised;
+    line-color: Theme.graphic-med;
+
+    Timer {
+        interval: 12s;
+        running: true;
+        triggered => { ClipShareUi.toast-dismissed(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        // Clear of the cut corner.
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 10px;
+        cross-axis-alignment: center;
+
+        UserAvatar {
+            user-id: ClipShareUi.toast-sharer.id;
+            size: 26px;
+            initials: ClipShareUi.toast-sharer.initials;
+            color-index: ClipShareUi.toast-sharer.color-index;
+            avatar: ClipShareUi.toast-sharer.avatar;
+            has-avatar: ClipShareUi.toast-sharer.has-avatar;
+            bg-color: Theme.raised;
+        }
+        Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: @tr("{} shared a clip you're in", ClipShareUi.toast-sharer.name);
+            font-family: Theme.font-body;
+            font-weight: Theme.weight-sentence;
+            font-size: Theme.font-md;
+            color: Theme.text-primary;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+        CutButton {
+            width: max(56px, view-label.preferred-width + 24px);
+            height: 28px;
+            notch: 6px;
+            outlined: true;
+            line-color: view-touch.has-hover ? Theme.action : Theme.action-line;
+            surface-color: Theme.raised;
+            view-label := Text {
+                text: @tr("View");
+                font-family: Theme.font-display;
+                font-weight: Theme.weight-display;
+                font-size: 12px;
+                color: Theme.text-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            view-touch := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("View");
+                mouse-cursor: pointer;
+                clicked => { ClipShareUi.toast-view(); }
+            }
+        }
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            Image {
+                source: @image-url("../icons/x.svg");
+                width: 12px;
+                height: 12px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                colorize: toast-close.has-hover ? Theme.text-primary : Theme.text-secondary;
+            }
+            toast-close := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("Close");
+                mouse-cursor: pointer;
+                clicked => { ClipShareUi.toast-dismissed(); }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------- previews
+//   slint-viewer --screenshot out.png --component PreviewNew \
+//     client/ui/components/clip_share.slint
+
+component PreviewStage inherits Rectangle {
+    width: 900px;
+    height: 560px;
+    background: Theme.bg-app;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: @image-url("../previews/fixtures/stream-sample-1.png");
+        image-fit: cover;
+    }
+    function fill() {
+        ClipShareUi.poster = @image-url("../previews/fixtures/stream-sample-1.png");
+        ClipShareUi.has-poster = true;
+        ClipShareUi.clipper-name = "ostkatt";
+        ClipShareUi.meta = "Counter-Strike 2 · 3 Dec";
+        ClipShareUi.length = "0:31";
+        ClipShareUi.in-clip = [
+            { id: "a", name: "ostkatt", initials: "O", color-index: 0 },
+            { id: "b", name: "b0bben", initials: "B", color-index: 2 },
+            { id: "c", name: "fragshifu", initials: "F", color-index: 3 },
+        ];
+    }
+    init => { self.fill(); }
+    ClipShareDialog { }
+}
+
+/// The first open: no link yet.
+export component PreviewNew inherits PreviewStage { }
+
+/// The clip is shared, by this member.
+export component PreviewShared inherits PreviewStage {
+    init => {
+        ClipShareUi.link = "m3llo.app/c/k7Qm2xVd";
+        ClipShareUi.copied = true;
+        ClipShareUi.shared-by-me = true;
+        ClipShareUi.shared-date = "3 Dec";
+        ClipShareUi.end-action = 1;
+    }
+}
+
+/// The clip is shared by another member, and this member is in it. A crew
+/// of many in the clip.
+export component PreviewInClip inherits PreviewStage {
+    init => {
+        ClipShareUi.link = "m3llo.app/c/k7Qm2xVd";
+        ClipShareUi.shared-by-name = "b0bben";
+        ClipShareUi.shared-date = "3 Dec";
+        ClipShareUi.end-action = 2;
+        ClipShareUi.in-clip-more = 4;
+    }
+}
+
+/// The link was taken down.
+export component PreviewBlocked inherits PreviewStage {
+    init => {
+        ClipShareUi.blocked = true;
+    }
+}
+
+export component PreviewToast inherits Rectangle {
+    width: 900px;
+    height: 240px;
+    background: Theme.bg-app;
+    init => {
+        ClipShareUi.toast-sharer = { id: "b", name: "b0bben", initials: "B", color-index: 2 };
+    }
+    ClipSharedToast {
+        x: parent.width - self.width - 16px;
+        y: 16px;
+        height: self.preferred-height;
+    }
+}

@@ -6,6 +6,7 @@ import { FeedCardData, FeedView, StreamCardData, YouStripData } from "../types.s
 import { ActiveStreamsPanel, StreamCardSize } from "./active_streams_panel.slint";
 import { SessionPreviewCard } from "./session_preview_card.slint";
 import { GameClipCard } from "./game_clip_card.slint";
+import { ClipShareUi } from "../components/clip_share.slint";
 import { BeltHero, TitleChip, H2hHue } from "../components/head2head.slint";
 import { QuestCard } from "../components/feed_quests.slint";
 import { FeedBoard, PeopleZone, StageOwnBelts, MostInstalledCard, BoardDormantStrip, ZonesData, HistoryWeek, BoardShell, Kicker } from "../components/feed_board.slint";
@@ -1857,6 +1858,8 @@ component FeedSlot inherits Rectangle {
         game-name: card.game-name;
         duration: card.duration;
         play-clicked => { root.play-clicked(card.clip-path); }
+        share-state: card.clip-share-state;
+        share-clicked => { ClipShareUi.open-for(card.id); }
     }
     if card.card-type == "clip" && card.clip-kind != "game": ClipCard {
         width: parent.width; height: parent.height; card: root.card;

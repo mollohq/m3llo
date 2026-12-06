@@ -15,6 +15,70 @@ msgstr ""
 msgid "Choose avatar"
 msgstr ""
 
+#: client/ui/components/clip_share.slint
+msgid "Share clip"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "Close"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "IN THIS CLIP"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "This link was taken down. The clip stays in the crew."
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "Anyone with the link can watch it"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "Clip link"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "Copied"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "Copy link"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "SHARED BY YOU"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "SHARED"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "SHARED BY {}"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "STOP SHARING"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "SURE? TAKE IT DOWN"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "TAKE IT DOWN"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "{} shared a clip you're in"
+msgstr ""
+
+#: client/ui/components/clip_share.slint
+msgid "View"
+msgstr ""
+
 #: client/ui/components/clip_wave.slint
 msgid "Pause"
 msgstr ""
@@ -345,10 +409,6 @@ msgstr ""
 
 #: client/ui/components/looking_to_play.slint
 msgid "No one this time"
-msgstr ""
-
-#: client/ui/components/looking_to_play.slint
-msgid "Close"
 msgstr ""
 
 #. The client does not know the name of the asker.
@@ -881,6 +941,10 @@ msgstr ""
 
 #: client/ui/panels/chat_panel.slint
 msgid "Send"
+msgstr ""
+
+#: client/ui/panels/clip_player_view.slint
+msgid "SHARE"
 msgstr ""
 
 #: client/ui/panels/clip_player_view.slint
@@ -1681,6 +1745,14 @@ msgstr ""
 msgid "Play the game clip of {}"
 msgstr ""
 
+#: client/ui/panels/game_clip_card.slint
+msgid "SHARED OUTSIDE"
+msgstr ""
+
+#: client/ui/panels/game_clip_card.slint
+msgid "TAKEN DOWN"
+msgstr ""
+
 #: client/ui/panels/image_viewer.slint
 msgid "Previous image"
 msgstr ""
@@ -1747,14 +1819,6 @@ msgstr ""
 
 #: client/ui/panels/invite_share_modal.slint
 msgid "Invite link"
-msgstr ""
-
-#: client/ui/panels/invite_share_modal.slint
-msgid "Copied"
-msgstr ""
-
-#: client/ui/panels/invite_share_modal.slint
-msgid "Copy link"
 msgstr ""
 
 #: client/ui/panels/invite_welcome.slint
@@ -4664,6 +4728,26 @@ msgstr ""
 #. The server did not answer a gift change.
 #: client/ui/tr.slint
 msgid "The server did not answer."
+msgstr ""
+
+#. The link of the clip was taken down, so the clip gets no new link.
+#: client/ui/tr.slint
+msgid "This link was taken down. The clip can't be shared again."
+msgstr ""
+
+#. who clipped it can share it.
+#: client/ui/tr.slint
+msgid "Only the one who clipped it can share this one."
+msgstr ""
+
+#. The video of the clip is not on the server yet.
+#: client/ui/tr.slint
+msgid "This clip is still uploading."
+msgstr ""
+
+#. The member did not share the clip, is not in it and is not an admin.
+#: client/ui/tr.slint
+msgid "You can't take this link down."
 msgstr ""
 
 #. old server that sends no code.

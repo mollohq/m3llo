@@ -305,6 +305,11 @@ func scrubClipForUser(c StoredClip, who scrubWho) (out StoredClip, drop bool) {
 	if changed {
 		c.Participants, c.ParticipantNames = ids, names
 	}
+	// The member who shared the clip outside the crew. The share itself is
+	// the work of scrubClipShares.
+	if c.SharedBy == who.UserID {
+		c.SharedBy, c.SharedByName = "", ""
+	}
 	return c, false
 }
 

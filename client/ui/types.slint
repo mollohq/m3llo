@@ -363,6 +363,16 @@ export struct LiveSessionData {
     has-poster: bool,
 }
 
+/// A person in the share dialog of a clip and in its toast (CLIPS.md 16).
+export struct ClipSharePerson {
+    id: string,
+    name: string,
+    initials: string,
+    color-index: int,
+    avatar: image,
+    has-avatar: bool,
+}
+
 export struct FeedCardData {
     id: string,
     card-type: string,
@@ -426,6 +436,25 @@ export struct FeedCardData {
     clip-uploading: bool,
     // The video is up, or this PC has the clip file.
     clip-can-play: bool,
+    // The link of a game clip for people outside the crew (CLIPS.md 16).
+    clip-id: string,
+    // "Counter-Strike 2 · 3 Dec": the game and the day of the clip.
+    clip-meta: string,
+    // "m3llo.app/c/k7Qm2xVd", or "" with no link.
+    clip-link: string,
+    // 0: no link. 1: shared outside. 2: the link was taken down for good.
+    clip-share-state: int,
+    clip-shared-by-me: bool,
+    clip-shared-by-name: string,
+    // "3 Dec"
+    clip-shared-date: string,
+    // The viewer may open the share dialog of the clip.
+    clip-can-share: bool,
+    // The way back for the viewer: 0 none, 1 stop sharing, 2 take it down.
+    clip-end-action: int,
+    // Who is in the clip, the first three, and how many more.
+    clip-people: [ClipSharePerson],
+    clip-people-more: int,
   // Normalized 0.0–1.0 peak buckets (64 entries); empty when unknown.
     waveform: [float],
     duration-ms: int,

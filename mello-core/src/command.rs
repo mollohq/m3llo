@@ -568,6 +568,10 @@ pub enum Command {
         height: u32,
         #[serde(default)]
         game_name: String,
+        /// Who was in the voice channel at the clip key, the clipper too:
+        /// user ids. The server keeps the crew members of it.
+        #[serde(default)]
+        participants: Vec<String>,
     },
     PostClip {
         crew_id: String,
@@ -577,6 +581,27 @@ pub enum Command {
         local_path: String,
         #[serde(default)]
         waveform: String,
+        /// As `ShareGameClip::participants`.
+        #[serde(default)]
+        participants: Vec<String>,
+    },
+    /// Make the link that shows a game clip to people outside the crew
+    /// (CLIPS.md 16). A clip that has a link answers with it.
+    CreateClipLink {
+        crew_id: String,
+        clip_id: String,
+    },
+    /// End the link of a game clip. The server decides what it is: the
+    /// member who shared the clip stops it, a member in the clip or an admin
+    /// takes it down for good.
+    EndClipLink {
+        crew_id: String,
+        clip_id: String,
+    },
+    /// Count one press of a share target (`copy`), for the funnel.
+    ClipLinkUsed {
+        share_id: String,
+        target: String,
     },
     UploadClip {
         crew_id: String,

@@ -153,6 +153,10 @@ func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sq
 	for i := range reports {
 		r := &reports[i]
 		r.CrewName = names[r.CrewID]
+		if r.Kind == mediaReportKindClip {
+			r.Live = clipShareIsLive(ctx, nk, r.Name)
+			continue
+		}
 		r.Live = mediaLive(profiles[r.CrewID], emoji[r.CrewID], r.MediaReport)
 	}
 	out, _ := json.Marshal(map[string]interface{}{"reports": reports})
@@ -238,6 +242,20 @@ func AdminMediaTakedownRPC(ctx context.Context, logger runtime.Logger, db *sql.D
 
 	key := ""
 	switch r.Kind {
+	case mediaReportKindClip:
+		// A reported clip share: the link ends for good and the copies go.
+		// The crew keeps the clip.
+		ended, cerr := endClipShare(ctx, logger, nk, r.Name, clipShareBlocked, clipShareEndReported, "")
+		if cerr != nil {
+			logger.Error("admin_media_takedown: %v", cerr)
+			return "", runtime.NewError("takedown failed", 13)
+		}
+		removed := ended != nil && ended.EndReason == clipShareEndReported
+		closed := closeMediaReports(ctx, logger, nk, req.ReportID, *r, "taken_down", req)
+		logger.Info("admin_media_takedown: report=%s crew=%s kind=%s removed=%v closed=%d actor=%s",
+			req.ReportID, r.CrewID, r.Kind, removed, closed, req.Actor)
+		out, _ := json.Marshal(map[string]interface{}{"removed": removed, "closed": closed})
+		return string(out), nil
 	case "banner":
 		_, err = updateCrewProfile(ctx, nk, r.CrewID, func(p *CrewProfile) error {
 			key = ""

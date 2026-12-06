@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { CutButtonShape } from "../components/cut.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { VideoRect } from "../types.slint";
+import { ClipShareUi } from "../components/clip_share.slint";
 
 // ============================================================
 //  The game clip player (CLIPS.md 15.9): the clip over the whole
@@ -29,6 +30,10 @@ export global ClipPlayerUi {
     /// macOS and Linux: the frame on screen (the client's frame timer). On
     /// Windows the native presenter shows the clip and this stays empty.
     in-out property <image> frame;
+    /// The feed card of the clip, for the share dialog.
+    in-out property <string> card-id;
+    /// The viewer may open the share dialog of the clip (CLIPS.md 16).
+    in-out property <bool> can-share;
     callback toggle-pause();
     callback seek-ms(int);
     callback close();
@@ -64,6 +69,47 @@ component PlayerButton inherits Rectangle {
     touch := TouchArea {
         accessible-role: button;
         accessible-label: root.label;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// SHARE in the bar of the player: the button shape with the link mark and
+/// its word.
+component ShareButton inherits Rectangle {
+    callback clicked();
+    width: row.preferred-width + 24px;
+    height: 36px;
+    CutButtonShape {
+        width: parent.width;
+        height: parent.height;
+        n: 6px;
+        fill: touch.has-hover ? Theme.graphic-med : Theme.card-bg;
+    }
+    row := HorizontalLayout {
+        x: 12px;
+        width: self.preferred-width;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        Image {
+            source: @image-url("../icons/link.svg");
+            colorize: Theme.text-primary;
+            width: 14px;
+            height: 14px;
+        }
+        Text {
+            text: @tr("SHARE");
+            font-family: Theme.font-label;
+            font-weight: Theme.weight-label;
+            font-size: 10px;
+            letter-spacing: Theme.track-label;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: @tr("SHARE");
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -251,6 +297,10 @@ export component ExpandedClipPlayer inherits Rectangle {
                     color: Theme.text-sub;
                     vertical-alignment: center;
                 }
+                // The link for people outside the crew.
+                if ClipPlayerUi.can-share: ShareButton {
+                    clicked => { ClipShareUi.open-for(ClipPlayerUi.card-id); }
+                }
             }
         }
     }
@@ -269,6 +319,7 @@ export component Preview inherits Rectangle {
         ClipPlayerUi.position-ms = 7000;
         ClipPlayerUi.duration-ms = 31000;
         ClipPlayerUi.frame = @image-url("../previews/fixtures/stream-sample-1.png");
+        ClipPlayerUi.can-share = true;
     }
     ExpandedClipPlayer {
         width: parent.width;

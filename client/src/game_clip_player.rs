@@ -24,6 +24,8 @@ pub(crate) fn open(ctx: &AppContext, card: &FeedCardData) {
     ui.set_clipper_initials(card.actor_initials.clone());
     ui.set_clipper_hue_index(card.actor_hue_index);
     ui.set_game_name(card.game_name.clone());
+    ui.set_card_id(card.id.clone());
+    ui.set_can_share(card.clip_can_share);
     ui.set_position_ms(0);
     ui.set_duration_ms(card.duration_ms);
     ui.set_paused(false);

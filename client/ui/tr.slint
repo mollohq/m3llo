@@ -1213,6 +1213,18 @@ export global Tr {
     //     code from the server (NAME_TAKEN). Rust maps each code to one
     //     member (src/callbacks/quests.rs, src/handlers/games.rs). ---
 
+    // --- The link of a game clip outside the crew (src/clip_share.rs) ---
+
+    /// The link of the clip was taken down, so the clip gets no new link.
+    out property <string> clip-share-error-blocked: @tr("This link was taken down. The clip can't be shared again.");
+    /// The clip is from before clips kept who was in voice: only the member
+    /// who clipped it can share it.
+    out property <string> clip-share-error-clipper-only: @tr("Only the one who clipped it can share this one.");
+    /// The video of the clip is not on the server yet.
+    out property <string> clip-share-error-not-ready: @tr("This clip is still uploading.");
+    /// The member did not share the clip, is not in it and is not an admin.
+    out property <string> clip-share-error-not-yours: @tr("You can't take this link down.");
+
     /// A server error with no message of its own: an unknown code, or an
     /// old server that sends no code.
     out property <string> server-error-generic: @tr("Something went wrong. Try again.");
