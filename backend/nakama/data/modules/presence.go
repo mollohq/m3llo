@@ -338,6 +338,14 @@ func HasActiveSessions(userID string) bool {
 	return sessionCounts[userID] > 0
 }
 
+// onlineUserCount is the number of users with at least one connected
+// WebSocket session on this node. A user with two sessions counts once.
+func onlineUserCount() int {
+	sessionCountsMu.Lock()
+	defer sessionCountsMu.Unlock()
+	return len(sessionCounts)
+}
+
 func registerSessionEnd(userID string) int {
 	sessionCountsMu.Lock()
 	defer sessionCountsMu.Unlock()

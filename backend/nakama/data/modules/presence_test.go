@@ -56,6 +56,30 @@ func TestSessionCountTracksOverlappingSessions(t *testing.T) {
 	}
 }
 
+func TestOnlineUserCountCountsEachUserOnce(t *testing.T) {
+	resetSessionCountsForTests()
+	t.Cleanup(resetSessionCountsForTests)
+
+	if got := onlineUserCount(); got != 0 {
+		t.Fatalf("no session: got %d, want 0", got)
+	}
+	registerSessionStart("user_1")
+	registerSessionStart("user_1")
+	registerSessionStart("user_2")
+	if got := onlineUserCount(); got != 2 {
+		t.Fatalf("two users, three sessions: got %d, want 2", got)
+	}
+	registerSessionEnd("user_1")
+	if got := onlineUserCount(); got != 2 {
+		t.Fatalf("user_1 still has a session: got %d, want 2", got)
+	}
+	registerSessionEnd("user_1")
+	registerSessionEnd("user_2")
+	if got := onlineUserCount(); got != 0 {
+		t.Fatalf("all sessions ended: got %d, want 0", got)
+	}
+}
+
 func TestSessionCountDoesNotGoNegative(t *testing.T) {
 	resetSessionCountsForTests()
 	t.Cleanup(resetSessionCountsForTests)
