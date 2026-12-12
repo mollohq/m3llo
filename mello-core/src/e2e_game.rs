@@ -115,19 +115,16 @@ fn reference_clip() -> Option<std::path::PathBuf> {
     Some(path)
 }
 
-/// The replay of a fake game: the reference clip in place of the game's
-/// window, which a fake game does not have (CLIPS.md 15.13).
-pub(crate) fn start_reference_replay(
-    ctx: *mut mello_sys::MelloContext,
-    config: &mello_sys::MelloReplayConfig,
-) -> mello_sys::MelloResult {
+/// Gives the context the reference clip: what a capture of a fake game
+/// plays, in a replay and in a stream.
+pub(crate) fn set_reference_clip(ctx: *mut mello_sys::MelloContext) -> mello_sys::MelloResult {
     let Some(path) = reference_clip() else {
         return mello_sys::MelloResult_MELLO_ERROR_FAILED;
     };
     let Ok(c_path) = std::ffi::CString::new(path.to_string_lossy().into_owned()) else {
         return mello_sys::MelloResult_MELLO_ERROR_FAILED;
     };
-    let set = unsafe {
+    unsafe {
         mello_sys::mello_test_set_reference_clip(
             ctx,
             c_path.as_ptr(),
@@ -136,7 +133,16 @@ pub(crate) fn start_reference_replay(
             60,
             mello_sys::MelloReferencePixelFormat_MELLO_REFERENCE_I420,
         )
-    };
+    }
+}
+
+/// The replay of a fake game: the reference clip in place of the game's
+/// window, which a fake game does not have (CLIPS.md 15.13).
+pub(crate) fn start_reference_replay(
+    ctx: *mut mello_sys::MelloContext,
+    config: &mello_sys::MelloReplayConfig,
+) -> mello_sys::MelloResult {
+    let set = set_reference_clip(ctx);
     if set != mello_sys::MelloResult_MELLO_OK {
         return set;
     }

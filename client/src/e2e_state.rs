@@ -276,6 +276,8 @@ struct StreamSnap {
 struct FacecamSnap {
     /// This build can put a camera into a stream.
     supported: bool,
+    /// The game on the source pill; empty with none.
+    game_name: String,
     /// The Facecam switch.
     on: bool,
     /// 0 closed, 1 opening, 2 open, 3 failed.
@@ -1360,6 +1362,10 @@ fn read(app: &MainWindow) -> Snapshot {
             ("you_view", app.get_you_view_open()),
             ("source_picker", app.get_source_picker_open()),
             ("source_menu", app.get_source_menu_open()),
+            (
+                "camera_panel",
+                app.global::<crate::FacecamUi>().get_panel_open(),
+            ),
             ("riot_link", app.get_riot_dialog_open()),
             ("discover", app.get_show_discover()),
             (
@@ -1471,6 +1477,11 @@ fn read(app: &MainWindow) -> Snapshot {
             let ui = app.global::<crate::FacecamUi>();
             FacecamSnap {
                 supported: ui.get_supported(),
+                game_name: if app.get_game_active() {
+                    app.get_game_name().to_string()
+                } else {
+                    String::new()
+                },
                 on: ui.get_on(),
                 camera_status: ui.get_camera_status(),
                 device_name: ui.get_device_name().to_string(),

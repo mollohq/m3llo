@@ -683,7 +683,11 @@ export component ControlBar inherits Rectangle {
                         height: parent.height;
                         n: Theme.cut;
                         corner: "tl";
-                        fill: stream-ta.has-hover ? Theme.action-press : Theme.action;
+                        // One filled white button per surface: while the
+                        // camera panel is open, its button is the one.
+                        fill: FacecamUi.panel-open
+                            ? (stream-ta.has-hover ? Theme.raised-hover : Theme.raised)
+                            : (stream-ta.has-hover ? Theme.action-press : Theme.action);
                     }
 
                     stream-label := Text {
@@ -692,7 +696,7 @@ export component ControlBar inherits Rectangle {
                         font-size: 10px;
                         font-weight: Theme.weight-label;
                         letter-spacing: Theme.track-label;
-                        color: Theme.on-action;
+                        color: FacecamUi.panel-open ? Theme.text-primary : Theme.on-action;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
@@ -725,7 +729,9 @@ export component ControlBar inherits Rectangle {
                         height: parent.height;
                         n: Theme.cut;
                         corner: "br";
-                        fill: caret-ta.has-hover ? Theme.action-press : Theme.action;
+                        fill: FacecamUi.panel-open
+                            ? (caret-ta.has-hover ? Theme.raised-hover : Theme.raised)
+                            : (caret-ta.has-hover ? Theme.action-press : Theme.action);
                     }
                     // hairline between the button and the caret
                     Rectangle {
@@ -739,7 +745,7 @@ export component ControlBar inherits Rectangle {
                         source: @image-url("../icons/chevron-down.svg");
                         width: 14px;
                         height: 14px;
-                        colorize: Theme.on-action;
+                        colorize: FacecamUi.panel-open ? Theme.text-primary : Theme.on-action;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
@@ -1250,6 +1256,36 @@ export component PreviewFacecamOn inherits Rectangle {
         FacecamUi.supported = true;
         FacecamUi.on = true;
         FacecamUi.camera-status = 0;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        game-active: true;
+        game-id: "counter-strike-2";
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-monogram: "CS";
+        game-color: #DE9B35;
+        can-stream: true;
+        bar-state: 1;
+    }
+}
+
+/// The camera panel is open: STREAM gives the white fill to the panel's
+/// button.
+export component PreviewFacecamPanelOpen inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.panel-open = true;
     }
     ControlBar {
         width: parent.width;

@@ -473,7 +473,16 @@ flows:
     priority: P0
     users: 2
     harness: []
-    journeys: []
+    journeys: [qa/journeys/stream-facecam.ts]
+    protocol: []
+    issues: []
+
+  - id: STREAM-08
+    title: Facecam, the camera in the stream, on and off while live, the place per game
+    priority: P1
+    users: 2
+    harness: [facecam_is_off_at_each_app_start, the_switch_turns_facecam_on_and_the_panel_opens_the_first_time_only, the_panel_sets_the_place_and_keeps_it_per_game, the_pip_shows_only_while_the_camera_picture_goes_out, while_live_the_caret_opens_the_facecam_row_alone, follow_my_head_is_on_by_default_and_the_choice_is_kept, a_stream_key_start_with_facecam_on_says_the_camera_is_on]
+    journeys: [qa/journeys/stream-facecam.ts]
     protocol: []
     issues: []
 

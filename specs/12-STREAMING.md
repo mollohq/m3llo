@@ -591,6 +591,120 @@ out of a stream gives the pace back to the game rule.
 | G7 | Gate: not built yet (CLIPS.md §15.14). |
 | G8 | With a game and no stream: 3 Mbps (`GAME_RATE_BPS`). No game: no cap. |
 
+### 3.8 Facecam: the camera in the stream
+
+A member who hosts a stream can put their camera into it. The camera is
+drawn into the stream picture on the host's PC, before the encode. The
+viewers get one video, as without it: the SFU, the viewer, the stream card
+and every other client need no change, and no viewer can hide the camera.
+Windows hosts only (the macOS and Linux hosts ignore it).
+
+**Rules for the member.**
+
+| Rule | As built |
+|---|---|
+| Off until turned on | Facecam is off at each app start. The switch is never saved. Only the switch in the STREAM menu and the button of the camera panel turn it on. |
+| No button on the bar | Facecam is a row in the menu behind the STREAM caret: the camera's name, SET UP, a switch. While the member hosts, the caret stays beside END STREAM and opens that row alone, so the camera goes off without an end of the stream. |
+| The state on the bar | While Facecam is on, the source pill carries a camera mark. A red pip on the mark shows that the camera is open and its picture goes out now (Facecam on, a hosted stream, not paused, the device open). A stream with no game pill gets a small pill for the mark. A camera fault shows the struck-out camera. |
+| When the device is open | Only while its picture goes somewhere: into the hosted stream, or into a preview on screen. Facecam on with no stream and no preview: closed. |
+| Previews | The camera panel (SET UP) shows the picture while it is open, also before TURN ON. The CAMERA section of Settings shows it only while Facecam is on: opening Settings never opens a camera. The member's own preview is mirrored. The stream is not. |
+| The first time | The first time ever that the switch goes on, the camera panel opens by itself, so the member sees the picture first. |
+| A paused stream | No camera picture goes out while the viewers see the pause card (the stream manager takes the camera out and puts it back at the resume). The device stays open over the pause. |
+| A camera fault | A camera that does not open, is unplugged or is taken by another app never stops the stream. The stream goes on without it. The Facecam row and the mark show the fault. A camera whose frames stop for 1 s is no longer drawn, and is drawn again when frames come. |
+| The stream key | A stream that the stream key starts with Facecam on says so: the notice reads "You are live. Camera is on", and the HUD toast row gets the same line. |
+| No camera | The row reads "No camera found" and has a dead switch. The list of cameras is read when the STREAM menu or the CAMERA section opens, not at the app start. |
+
+**The place.** The camera is a square with its four corners cut (27 % of
+the side each: the octagon of a person). The place is a share of the game
+picture, so it is the same at every encode size.
+
+| Item | Value |
+|---|---|
+| Spots | Six: top right (the start value of every game), top left, middle left, middle right, bottom left, bottom right |
+| Sizes | S, M, L: the side is 18 %, 24 % or 31 % of the picture height. M is the start value |
+| Margin | 1.6 % of the picture height, to both edges of a corner |
+| Black bars | The place counts from the game picture inside the output (`VideoPreprocessor::fit`), never from the bars beside a source of another aspect |
+| Pixels | An even side on even coordinates (`camera_rect`). A picture too small for a 16 pixel camera gets none |
+| Per game | The spot and the size are kept per game id in the settings (`camera_places`; the key is empty for a window or the whole screen) |
+
+**The pipeline.**
+
+| Part | Rule |
+|---|---|
+| Camera source | `CameraSource` (`camera_source.hpp`). Windows: Media Foundation, a source reader in asynchronous mode (`camera_mf.cpp`). It asks for the camera's own raw format (NV12, then YUY2) at 540 lines or less and about 30 fps; MJPEG is the last choice, because it costs a decode on the CPU. Frames are NV12 in memory, 960x540 for a common camera. A camera with only 1080 lines or more is halved. A source keeps two frames. The device opens and closes on a control thread of its own, with a bound on every wait. |
+| Camera feed | `CameraFeed` (`camera_feed.hpp`), one per context: the open source, its latest frame, the crop for it. A consumer never waits for the camera: `view` gives the latest frame or nothing. |
+| The draw | `CameraCompositor` (`camera_compositor.cpp`). After the convert to NV12, `VideoPreprocessor` keeps the part of the picture under the camera square (the patch), draws the camera onto a tile of that size through render target views on the two NV12 planes (R8 and R8G8), and copies the tile into the picture. The pixel shader samples the camera frame (two textures with mips), converts its colours to BT.709 studio range (`camera_colour_matrix`: a BT.601 or full range camera is converted) and cuts the corners with a soft edge. The whole draw runs under the device's own lock (`ID3D11Multithread::Enter`). A GPU with no render target on NV12 gets no camera, and the stream goes on. |
+| A still game picture | WGC and DXGI give a frame only when the game picture changes. With a camera in the picture, the encode thread draws the last game picture again for each new camera frame (`VideoPipeline::camera_tick_due`): after 100 ms with no game frame, at 30 pictures per second or at the output rate when that is lower. The patch gives the game picture back under the old camera first. The same path draws the camera into a still picture when Facecam goes on, and takes it out when Facecam goes off or the camera fails. While game frames come, each one carries the latest camera frame and nothing is added. The idle keepalive (3.1) is unchanged without a camera. |
+| Threads and locks | The capture thread converts and draws. The encode thread draws for a still picture. Both hold `preprocess_mutex_` around the converter, taken before `eq_mutex_`. The camera frame is shared and never written after it is handed over. |
+| The stream manager | The client's wish reaches the manager through a watch channel (`client/facecam.rs`, `subscribe_stream_camera`). The manager owns the native host: it calls `mello_stream_set_camera` on each change, and with no camera while the stream is paused (`camera_for_host`). |
+
+**Head following ("Follow my head", on by default, saved).** The square
+shows the part of the camera picture with the head in its middle, and glides
+after it. Off: the middle of the camera picture.
+
+| Part | Rule |
+|---|---|
+| Detector | The face detector of Windows, `Windows.Media.FaceAnalysis.FaceTracker` (`face_detector_win.cpp`). No model ships with m3llo. It reads a copy of the frame that is 320 pixels wide, twice per second, on a thread of its own (`FaceTracker` in `camera_feed.cpp`). Each frame must carry a time stamp: without one the tracker fails with `E_FAIL`. An OS with no detector keeps the middle of the picture. |
+| Motion | `FaceMotion` (`face_motion.hpp`), no OS part and no clock of its own. The crop is a square 2.5 face heights wide (30 % of the camera height at least), on the face. A new face counts after 1 s. With two faces the largest is followed. A move under 0.25 face heights or a size change under 15 % is not followed. The crop glides: it closes 63 % of the way in 0.35 s and never passes its target. A face gone for 3 s sends the crop back to the middle at its largest. The crop never leaves the camera picture. |
+| Privacy | The detector finds where a face is, not whose face it is. The face boxes stay in memory inside `FaceMotion`: they are not stored, not logged and not sent. |
+| The two ONNX runtimes | Windows' detector loads its own `onnxruntime.dll` (System32). The voice detector uses the one m3llo ships, loaded by its full path (`ort_loader.cpp`). `FaceDetector.WorksBesideTheVoiceDetectorInOneProcess` runs both in one process. |
+
+**The test camera.** `MELLO_TEST_CAMERA` in the environment makes the test
+pattern camera the only camera (`TestPatternCamera`: 960x540, 30 fps). The
+gates and the journeys use it, so they never open a real camera. Its middle
+square is one known colour. With any value but `flat` it draws a face that
+moves on a fixed path, and each frame carries the box of that face: the
+tracker uses the box and runs no detector, so head following gives the same
+motion on every machine. The drawn face is also one that the Windows
+detector finds (`FaceDetector.TheOsDetectorFindsTheTestCameraFace`).
+
+**C API** (`mello.h`, "Camera"). `mello_camera_list`, `mello_camera_open`,
+`mello_camera_close`, `mello_camera_state`, `mello_camera_set_follow_head`,
+`mello_stream_set_camera(host, enabled, spot, size)` and
+`mello_camera_preview` (the square as RGBA with clear corners, for the
+client's preview). `MelloStreamStats` carries `camera_frames` and
+`camera_tick_frames`.
+
+**Client.** Commands `ListCameras`, `SetFacecam`, `SetFacecamPlace`,
+`SetCameraDevice`, `SetCameraPreview`, `SetCameraFollowHead`. Events
+`CamerasListed`, `CameraStatusChanged`, `StreamCameraFrames`. The core opens
+and closes the device on a worker thread (`client/facecam.rs`), which also
+reads the preview picture. The UI state is the `FacecamUi` global
+(`client/ui/panels/facecam.slint`); `client/src/facecam.rs` wires it. The
+settings hold `camera_device`, `camera_places`, `camera_follow_head` and
+`facecam_panel_seen`. The e2e state port reports `facecam`.
+
+**Cost.** Measured on Windows 11 with an RTX 3080 Ti and NVENC, the test
+camera at 960x540, `mello_facecam_probe` (`libmello/tests/facecam_probe.cpp`):
+
+| Item | Value |
+|---|---|
+| Frame rate | Unchanged at 1080p60, 1080p30 and 720p60 |
+| RAM, camera in the stream | About 7 MB of private working set |
+| RAM, head following | About 13 MB more: the Windows detector and its ONNX runtime. About 9 MB of it stay while the detector's modules stay loaded |
+| Encode time | 0.6 to 0.9 ms more per frame: the GPU does the camera's work in front of the encode. A host whose encoder is at the limit of its frame budget loses one cost tier (3.4) when the camera goes on |
+| Convert time | 0.02 ms to 0.06 ms per frame |
+| A still picture | 30 encodes per second in place of 2 |
+
+**Known limits.**
+
+| Limit | Impact |
+|---|---|
+| Windows only | The macOS host has no converter to draw in, and Linux hosts through its own pipelines |
+| The stills of a stream | The picture that the SFU takes of a stream, and the card of a stream before the watch, show the camera: it is part of the picture |
+| Game clips | The replay has its own converter and does not draw the camera. A game clip has no camera |
+| Not run with a real camera | The Media Foundation source is written against the documentation and has opened no device yet. AMD and Intel GPUs are not tested |
+
+**Tests.** `CameraLayout.*`, `CameraCrop.*`, `CameraMask.*`,
+`CameraColour.*` (`tests/test_camera_layout.cpp`), `FaceMotion.*`
+(`tests/test_face_motion.cpp`), and in `tests/test_camera_pipeline.cpp`:
+`CameraTick.*`, `TestCamera.*`, `CameraFeed.*`, `CameraPreview.*`,
+`CameraApi.*`, `FaceDetector.*`, and `CameraPipelineTest.*`, which host a
+stream on a made-up game picture with a hardware encoder and read the camera
+colour back from a decoded frame (skipped under CI, like the other GPU
+tests). Client: `flow_tests/facecam.rs`. Journey:
+`qa/journeys/stream-facecam.ts` (STREAM-01, STREAM-08).
+
 ---
 
 ## 4. Stream Manager (Host-side Rust)
@@ -1662,6 +1776,8 @@ DComp presenter diagnostics:
 | WGC capture | `libmello/src/video/capture_wgc.cpp` |
 | Process capture + hot-swap | `libmello/src/video/capture_process.cpp` |
 | GPU preprocessor | `libmello/src/video/video_preprocessor.cpp` |
+| Facecam: camera sources, feed, place, draw, head following | `libmello/src/video/camera_source.cpp`, `camera_mf.cpp`, `camera_feed.cpp`, `camera_layout.cpp`, `camera_compositor.cpp`, `face_motion.cpp`, `face_detector_win.cpp` |
+| Facecam in the core and the client | `mello-core/src/client/facecam.rs`, `client/src/facecam.rs`, `client/ui/panels/facecam.slint` |
 | NVENC encoder | `libmello/src/video/encoder_nvenc.cpp` |
 | Encoder factory | `libmello/src/video/encoder_factory.cpp` |
 | Decoder factory | `libmello/src/video/decoder_factory.cpp` |

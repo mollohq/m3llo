@@ -121,8 +121,9 @@ fn apply_place(ctx: &AppContext) {
         .unwrap_or_default();
     ui.set_spot(place.spot as i32);
     ui.set_size(place.size as i32);
+    // A label: upper case, as every label of the app.
     ui.set_game_name(if ctx.app.get_game_active() {
-        ctx.app.get_game_name()
+        ctx.app.get_game_name().to_uppercase().into()
     } else {
         "".into()
     });
