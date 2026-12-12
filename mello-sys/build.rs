@@ -292,6 +292,8 @@ fn main() {
                 "ole32",
                 "winmm",
                 "ksuser",
+                // MFEnumDeviceSources, MFCreateDeviceSource: the camera.
+                "mf",
                 "mfplat",
                 "mfreadwrite",
                 "mfuuid",

@@ -1,0 +1,541 @@
+// Facecam in the stream host: the test camera, the camera feed, the rule for
+// a still game picture, and the camera in an encoded frame.
+//
+// The pure rules and the test camera run everywhere. The pipeline tests need
+// a GPU and a hardware encoder, so they skip under CI like the other GPU
+// tests of this suite.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+
+#include "video/camera_feed.hpp"
+#include "video/camera_source.hpp"
+#include "video/video_pipeline.hpp"
+
+#ifdef _WIN32
+#include "facecam_test_support.hpp"
+#endif
+
+using namespace mello::video;
+
+namespace {
+
+uint64_t now_us() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                     std::chrono::steady_clock::now().time_since_epoch())
+                                     .count());
+}
+
+// Waits until `done` is true, at most `ms`.
+template <typename F>
+bool wait_for(F done, int ms) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (std::chrono::steady_clock::now() < end) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return done();
+}
+
+}  // namespace
+
+// ── The rule for a still game picture ────────────────────────────────────
+
+TEST(CameraTick, NothingBeforeTheFirstPicture) {
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(false, true, 10'000'000, 0, 0, 60));
+}
+
+TEST(CameraTick, NothingWhileGameFramesCome) {
+    // The last game frame is 16 ms old: it carried the camera.
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(true, true, 1'016'000, 1'000'000, 1'000'000, 60));
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(true, true, 1'090'000, 1'000'000, 1'000'000, 60));
+}
+
+TEST(CameraTick, AStillPictureIsDrawnAgainForANewCameraFrame) {
+    // No game frame for 100 ms, and the last encode is a camera interval ago.
+    EXPECT_TRUE(VideoPipeline::camera_tick_due(true, true, 1'100'000, 1'000'000, 1'000'000, 60));
+    EXPECT_TRUE(VideoPipeline::camera_tick_due(true, true, 5'000'000, 1'000'000, 4'966'000, 60));
+}
+
+TEST(CameraTick, NothingWhenTheCameraHasNoNewFrame) {
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(true, false, 5'000'000, 1'000'000, 1'000'000, 60));
+}
+
+TEST(CameraTick, AtTheCameraRateNotFaster) {
+    // 20 ms after the last encode: under the 33 ms of a 30 fps camera.
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(true, true, 5'000'000, 1'000'000, 4'980'000, 60));
+    EXPECT_TRUE(VideoPipeline::camera_tick_due(true, true, 5'000'000, 1'000'000, 4'966'000, 60));
+}
+
+TEST(CameraTick, NotFasterThanTheOutputRate) {
+    // The frame-rate ladder is at 15 fps: a tick every 66 ms at most.
+    EXPECT_FALSE(VideoPipeline::camera_tick_due(true, true, 5'000'000, 1'000'000, 4'960'000, 15));
+    EXPECT_TRUE(VideoPipeline::camera_tick_due(true, true, 5'000'000, 1'000'000, 4'933'000, 15));
+}
+
+// ── The test camera ──────────────────────────────────────────────────────
+
+TEST(TestCamera, TheMiddleSquareIsTheKnownColour) {
+    CameraFrame frame;
+    frame.width = 1280;
+    frame.height = 720;
+    frame.nv12.assign(1280 * 720 * 3 / 2, 0);
+    fill_test_camera_frame(frame, 7, 30, false);
+    const uint8_t* y = frame.nv12.data();
+    const uint8_t* uv = y + 1280 * 720;
+    // The middle, and a point near each corner of the middle square.
+    const uint32_t points[][2] = {{640, 360}, {300, 20}, {970, 20}, {300, 700}, {970, 700}};
+    for (const auto& p : points) {
+        EXPECT_EQ(y[p[1] * 1280 + p[0]], kTestCameraY);
+        EXPECT_EQ(uv[(p[1] / 2) * 1280 + (p[0] & ~1u)], kTestCameraCb);
+        EXPECT_EQ(uv[(p[1] / 2) * 1280 + (p[0] & ~1u) + 1], kTestCameraCr);
+    }
+    // The bands beside it are not that colour.
+    EXPECT_NE(y[360 * 1280 + 100], kTestCameraY);
+    EXPECT_FALSE(frame.has_test_face);
+}
+
+TEST(TestCamera, EveryFrameDiffersFromTheOneBefore) {
+    CameraFrame a, b;
+    for (CameraFrame* f : {&a, &b}) {
+        f->width = 1280;
+        f->height = 720;
+        f->nv12.assign(1280 * 720 * 3 / 2, 0);
+    }
+    fill_test_camera_frame(a, 10, 30, false);
+    fill_test_camera_frame(b, 11, 30, false);
+    EXPECT_NE(a.nv12, b.nv12);
+}
+
+TEST(TestCamera, TheFaceIsDrawnWhereItsBoxSays) {
+    CameraFrame frame;
+    frame.width = 1280;
+    frame.height = 720;
+    frame.nv12.assign(1280 * 720 * 3 / 2, 0);
+    const uint64_t n = 5 * 30;  // leaning left
+    fill_test_camera_frame(frame, n, 30, true);
+    ASSERT_TRUE(frame.has_test_face);
+    const FaceBox box = test_camera_face(n, 30);
+    EXPECT_FLOAT_EQ(frame.test_face.x, box.x);
+    EXPECT_NEAR(box.x + box.width * 0.5f, 0.30f, 0.01f);
+    // A cheek is skin: light, with the skin chroma. An eye is dark.
+    const float cx = (box.x + box.width * 0.5f) * 1280;
+    const float cy = (box.y + box.height * 0.5f) * 720;
+    const float rx = box.width * 1280 * 0.5f;
+    const float ry = box.height * 720 * 0.5f;
+    const uint32_t cheek_x = static_cast<uint32_t>(cx + 0.5f * rx);
+    const uint32_t cheek_y = static_cast<uint32_t>(cy + 0.15f * ry);
+    EXPECT_GT(frame.nv12[cheek_y * 1280 + cheek_x], 150);
+    EXPECT_EQ(frame.nv12[1280 * 720 + (cheek_y / 2) * 1280 + (cheek_x & ~1u)], 110);
+    const uint32_t eye_x = static_cast<uint32_t>(cx + 0.42f * rx);
+    const uint32_t eye_y = static_cast<uint32_t>(cy - 0.16f * ry);
+    EXPECT_LT(frame.nv12[eye_y * 1280 + eye_x], 60);
+}
+
+TEST(TestCamera, DeliversFramesAndStops) {
+    TestPatternCamera camera(640, 360, 30, false);
+    std::atomic<int> frames{0};
+    std::atomic<uint64_t> last_serial{0};
+    ASSERT_TRUE(camera.start([&](std::shared_ptr<const CameraFrame> frame) {
+        EXPECT_EQ(frame->width, 640u);
+        EXPECT_EQ(frame->nv12.size(), 640u * 360u * 3u / 2u);
+        last_serial = frame->serial;
+        ++frames;
+    }));
+    EXPECT_TRUE(wait_for([&] { return frames.load() >= 5; }, 2000));
+    camera.stop();
+    const int at_stop = frames.load();
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    EXPECT_EQ(frames.load(), at_stop);
+    // The serial goes up by one per frame. A thread that was held skips
+    // serials and never repeats one.
+    EXPECT_GE(last_serial.load(), static_cast<uint64_t>(at_stop));
+}
+
+TEST(CameraFramePool, ABufferComesBackWhenItsFrameIsLetGo) {
+    CameraFramePool pool;
+    const uint8_t* first = nullptr;
+    {
+        auto frame = pool.take(320, 180);
+        first = frame->nv12.data();
+    }
+    auto again = pool.take(320, 180);
+    EXPECT_EQ(again->nv12.data(), first);
+    // A frame that is still held is not given out twice.
+    auto other = pool.take(320, 180);
+    EXPECT_NE(other->nv12.data(), again->nv12.data());
+}
+
+// ── The list of cameras ──────────────────────────────────────────────────
+
+namespace {
+void set_test_camera_env(const char* value) {
+#ifdef _WIN32
+    _putenv_s("MELLO_TEST_CAMERA", value ? value : "");
+#else
+    if (value) setenv("MELLO_TEST_CAMERA", value, 1);
+    else unsetenv("MELLO_TEST_CAMERA");
+#endif
+}
+}  // namespace
+
+TEST(CameraDevices, WithTheTestCameraSetTheListIsTheTestCameraAlone) {
+    set_test_camera_env("1");
+    const std::vector<CameraDevice> devices = enumerate_cameras();
+    std::unique_ptr<CameraSource> source = create_camera_source("");
+    set_test_camera_env(nullptr);
+    ASSERT_EQ(devices.size(), 1u);
+    EXPECT_EQ(devices[0].id, kTestCameraId);
+    EXPECT_FALSE(devices[0].name.empty());
+    // The first camera is then the test camera too: a gate never opens a
+    // real one.
+    ASSERT_NE(source, nullptr);
+    EXPECT_STREQ(source->backend_name(), "test-pattern");
+}
+
+TEST(CameraDevices, TheListOfTheOsIsReadAndEveryCameraHasAnIdAndAName) {
+    // Reads the list only. It opens no camera: a test must not turn a
+    // camera light on.
+    set_test_camera_env(nullptr);
+    for (const CameraDevice& device : enumerate_cameras()) {
+        EXPECT_FALSE(device.id.empty());
+        EXPECT_FALSE(device.name.empty());
+        EXPECT_NE(device.id, kTestCameraId);
+    }
+}
+
+// ── The camera feed ──────────────────────────────────────────────────────
+
+TEST(CameraFeed, ClosedHasNoPicture) {
+    CameraFeed feed;
+    CameraFeed::View view;
+    EXPECT_EQ(feed.state(), CameraState::Closed);
+    EXPECT_FALSE(feed.view(now_us(), view));
+    EXPECT_EQ(feed.frame_serial(), 0u);
+}
+
+TEST(CameraFeed, OpenGivesTheLatestFrameAndCloseTakesItAway) {
+    CameraFeed feed;
+    feed.set_follow_head(false);
+    ASSERT_TRUE(feed.open_source(std::make_unique<TestPatternCamera>(640, 360, 30, false)));
+    EXPECT_EQ(feed.state(), CameraState::Open);
+    ASSERT_TRUE(wait_for([&] { return feed.frame_serial() >= 3; }, 2000));
+    CameraFeed::View view;
+    ASSERT_TRUE(feed.view(now_us(), view));
+    EXPECT_EQ(view.frame->width, 640u);
+    // Head following is off: the middle square.
+    EXPECT_FLOAT_EQ(view.crop.cx, 0.5f);
+    EXPECT_FLOAT_EQ(view.crop.side, 1.0f);
+    feed.close();
+    EXPECT_EQ(feed.state(), CameraState::Closed);
+    EXPECT_FALSE(feed.view(now_us(), view));
+}
+
+TEST(CameraFeed, ACameraThatStopsGivingFramesIsNotShown) {
+    CameraFeed feed;
+    feed.set_follow_head(false);
+    ASSERT_TRUE(feed.open_source(std::make_unique<TestPatternCamera>(640, 360, 30, false)));
+    ASSERT_TRUE(wait_for([&] { return feed.frame_serial() >= 1; }, 2000));
+    CameraFeed::View view;
+    // Seen from two seconds later, the last frame is too old to show.
+    EXPECT_FALSE(feed.view(now_us() + 2'000'000, view));
+    EXPECT_EQ(feed.state(), CameraState::Failed);
+    // Its frames still come, so it is shown again.
+    EXPECT_TRUE(feed.view(now_us(), view));
+    EXPECT_EQ(feed.state(), CameraState::Open);
+}
+
+TEST(CameraFeed, TheTestFaceMovesTheCropWithHeadFollowingOn) {
+    CameraFeed feed;  // head following is on by default
+    ASSERT_TRUE(feed.open_source(std::make_unique<TestPatternCamera>(640, 360, 30, true)));
+    // The face sits in the middle for three seconds. After the one second
+    // hold the crop closes in on it: a face height of 0.30 gives a crop of
+    // 0.75 of the picture height.
+    CameraFeed::View view;
+    EXPECT_TRUE(wait_for(
+        [&] { return feed.view(now_us(), view) && view.crop.side < 0.80f; }, 3500));
+    EXPECT_GT(feed.detections(), 0u);
+    feed.set_follow_head(false);
+    ASSERT_TRUE(feed.view(now_us(), view));
+    EXPECT_FLOAT_EQ(view.crop.side, 1.0f);
+}
+
+TEST(CameraFeed, NoCameraToOpenIsAFailureNotACrash) {
+    CameraFeed feed;
+    EXPECT_FALSE(feed.open_source(nullptr));
+    CameraFeed::View view;
+    EXPECT_FALSE(feed.view(now_us(), view));
+}
+
+// ── The face detector of the OS ──────────────────────────────────────────
+
+// The OS detector finds the test camera's face, where the test camera says
+// it is. This is what lets a gate on Windows run head following through the
+// real detector with no person in front of a camera.
+TEST(FaceDetector, TheOsDetectorFindsTheTestCameraFace) {
+    if (std::getenv("CI")) GTEST_SKIP() << "needs the face detector of a desktop Windows";
+    std::unique_ptr<FaceDetector> detector = create_face_detector();
+    if (!detector) GTEST_SKIP() << "this OS has no face detector";
+    CameraFrame frame;
+    frame.width = 1280;
+    frame.height = 720;
+    frame.nv12.assign(1280 * 720 * 3 / 2, 0);
+    std::vector<FaceBox> faces;
+    int found = 0;
+    const int kFrames = 34;  // one per half second of the 17 s path
+    for (int i = 0; i < kFrames; ++i) {
+        const uint64_t n = static_cast<uint64_t>(i) * 15;
+        fill_test_camera_frame(frame, n, 30, true);
+        frame.capture_us = 1'000'000 + n * 33'333;
+        frame.serial = n + 1;
+        ASSERT_TRUE(detector->detect(frame, faces)) << "detection " << i;
+        if (faces.empty()) continue;
+        ++found;
+        const FaceBox& got = faces.front();
+        const FaceBox& want = frame.test_face;
+        // The middle to 10 % of the picture height (the tracker's box is a
+        // little behind a face that moves fast), the height to 25 %.
+        EXPECT_NEAR((got.x + got.width * 0.5f) * 16.0f / 9.0f, (want.x + want.width * 0.5f) * 16.0f / 9.0f, 0.10f);
+        EXPECT_NEAR(got.y + got.height * 0.5f, want.y + want.height * 0.5f, 0.10f);
+        EXPECT_NEAR(got.height / want.height, 1.0f, 0.25f);
+    }
+    EXPECT_GE(found, kFrames * 9 / 10) << "the detector found the face in " << found << " of " << kFrames;
+}
+
+TEST(FaceDetector, TheSmallCopyKeepsTheAspectAndIsAtMost320Wide) {
+    CameraFrame frame;
+    frame.width = 1280;
+    frame.height = 720;
+    frame.nv12.assign(1280 * 720 * 3 / 2, 100);
+    std::vector<uint8_t> luma;
+    uint32_t w = 0, h = 0;
+    downscale_luma(frame, FaceDetector::kDetectWidth, luma, w, h);
+    EXPECT_EQ(w, 320u);
+    EXPECT_EQ(h, 180u);
+    ASSERT_EQ(luma.size(), 320u * 180u);
+    EXPECT_EQ(luma[0], 100);
+    EXPECT_EQ(luma.back(), 100);
+    // A camera that is already small is not made larger.
+    frame.width = 160;
+    frame.height = 120;
+    frame.nv12.assign(160 * 120 * 3 / 2, 7);
+    downscale_luma(frame, FaceDetector::kDetectWidth, luma, w, h);
+    EXPECT_EQ(w, 160u);
+    EXPECT_EQ(h, 120u);
+}
+
+// ── The camera in an encoded frame (GPU) ─────────────────────────────────
+
+#ifdef _WIN32
+
+using namespace facecam_test;
+
+namespace {
+
+// BT.709 studio range Y, Cb, Cr to R, G, B.
+void yuv_to_rgb(uint8_t y, uint8_t cb, uint8_t cr, int rgb[3]) {
+    const double yy = (y - 16.0) / 219.0;
+    const double pb = (cb - 128.0) / 224.0;
+    const double pr = (cr - 128.0) / 224.0;
+    const double r = yy + 1.5748 * pr;
+    const double b = yy + 1.8556 * pb;
+    const double g = (yy - 0.2126 * r - 0.0722 * b) / 0.7152;
+    rgb[0] = static_cast<int>(std::clamp(r, 0.0, 1.0) * 255.0 + 0.5);
+    rgb[1] = static_cast<int>(std::clamp(g, 0.0, 1.0) * 255.0 + 0.5);
+    rgb[2] = static_cast<int>(std::clamp(b, 0.0, 1.0) * 255.0 + 0.5);
+}
+
+bool near_colour(const uint8_t* rgba, const int rgb[3], int tolerance) {
+    return std::abs(rgba[0] - rgb[0]) <= tolerance && std::abs(rgba[1] - rgb[1]) <= tolerance &&
+           std::abs(rgba[2] - rgb[2]) <= tolerance;
+}
+
+// The game picture's colour (BGRA 0xFF2A5A8C): red 0x2A, green 0x5A, blue 0x8C.
+constexpr uint32_t kGameBgra = 0xFF2A5A8C;
+const int kGameRgb[3] = {0x2A, 0x5A, 0x8C};
+
+class CameraPipelineTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        if (std::getenv("CI")) GTEST_SKIP() << "hardware-dependent test skipped under CI";
+        control = std::make_shared<SyntheticControl>();
+        auto manager = make_synthetic_manager(1280, 720, kGameBgra, control);
+        if (!manager) GTEST_SKIP() << "No D3D11 device available";
+        if (!viewer.init_device() || !viewer.encoder_available()) {
+            GTEST_SKIP() << "No hardware encoder available";
+        }
+        host.set_capture_manager_for_test(std::move(manager));
+        PipelineConfig config{};
+        config.width = 1280;
+        config.height = 720;
+        config.fps = 60;
+        config.bitrate_kbps = 8000;
+        CaptureSourceDesc desc{};
+        desc.mode = CaptureMode::Monitor;
+        desc.monitor_index = 0;
+        ASSERT_TRUE(host.start_host(desc, config, packets.callback()));
+        host.get_host_resolution(width, height);
+        feed = std::make_shared<CameraFeed>();
+        feed->set_follow_head(false);
+    }
+
+    void TearDown() override {
+        host.set_camera(nullptr);
+        if (feed) feed->close();
+        host.stop_host();
+    }
+
+    void open_camera() {
+        ASSERT_TRUE(feed->open_source(std::make_unique<TestPatternCamera>(1280, 720, 30, false)));
+        ASSERT_TRUE(wait_for([&] { return feed->frame_serial() >= 1; }, 2000));
+    }
+
+    // The newest picture the viewers would see: a fresh keyframe, decoded.
+    Rgba latest_picture() {
+        host.request_keyframe();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        return decode_last_picture(viewer, packets.group(), width, height);
+    }
+
+    VideoPipeline::HostTelemetry telemetry() {
+        VideoPipeline::HostTelemetry t;
+        host.get_host_telemetry(t);
+        return t;
+    }
+
+    // The middle of the camera square for `placement`, and a point of the
+    // game picture well away from every camera spot.
+    void expect_camera_at(const Rgba& picture, CameraPlacement placement, bool camera_there) {
+        ASSERT_FALSE(picture.pixels.empty()) << "no picture decoded";
+        ASSERT_EQ(picture.width, width);
+        const PixelRect r = camera_rect({0, 0, width, height}, placement);
+        int camera_rgb[3];
+        yuv_to_rgb(kTestCameraY, kTestCameraCb, kTestCameraCr, camera_rgb);
+        const uint8_t* middle = picture.at(r.x + r.width / 2, r.y + r.height / 2);
+        if (camera_there) {
+            EXPECT_TRUE(near_colour(middle, camera_rgb, 14))
+                << "camera middle is " << int(middle[0]) << "," << int(middle[1]) << "," << int(middle[2]);
+            // A cut corner of the square shows the game, not the camera.
+            const uint8_t* corner = picture.at(r.x + 3, r.y + 3);
+            EXPECT_TRUE(near_colour(corner, kGameRgb, 14))
+                << "corner is " << int(corner[0]) << "," << int(corner[1]) << "," << int(corner[2]);
+        } else {
+            EXPECT_TRUE(near_colour(middle, kGameRgb, 14))
+                << "the spot is " << int(middle[0]) << "," << int(middle[1]) << "," << int(middle[2]);
+        }
+        // The upper middle of the game picture is the game in every case.
+        const uint8_t* game = picture.at(width / 2, height / 4);
+        EXPECT_TRUE(near_colour(game, kGameRgb, 14));
+    }
+
+    std::shared_ptr<SyntheticControl> control;
+    VideoPipeline host;
+    VideoPipeline viewer;
+    PacketLog packets;
+    std::shared_ptr<CameraFeed> feed;
+    uint32_t width = 0;
+    uint32_t height = 0;
+};
+
+}  // namespace
+
+TEST_F(CameraPipelineTest, TheCameraIsInTheEncodedPictureAtItsSpot) {
+    open_camera();
+    host.set_camera(feed);
+    ASSERT_TRUE(wait_for([&] { return telemetry().camera_frames > 10; }, 3000));
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, true);
+
+    // Another spot and size: the camera moves there and leaves the old spot.
+    host.set_camera_placement({CameraSpot::BottomLeft, CameraSize::Large});
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const Rgba moved = latest_picture();
+    expect_camera_at(moved, {CameraSpot::BottomLeft, CameraSize::Large}, true);
+    expect_camera_at(moved, {CameraSpot::TopRight, CameraSize::Small}, false);
+}
+
+TEST_F(CameraPipelineTest, WithNoCameraThePictureIsTheGameAlone) {
+    ASSERT_TRUE(wait_for([&] { return packets.count() > 10; }, 3000));
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, false);
+    EXPECT_EQ(telemetry().camera_frames, 0u);
+}
+
+TEST_F(CameraPipelineTest, ACameraThatClosesLeavesTheStreamRunning) {
+    open_camera();
+    host.set_camera(feed);
+    ASSERT_TRUE(wait_for([&] { return telemetry().camera_frames > 10; }, 3000));
+    // The camera goes away under the stream (unplugged): the feed is still
+    // set, and has no frame.
+    feed->close();
+    const uint64_t before = packets.count();
+    ASSERT_TRUE(wait_for([&] { return packets.count() > before + 30; }, 3000));
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, false);
+}
+
+TEST_F(CameraPipelineTest, AStillGamePictureKeepsTheCameraMoving) {
+    open_camera();
+    host.set_camera(feed);
+    ASSERT_TRUE(wait_for([&] { return telemetry().camera_frames > 10; }, 3000));
+
+    // The game stands still: the capture gives no frame.
+    control->moving.store(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    const uint64_t frames0 = control->frames.load();
+    const VideoPipeline::HostTelemetry t0 = telemetry();
+    const uint64_t packets0 = packets.count();
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+    const VideoPipeline::HostTelemetry t1 = telemetry();
+    EXPECT_EQ(control->frames.load(), frames0) << "the capture must give no frame in this test";
+    // About 30 pictures per second, each one with a new camera frame. The
+    // idle keepalive alone gives 2 per second.
+    const uint64_t ticks = t1.camera_tick_frames - t0.camera_tick_frames;
+    EXPECT_GE(ticks, 50u);
+    EXPECT_LE(ticks, 66u);
+    EXPECT_GE(packets.count() - packets0, 50u);
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, true);
+}
+
+TEST_F(CameraPipelineTest, FacecamTurnedOnAndOffOverAStillGamePicture) {
+    ASSERT_TRUE(wait_for([&] { return packets.count() > 10; }, 3000));
+    control->moving.store(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+    // On: the camera comes into the still picture with no game frame.
+    open_camera();
+    host.set_camera(feed);
+    ASSERT_TRUE(wait_for([&] { return telemetry().camera_tick_frames > 10; }, 3000));
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, true);
+
+    // Off: the camera leaves the still picture, and the ticks stop.
+    host.set_camera(nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const uint64_t ticks = telemetry().camera_tick_frames;
+    expect_camera_at(latest_picture(), {CameraSpot::TopRight, CameraSize::Medium}, false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    EXPECT_EQ(telemetry().camera_tick_frames, ticks);
+}
+
+TEST_F(CameraPipelineTest, AMovingGameKeepsItsFrameRateWithTheCamera) {
+    ASSERT_TRUE(wait_for([&] { return packets.count() > 30; }, 3000));
+    const auto rate = [&] {
+        const uint64_t before = packets.count();
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+        return static_cast<double>(packets.count() - before) / 2.0;
+    };
+    const double without = rate();
+    open_camera();
+    host.set_camera(feed);
+    ASSERT_TRUE(wait_for([&] { return telemetry().camera_frames > 10; }, 3000));
+    const double with = rate();
+    EXPECT_GE(with, without * 0.95) << "without " << without << " fps, with " << with << " fps";
+    // No extra pictures either: the camera rides on the game frames.
+    EXPECT_LE(with, without * 1.05);
+    EXPECT_EQ(telemetry().camera_tick_frames, 0u);
+}
+
+#endif  // _WIN32

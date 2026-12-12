@@ -35,6 +35,9 @@ add_executable(mello_tests
     test_capture_wgc_restart.cpp
     test_window_crop.cpp
     test_video_preprocessor.cpp
+    test_camera_layout.cpp
+    test_face_motion.cpp
+    test_camera_pipeline.cpp
     test_pipewire_metadata.cpp
     test_yuv_convert.cpp
     test_openh264_linux_decoder.cpp
@@ -308,6 +311,18 @@ if(WIN32)
     )
     target_compile_definitions(mello_loopback_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(mello_loopback_probe PRIVATE mello ole32)
+
+    # The Facecam cost probe: the stream host on a made-up game picture,
+    # with the camera on and off. Prints frame rate, CPU, RAM and GPU use.
+    # Not a test; ctest does not run it.
+    add_executable(mello_facecam_probe facecam_probe.cpp)
+    target_include_directories(mello_facecam_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../hook/include
+    )
+    target_compile_definitions(mello_facecam_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(mello_facecam_probe PRIVATE mello pdh psapi)
 
     # The real loopback row of the stream gate's replay lane: a 1 kHz tone in
     # bursts, with each onset on the steady clock (CLIPS.md 15.13).

@@ -5,6 +5,7 @@
 #include "encoder_control.hpp"
 #include "video_viewer.hpp"
 #include "cursor.hpp"
+#include "camera_feed.hpp"
 #include <memory>
 #include <functional>
 #include <mutex>
@@ -197,6 +198,10 @@ public:
         uint32_t    source_width        = 0;
         uint32_t    source_height       = 0;
         uint32_t    source_size_changes = 0;
+        // Pictures encoded with the camera in them, and how many of those
+        // were a still game picture drawn again for a new camera frame.
+        uint64_t    camera_frames       = 0;
+        uint64_t    camera_tick_frames  = 0;
     };
     void get_host_telemetry(HostTelemetry& out) const;
 
@@ -226,6 +231,43 @@ public:
     /// that runs now.
     using OverloadShedder = std::function<bool()>;
     void set_overload_shedder(OverloadShedder shedder);
+#endif
+
+    // CAMERA (Facecam). Windows hosts only: the other hosts ignore it.
+    /// The camera to draw into each encoded picture, or null for none. The
+    /// feed is shared: the pipeline never opens or closes it. A feed with no
+    /// frame (closed, failed) draws nothing, and the stream goes on. Any
+    /// thread; the next encoded picture has the change.
+    void set_camera(std::shared_ptr<CameraFeed> feed);
+    /// Where the camera sits in the game picture. Any thread.
+    void set_camera_placement(CameraPlacement placement);
+
+    /// True when a still game picture should be encoded again now, with the
+    /// camera of this moment. Pure, for the encode thread and its tests.
+    ///
+    /// WGC and DXGI give a frame only when the game picture changes, so a
+    /// menu or a loading screen gives none, and the camera in it would stand
+    /// still. While the capture is quiet (`kCameraQuietUs` with no game
+    /// frame) and the camera has a frame the last picture does not show, the
+    /// encode thread draws the kept game picture again at `kCameraTickFps`,
+    /// or at the output rate when that is lower. While game frames come,
+    /// each one carries the camera and nothing is added.
+    ///
+    /// `last_start_us` is when the last encode started, not when it ended:
+    /// the time an encode takes must not slow the camera down.
+    static bool camera_tick_due(bool have_picture, bool camera_changed, uint64_t now_us,
+                                uint64_t last_new_frame_us, uint64_t last_start_us,
+                                uint32_t output_fps);
+    static constexpr uint64_t kCameraQuietUs = 100'000;
+    static constexpr uint32_t kCameraTickFps = 30;
+
+#ifdef _WIN32
+    /// Test only: the capture manager of the next `start_host`, in place of
+    /// the one `start_host` makes for its source. A test gives a manager
+    /// over a source it controls.
+    void set_capture_manager_for_test(std::shared_ptr<CaptureManager> manager) {
+        test_manager_ = std::move(manager);
+    }
 #endif
 
     // VIEWER SIDE (streaming-quality stage 3). The work runs in
@@ -309,7 +351,28 @@ private:
     EncoderControl                       encoder_control_;
 #ifdef _WIN32
     std::unique_ptr<VideoPreprocessor>   preprocessor_;
+    // Held by the capture thread around a geometry change and a convert, and
+    // by the encode thread around a camera tick (recompose): both use the
+    // preprocessor's ring. Taken before `eq_mutex_` and `retired_mutex_`,
+    // never inside them.
+    std::mutex                           preprocess_mutex_;
+    std::shared_ptr<CaptureManager>      test_manager_;
+    /// Encode thread: the last game picture again with the camera of now
+    /// (or with none, when the camera left). False when there is no kept
+    /// picture for the encoder's current size.
+    struct EncodeJob;
+    bool compose_camera_tick(const EncodeJob& last, uint64_t now_us, EncodeJob& out);
 #endif
+
+    // Camera. The feed pointer under `camera_mutex_` (a leaf); the placement
+    // in two atomics.
+    std::shared_ptr<CameraFeed> camera_feed() const;
+    mutable std::mutex          camera_mutex_;
+    std::shared_ptr<CameraFeed> camera_feed_;
+    std::atomic<uint32_t>       camera_spot_{static_cast<uint32_t>(CameraSpot::TopRight)};
+    std::atomic<uint32_t>       camera_size_{static_cast<uint32_t>(CameraSize::Medium)};
+    std::atomic<uint64_t>       camera_frames_{0};
+    std::atomic<uint64_t>       camera_tick_frames_{0};
     std::unique_ptr<ViewerPipeline>      viewer_;
 
     PacketCallback  packet_cb_;
@@ -382,6 +445,8 @@ private:
         uint32_t width = 0;
         uint32_t height = 0;
         uint32_t generation = 0;
+        // The serial of the camera frame drawn into the picture, 0 for none.
+        uint64_t camera_serial = 0;
     };
     static constexpr size_t ENCODE_QUEUE_CAP = 2;
     std::array<EncodeJob, ENCODE_QUEUE_CAP> encode_queue_{};

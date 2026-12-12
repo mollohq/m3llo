@@ -125,7 +125,8 @@ bool VideoPipeline::start_host(const CaptureSourceDesc& source,
     // window that cannot carry a stream becomes its process) and initializes
     // the source.
 #ifdef _WIN32
-    manager_ = CaptureManager::create(source);
+    manager_ = test_manager_ ? std::move(test_manager_) : CaptureManager::create(source);
+    test_manager_.reset();
     if (!manager_) {
         MELLO_LOG_ERROR(TAG, "Failed to initialize capture source");
         return false;
@@ -253,6 +254,8 @@ bool VideoPipeline::start_host(const CaptureSourceDesc& source,
     encode_ms_mean_.store(0.0, std::memory_order_relaxed);
     output_fps_.store(0, std::memory_order_relaxed);
     next_emit_deadline_us_ = 0;
+    camera_frames_.store(0, std::memory_order_relaxed);
+    camera_tick_frames_.store(0, std::memory_order_relaxed);
 
     {
         std::promise<void> exited;
@@ -667,6 +670,40 @@ void VideoPipeline::request_keyframe() {
     eq_cv_.notify_all();
 }
 
+void VideoPipeline::set_camera(std::shared_ptr<CameraFeed> feed) {
+    {
+        std::lock_guard<std::mutex> lock(camera_mutex_);
+        camera_feed_ = std::move(feed);
+    }
+    // A still game picture: the encode thread draws it again with the
+    // change, at once.
+    eq_cv_.notify_all();
+}
+
+void VideoPipeline::set_camera_placement(CameraPlacement placement) {
+    camera_spot_.store(static_cast<uint32_t>(placement.spot), std::memory_order_relaxed);
+    camera_size_.store(static_cast<uint32_t>(placement.size), std::memory_order_relaxed);
+}
+
+std::shared_ptr<CameraFeed> VideoPipeline::camera_feed() const {
+    std::lock_guard<std::mutex> lock(camera_mutex_);
+    return camera_feed_;
+}
+
+bool VideoPipeline::camera_tick_due(bool have_picture, bool camera_changed, uint64_t now_us,
+                                    uint64_t last_new_frame_us, uint64_t last_start_us,
+                                    uint32_t output_fps) {
+    if (!have_picture || !camera_changed) return false;
+    const uint64_t since_new = now_us > last_new_frame_us ? now_us - last_new_frame_us : 0;
+    if (since_new < kCameraQuietUs) return false;
+    const uint32_t fps = output_fps == 0 ? kCameraTickFps : std::min(output_fps, kCameraTickFps);
+    const uint64_t interval = 1'000'000ULL / fps;
+    const uint64_t since_start = now_us > last_start_us ? now_us - last_start_us : 0;
+    // A little under the interval: a tick follows each camera frame, and a
+    // camera frame that comes a moment early is not left out.
+    return since_start >= interval * 85 / 100;
+}
+
 bool VideoPipeline::idle_repeat_due(bool have_last_frame, bool kicked,
                                     uint64_t now_us, uint64_t last_new_frame_us,
                                     uint64_t last_encode_us) {
@@ -812,6 +849,8 @@ void VideoPipeline::get_host_telemetry(HostTelemetry& out) const {
     out.source_width = source_w_.load(std::memory_order_relaxed);
     out.source_height = source_h_.load(std::memory_order_relaxed);
     out.source_size_changes = source_size_changes_.load(std::memory_order_relaxed);
+    out.camera_frames = camera_frames_.load(std::memory_order_relaxed);
+    out.camera_tick_frames = camera_tick_frames_.load(std::memory_order_relaxed);
 #ifdef MELLO_HOST_MANAGER
     out.gpu_name = manager_ ? manager_->device().adapter_name : device_.adapter_name;
 #else
@@ -873,11 +912,29 @@ void VideoPipeline::on_captured_frame(const CapturedFrame& frame) {
         cursor = &overlay;
     }
 
+    // The camera of this moment, when Facecam is on and its camera has a
+    // frame. A camera with no frame is left out: the stream goes on.
+    CameraFeed::View camera_view;
+    CameraOverlay camera_overlay{};
+    const CameraOverlay* camera = nullptr;
+    if (const std::shared_ptr<CameraFeed> feed = camera_feed()) {
+        if (feed->view(now_us(), camera_view)) {
+            camera_overlay.frame = camera_view.frame.get();
+            camera_overlay.crop = camera_view.crop;
+            camera_overlay.placement = {
+                static_cast<CameraSpot>(camera_spot_.load(std::memory_order_relaxed)),
+                static_cast<CameraSize>(camera_size_.load(std::memory_order_relaxed))};
+            camera = &camera_overlay;
+        }
+    }
+
+    // The encode thread uses the same ring for a camera tick.
+    std::unique_lock<std::mutex> preprocess_lock(preprocess_mutex_);
     apply_geometry_request(texture);
 
     // Preprocess on the capture thread (fast GPU blit), then enqueue for encode
     auto t0 = std::chrono::steady_clock::now();
-    auto result = preprocessor_->convert(texture, cursor);
+    auto result = preprocessor_->convert(texture, cursor, camera);
     auto t1 = std::chrono::steady_clock::now();
     last_convert_ms_ = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
@@ -902,6 +959,10 @@ void VideoPipeline::on_captured_frame(const CapturedFrame& frame) {
     source_size_known_ = true;
     source_w_.store(preprocessor_->source_width(), std::memory_order_relaxed);
     source_h_.store(preprocessor_->source_height(), std::memory_order_relaxed);
+    const uint32_t job_w = preprocessor_w_;
+    const uint32_t job_h = preprocessor_h_;
+    const uint32_t job_generation = preprocessor_generation_;
+    preprocess_lock.unlock();
 
     // Enqueue for the encode thread (bounded, drop oldest on overflow)
     {
@@ -912,8 +973,8 @@ void VideoPipeline::on_captured_frame(const CapturedFrame& frame) {
             eq_count_--;
             eq_drops_++;
         }
-        encode_queue_[eq_head_] = {result.texture, timestamp_us, preprocessor_w_,
-                                   preprocessor_h_, preprocessor_generation_};
+        encode_queue_[eq_head_] = {result.texture, timestamp_us, job_w, job_h, job_generation,
+                                   result.camera_drawn ? camera_view.frame->serial : 0};
         eq_head_ = (eq_head_ + 1) % ENCODE_QUEUE_CAP;
         eq_count_++;
     }
@@ -927,7 +988,12 @@ void VideoPipeline::encode_thread_func() {
     bool have_last_job = false;
     uint64_t last_new_frame_us = 0;
     uint64_t last_encode_us = 0;
+    // When the last encode started. The camera tick counts from here, so
+    // the time an encode takes does not slow the camera down.
+    uint64_t last_start_us = 0;
     static constexpr auto kIdlePoll = std::chrono::milliseconds(100);
+    // With a camera in the picture the thread looks again at the camera rate.
+    static constexpr auto kCameraPoll = std::chrono::milliseconds(4);
 
     while (true) {
         // A control value that met a running encode waits here (EncoderControl).
@@ -935,9 +1001,16 @@ void VideoPipeline::encode_thread_func() {
 
         EncodeJob job{};
         bool idle_repeat = false;
+        bool camera_tick = false;
+        bool quiet = false;
+        bool kicked = false;
+        // A camera that can change the last picture: a feed is set, or the
+        // last picture still shows a camera that is gone now.
+        const bool camera_live = have_last_job &&
+                                 (last_job.camera_serial != 0 || camera_feed() != nullptr);
         {
             std::unique_lock<std::mutex> lock(eq_mutex_);
-            eq_cv_.wait_for(lock, kIdlePoll, [this] {
+            eq_cv_.wait_for(lock, camera_live ? kCameraPoll : kIdlePoll, [this] {
                 return eq_count_ > 0 || !host_running_.load() ||
                        keepalive_kick_.load(std::memory_order_relaxed);
             });
@@ -947,8 +1020,24 @@ void VideoPipeline::encode_thread_func() {
                 eq_tail_ = (eq_tail_ + 1) % ENCODE_QUEUE_CAP;
                 eq_count_--;
             } else {
-                const bool kicked = keepalive_kick_.exchange(false, std::memory_order_relaxed);
-                const uint64_t now = now_us();
+                kicked = keepalive_kick_.exchange(false, std::memory_order_relaxed);
+                quiet = true;
+            }
+        }
+        if (quiet) {
+            // No game frame waits. A still game picture with a camera is
+            // drawn again for the camera's next frame; without one, the
+            // idle keepalive encodes the last picture again.
+            const uint64_t now = now_us();
+            if (camera_live) {
+                const std::shared_ptr<CameraFeed> feed = camera_feed();
+                const uint64_t serial = feed ? feed->frame_serial() : 0;
+                if (camera_tick_due(true, serial != last_job.camera_serial, now, last_new_frame_us,
+                                    last_start_us, effective_output_fps())) {
+                    camera_tick = compose_camera_tick(last_job, now, job);
+                }
+            }
+            if (!camera_tick) {
                 if (!idle_repeat_due(have_last_job, kicked, now, last_new_frame_us, last_encode_us)) {
                     continue;
                 }
@@ -966,12 +1055,17 @@ void VideoPipeline::encode_thread_func() {
             }
         }
 
-        if (!idle_repeat) {
+        if (camera_tick) {
+            // The picture the idle keepalive repeats from now on. The time
+            // of the last game frame stays.
+            last_job = job;
+        } else if (!idle_repeat) {
             last_job = job;
             have_last_job = true;
             last_new_frame_us = now_us();
         }
 
+        last_start_us = now_us();
         auto t0 = std::chrono::steady_clock::now();
         EncodedPacket packet{};
         if (encoder_control_.encode(job.texture, packet)) {
@@ -1000,7 +1094,10 @@ void VideoPipeline::encode_thread_func() {
                     last_convert_ms_, last_encode_ms_, eq_count_, eq_drops_);
             }
 
-            if (idle_repeat) {
+            if (job.camera_serial != 0) camera_frames_.fetch_add(1, std::memory_order_relaxed);
+            if (camera_tick) {
+                camera_tick_frames_.fetch_add(1, std::memory_order_relaxed);
+            } else if (idle_repeat) {
                 idle_repeat_frames_.fetch_add(1, std::memory_order_relaxed);
             } else {
                 maybe_reduce_encoder_cost();
@@ -1012,6 +1109,38 @@ void VideoPipeline::encode_thread_func() {
         }
         last_encode_us = now_us();
     }
+}
+
+// Encode thread. The kept game picture again, in the next ring slot, with the
+// camera of now drawn in, or with none when the camera left.
+bool VideoPipeline::compose_camera_tick(const EncodeJob& last, uint64_t now, EncodeJob& out) {
+    CameraFeed::View view;
+    CameraOverlay overlay{};
+    const CameraOverlay* camera = nullptr;
+    if (const std::shared_ptr<CameraFeed> feed = camera_feed()) {
+        if (feed->view(now, view)) {
+            overlay.frame = view.frame.get();
+            overlay.crop = view.crop;
+            overlay.placement = {
+                static_cast<CameraSpot>(camera_spot_.load(std::memory_order_relaxed)),
+                static_cast<CameraSize>(camera_size_.load(std::memory_order_relaxed))};
+            camera = &overlay;
+        }
+    }
+    std::lock_guard<std::mutex> lock(preprocess_mutex_);
+    // The capture thread made a preprocessor of another size since the last
+    // picture: its first game frame brings the camera.
+    if (!preprocessor_ || last.generation != preprocessor_generation_) return false;
+    if (camera && !preprocessor_->can_draw_camera()) camera = nullptr;
+    // Nothing to change: no camera now, and none in the last picture.
+    if (!camera && last.camera_serial == 0) return false;
+    const ConvertResult result = preprocessor_->recompose(camera);
+    if (!result.texture) return false;
+    out = last;
+    out.texture = result.texture;
+    out.timestamp_us = now;
+    out.camera_serial = result.camera_drawn ? view.frame->serial : 0;
+    return true;
 }
 
 // Capture thread. A pending geometry request becomes a new preprocessor at

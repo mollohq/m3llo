@@ -2,6 +2,7 @@
 #include "graphics_device.hpp"
 
 #ifdef _WIN32
+#include "camera_compositor.hpp"
 #include <d3d11.h>
 #include <d3d11_1.h>
 #include <wrl/client.h>
@@ -17,6 +18,8 @@ struct ConvertResult {
     /// True when this frame's source size differs from the previous frame's
     /// (or from the size at initialize). The preprocessor has retargeted.
     bool             source_resized = false;
+    /// True when the camera was drawn onto this picture.
+    bool             camera_drawn = false;
 };
 
 /// A pointer to draw into the frame before the colour conversion.
@@ -27,6 +30,13 @@ struct CursorOverlay {
     uint32_t       height = 0;
     const uint8_t* bgra = nullptr; ///< width * height * 4, straight alpha
     uint32_t       serial = 0;     ///< changes when the shape changes
+};
+
+/// The camera to draw into the picture after the colour conversion.
+struct CameraOverlay {
+    const CameraFrame* frame = nullptr;  ///< valid during the call
+    CameraCrop         crop{};           ///< the part of the camera picture to show
+    CameraPlacement    placement{};      ///< where it sits in the game picture
 };
 
 /// Where a source picture lands inside the output.
@@ -61,7 +71,28 @@ public:
     /// written: it belongs to the capture backend (a desktop duplication
     /// surface, a WGC pool texture). Without it, or with a pointer outside
     /// the frame, there is no copy.
-    ConvertResult convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor = nullptr);
+    ///
+    /// With `camera`, the camera square is drawn onto the converted picture
+    /// (camera_compositor.hpp), inside the game picture and not on the black
+    /// bars. A copy of the picture without the camera is kept for
+    /// `recompose`. A camera that cannot be drawn (a GPU with no render
+    /// target on NV12) is left out: the picture is converted as without it.
+    ConvertResult convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor = nullptr,
+                          const CameraOverlay* camera = nullptr);
+
+    /// The game picture of the last `convert` again, in the next ring slot,
+    /// with `camera` drawn in (null: with no camera). For a game picture
+    /// that stands still: the capture then gives no frame, and the camera
+    /// must still move, come or go. A null texture when there is no picture
+    /// yet, or the copy of it cannot be made.
+    ConvertResult recompose(const CameraOverlay* camera);
+
+    /// False after a camera draw failed for good on this device (no render
+    /// target on NV12). The pipeline then stops asking for the camera.
+    bool can_draw_camera() const { return !compositor_failed_; }
+
+    /// The camera square of the current source and output size.
+    PixelRect camera_rect_for(CameraPlacement placement) const;
 
     /// The rectangle of a `src_w` x `src_h` picture scaled into a `dst_w` x
     /// `dst_h` output with its aspect kept, centred, on even coordinates.
@@ -90,6 +121,22 @@ private:
                                       const CursorOverlay& cursor);
     /// The shaders and states of the pointer draw, made at the first use.
     bool ensure_cursor_pipeline();
+
+    /// Draws `camera` onto ring slot `slot`. False when nothing was drawn.
+    bool draw_camera(size_t slot, const CameraOverlay& camera);
+
+    // Camera drawing. Built at the first frame with a camera.
+    std::unique_ptr<CameraCompositor>  compositor_;
+    bool                               compositor_failed_ = false;
+    /// The last converted picture with no camera on it, for `recompose`.
+    ComPtr<ID3D11Texture2D>            clean_;
+    bool                               clean_valid_ = false;
+    /// Makes `clean_` (once) and copies ring slot `slot` into it.
+    bool keep_clean(size_t slot);
+    /// The slot of the last `convert`, and whether a camera is drawn on it.
+    size_t                             last_slot_ = 0;
+    bool                               have_last_slot_ = false;
+    bool                               last_slot_has_camera_ = false;
 
     // Pointer drawing. Built at the first frame with a pointer in it.
     bool                              cursor_pipeline_failed_ = false;

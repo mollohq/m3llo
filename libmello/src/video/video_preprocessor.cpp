@@ -427,7 +427,62 @@ ID3D11Texture2D* VideoPreprocessor::composite_cursor(ID3D11Texture2D* source,
     return scratch_.Get();
 }
 
-ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor) {
+PixelRect VideoPreprocessor::camera_rect_for(CameraPlacement placement) const {
+    // The game picture inside the output: the camera stays off the bars.
+    const FitRect picture = fit(in_w_, in_h_, width_, height_);
+    return camera_rect({picture.x, picture.y, picture.width, picture.height}, placement);
+}
+
+bool VideoPreprocessor::draw_camera(size_t slot, const CameraOverlay& camera) {
+    if (!camera.frame || compositor_failed_) return false;
+    if (!compositor_) {
+        compositor_ = std::make_unique<CameraCompositor>();
+        if (!compositor_->initialize(device_.Get(), context_.Get())) {
+            compositor_.reset();
+            compositor_failed_ = true;
+            return false;
+        }
+    }
+    const PixelRect dst = camera_rect_for(camera.placement);
+    if (dst.width == 0) return false;
+    return compositor_->draw(nv12_slots_[slot].texture.Get(), *camera.frame, camera.crop, dst);
+}
+
+bool VideoPreprocessor::keep_clean(size_t slot) {
+    if (!clean_) {
+        D3D11_TEXTURE2D_DESC cd{};
+        nv12_slots_[slot].texture->GetDesc(&cd);
+        cd.BindFlags = D3D11_BIND_RENDER_TARGET;
+        cd.MiscFlags = 0;
+        if (FAILED(device_->CreateTexture2D(&cd, nullptr, &clean_))) {
+            clean_.Reset();
+            return false;
+        }
+    }
+    context_->CopyResource(clean_.Get(), nv12_slots_[slot].texture.Get());
+    clean_valid_ = true;
+    return true;
+}
+
+ConvertResult VideoPreprocessor::recompose(const CameraOverlay* camera) {
+    if (!clean_valid_) {
+        // The last picture was converted with no camera, so it is the clean
+        // picture itself (Facecam turned on while the game stands still).
+        if (!have_last_slot_ || last_slot_has_camera_ || !keep_clean(last_slot_)) {
+            return {nullptr, nv12_write_idx_, false, false};
+        }
+    }
+    const size_t slot = nv12_write_idx_;
+    nv12_write_idx_ = (nv12_write_idx_ + 1) % NV12_RING_SLOTS;
+    context_->CopyResource(nv12_slots_[slot].texture.Get(), clean_.Get());
+    const bool drawn = camera && draw_camera(slot, *camera);
+    last_slot_ = slot;
+    last_slot_has_camera_ = drawn;
+    return {nv12_slots_[slot].texture.Get(), slot, false, drawn};
+}
+
+ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor,
+                                         const CameraOverlay* camera) {
     D3D11_TEXTURE2D_DESC src_desc{};
     bgra_source->GetDesc(&src_desc);
 
@@ -491,7 +546,19 @@ ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const Cur
     }
     frame_count_++;
 
-    return {s.texture.Get(), slot, resized};
+    // The camera goes onto the converted picture. The picture without it is
+    // kept first: a game that stands still gets the next camera frames drawn
+    // onto that copy (recompose), not onto an older camera.
+    clean_valid_ = false;
+    bool camera_drawn = false;
+    if (camera && camera->frame && !compositor_failed_ && keep_clean(slot)) {
+        camera_drawn = draw_camera(slot, *camera);
+    }
+    last_slot_ = slot;
+    have_last_slot_ = true;
+    last_slot_has_camera_ = camera_drawn;
+
+    return {s.texture.Get(), slot, resized, camera_drawn};
 }
 
 void VideoPreprocessor::verify_nv12_output(ID3D11Texture2D* bgra_source, size_t slot) {
@@ -589,6 +656,13 @@ void VideoPreprocessor::verify_nv12_output(ID3D11Texture2D* bgra_source, size_t 
 }
 
 void VideoPreprocessor::shutdown() {
+    if (compositor_) compositor_->shutdown();
+    compositor_.reset();
+    compositor_failed_ = false;
+    clean_.Reset();
+    clean_valid_ = false;
+    have_last_slot_ = false;
+    last_slot_has_camera_ = false;
     scratch_rtv_.Reset();
     scratch_.Reset();
     cursor_srv_.Reset();
