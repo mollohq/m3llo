@@ -104,6 +104,16 @@ pub struct Settings {
     /// When the viewer first saw the own chips of a crew sealed (ms, by crew
     /// id). The day 0 reveal lasts 7 days from this time (`sealed.rs`).
     pub own_seal_since: std::collections::HashMap<String, i64>,
+    /// Facecam: the camera the user chose, by its id. Empty: the first
+    /// camera. The Facecam switch itself is never saved.
+    pub camera_device: String,
+    /// Facecam: where the camera sits in the stream picture, by game id
+    /// ("" for a window or the whole screen). A game with no entry starts
+    /// top right, medium.
+    pub camera_places: std::collections::HashMap<String, mello_core::CameraPlace>,
+    /// Facecam: the camera panel opened by itself once, at the first time
+    /// the switch went on.
+    pub facecam_panel_seen: bool,
     /// The `feed_seen_ms` of a crew as it was when the feed opened. Unread is
     /// judged against this for the whole visit. Not stored.
     #[serde(skip)]
@@ -194,6 +204,9 @@ impl Default for Settings {
             said_hi: Default::default(),
             member_volumes: Default::default(),
             own_seal_since: Default::default(),
+            camera_device: String::new(),
+            camera_places: Default::default(),
+            facecam_panel_seen: false,
             feed_baseline_ms: Default::default(),
             disabled_game_integrations: Vec::new(),
             hidden_games: Vec::new(),

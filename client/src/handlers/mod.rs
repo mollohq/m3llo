@@ -84,6 +84,11 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::AccountDeleted
         | Event::AccountDeleteFailed { .. } => auth::handle(ctx, event),
 
+        // Facecam
+        Event::CamerasListed { .. } | Event::CameraStatusChanged { .. } => {
+            crate::facecam::handle(ctx, event)
+        }
+
         // Crew
         Event::CrewsLoaded { .. }
         | Event::CrewCreated { .. }

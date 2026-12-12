@@ -428,6 +428,28 @@ pub enum Command {
         igdb_id: u32,
     },
     StopStream,
+    // --- Facecam: the camera in the hosted stream ---
+    /// The cameras of this computer. Answer: `Event::CamerasListed`.
+    ListCameras,
+    /// The Facecam switch. On: the camera is in the stream this client
+    /// hosts, now or when one starts. Never saved: off at each app start.
+    SetFacecam {
+        on: bool,
+    },
+    /// Where the camera sits in the game picture (`CameraPlace`).
+    SetFacecamPlace {
+        spot: u32,
+        size: u32,
+    },
+    /// The camera to use. Empty: the first one.
+    SetCameraDevice {
+        id: String,
+    },
+    /// A preview of the camera is on screen, or is gone. While one is
+    /// open the camera is open and `facecam::preview_slot` gets pictures.
+    SetCameraPreview {
+        open: bool,
+    },
     WatchStream {
         host_id: String,
         #[serde(default)]

@@ -1,0 +1,616 @@
+import { Theme } from "../theme.slint";
+import { CutShape, CutButtonShape, OctShape } from "../components/cut.slint";
+import { AudioDeviceData } from "../types.slint";
+
+// ============================================================
+//  Facecam: your camera in your stream (12-STREAMING.md, "Facecam").
+//
+//  The camera is drawn into the stream picture on the streamer's PC, an
+//  octagon in one of six spots. It has no button on the control bar: the
+//  switch is a row in the STREAM menu, and this file holds what that row
+//  opens.
+//
+//    FacecamUi     the state, shared by the menu row, the source pill,
+//                  the camera panel and Settings
+//    CameraStage   a 16:9 picture with the camera in its place
+//    CameraPanel   SET UP: the preview, the camera, the spot, the size
+// ============================================================
+
+export global FacecamUi {
+    /// This build can put a camera into a stream (Windows).
+    in-out property <bool> supported: false;
+    /// The Facecam switch. Off at each app start, never saved.
+    in-out property <bool> on: false;
+    /// The camera device: 0 closed, 1 opening, 2 open, 3 failed.
+    in-out property <int> camera-status: 0;
+    /// The cameras of this computer. Empty until the list arrives.
+    in-out property <[AudioDeviceData]> cameras: [];
+    /// The chosen camera; "" is the first one.
+    in-out property <string> device-id: "";
+    /// The name of the camera in use; "" when there is none.
+    in-out property <string> device-name: "";
+    /// The place in the game picture: spot 0 to 5 (top right, top left,
+    /// middle left, middle right, bottom left, bottom right), size 0 to 2
+    /// (S, M, L). Kept per game.
+    in-out property <int> spot: 0;
+    in-out property <int> size: 1;
+    /// The game the place belongs to, for the panel's header. "" for a
+    /// window or the whole screen.
+    in-out property <string> game-name: "";
+    /// The camera picture, mirrored, with its corners clear.
+    in-out property <image> preview;
+    in-out property <bool> has-preview: false;
+    /// The camera panel is open.
+    in-out property <bool> panel-open: false;
+    /// The CAMERA section of Settings is on screen (set by the client's
+    /// tick, with the three values under it: what the core was told last).
+    in-out property <bool> settings-visible: false;
+    in-out property <bool> preview-open: false;
+    in-out property <string> synced-place-key: "?";
+    in-out property <string> synced-device: "?";
+
+    /// The switch of the menu row.
+    callback toggled(/* on */ bool);
+    /// SET UP in the menu row.
+    callback set-up();
+    /// The panel closed (a click outside it).
+    callback panel-closed();
+    callback place-changed(/* spot */ int, /* size */ int);
+    callback device-selected(/* id */ string);
+
+    /// The camera fault that the row and the pill show.
+    public pure function fault() -> bool {
+        return self.on && self.camera-status == 3;
+    }
+
+    /// The side of the camera square for a picture `h` high.
+    public pure function side(size: int, h: length) -> length {
+        return h * (size == 0 ? 0.18 : size == 2 ? 0.31 : 0.24);
+    }
+}
+
+/// A 16:9 picture with the camera square at `spot` and `size`, as the
+/// stream shows it. With no camera picture it shows where the camera goes.
+export component CameraStage inherits Rectangle {
+    in property <int> spot: FacecamUi.spot;
+    in property <int> size: FacecamUi.size;
+    in property <image> camera: FacecamUi.preview;
+    in property <bool> has-camera: FacecamUi.has-preview;
+    /// A stand-in for the game picture. The previews set one.
+    in property <image> backdrop;
+    in property <bool> has-backdrop: false;
+
+    height: self.width * 9 / 16;
+    background: Theme.card-bg-inset;
+    border-width: 1px;
+    border-color: Theme.graphic-light;
+    clip: true;
+
+    if root.has-backdrop: Image {
+        source: root.backdrop;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+
+    // The same rule as the stream: the side is a share of the picture
+    // height, and the square sits 1.6 % of that height from the edges.
+    property <length> side: FacecamUi.side(root.size, root.height);
+    property <length> edge: root.height * 0.016;
+    property <bool> left: root.spot == 1 || root.spot == 2 || root.spot == 4;
+    property <bool> top: root.spot == 0 || root.spot == 1;
+    property <bool> bottom: root.spot == 4 || root.spot == 5;
+
+    Rectangle {
+        x: root.left ? root.edge : root.width - root.edge - self.width;
+        y: root.top ? root.edge
+            : root.bottom ? root.height - root.edge - self.height
+            : (root.height - self.height) / 2;
+        width: root.side;
+        height: root.side;
+
+        if !root.has-camera: OctShape {
+            width: parent.width;
+            height: parent.height;
+            n: parent.width * 0.27;
+            fill: #FFFFFF33;
+        }
+
+        if root.has-camera: Image {
+            source: root.camera;
+            width: parent.width;
+            height: parent.height;
+            image-fit: fill;
+        }
+    }
+}
+
+/// The camera mark of the source pill: Facecam is on. The red pip shows
+/// that the camera is open now and its picture goes out. A camera fault
+/// shows the struck-out camera, dimmed.
+export component CameraMark inherits Rectangle {
+    in property <bool> live: false;
+    in property <bool> fault: false;
+    /// The fill behind the mark, for the ring round the pip.
+    in property <color> ring: Theme.raised;
+
+    width: 20px;
+    height: 20px;
+    horizontal-stretch: 0;
+
+    Image {
+        source: root.fault ? @image-url("../icons/camera-off.svg") : @image-url("../icons/camera.svg");
+        width: 16px;
+        height: 16px;
+        colorize: root.fault ? Theme.text-secondary : Theme.text-primary;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if root.live && !root.fault: Rectangle {
+        x: parent.width - 7px;
+        y: -2px;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.ring;
+
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.live;
+        }
+    }
+}
+
+/// One marker of the spot picker.
+component SpotMark inherits Rectangle {
+    in property <bool> selected: false;
+    in property <string> label;
+    callback picked();
+
+    width: 15px;
+    height: 15px;
+
+    OctShape {
+        width: parent.width;
+        height: parent.height;
+        n: 4px;
+        fill: root.selected ? Theme.action : (ta.has-hover ? Theme.graphic-med : Theme.raised);
+    }
+
+    ta := TouchArea {
+        // A larger target than the mark.
+        x: -6px;
+        y: -6px;
+        width: parent.width + 12px;
+        height: parent.height + 12px;
+        accessible-role: button;
+        accessible-label: root.label;
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+/// A title on the left, a control on the right, a keyline above.
+component PanelRow inherits Rectangle {
+    in property <string> title;
+    /// The height of the control on the right.
+    in property <length> control-height: 32px;
+
+    height: root.control-height + 20px;
+
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.graphic-light;
+    }
+
+    HorizontalLayout {
+        spacing: 14px;
+        cross-axis-alignment: center;
+
+        Text {
+            text: root.title;
+            font-family: Theme.font-body;
+            font-size: 14px;
+            font-weight: Theme.weight-label;
+            color: Theme.text-primary;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        @children
+    }
+}
+
+export component CameraPanel inherits Rectangle {
+    /// A stand-in for the game picture. The previews set one.
+    in property <image> backdrop;
+    in property <bool> has-backdrop: false;
+    callback close-requested();
+
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    property <bool> devices-open: false;
+
+    // Click anywhere else to dismiss.
+    TouchArea {
+        // a11y: none (backdrop: a click outside the panel closes it)
+        clicked => { root.close-requested(); }
+    }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        // sits directly above the control bar, where the menu was
+        y: parent.height - Theme.control-bar-height - self.height - 10px;
+        width: 400px;
+        height: body.preferred-height;
+        background: transparent;
+
+        CutShape {
+            width: parent.width;
+            height: parent.height;
+            n: Theme.notch-sm;
+            fill: Theme.graphic-med;
+        }
+        CutShape {
+            width: parent.width;
+            height: parent.height;
+            n: Theme.notch-sm;
+            inset: Theme.keyline;
+            fill: Theme.surface;
+        }
+
+        // Swallow clicks so the backdrop does not close the panel.
+        TouchArea {
+            // a11y: none (input blocker: stops clicks reaching the backdrop)
+        }
+
+        body := VerticalLayout {
+            padding: 16px;
+            spacing: 0px;
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 12px;
+                cross-axis-alignment: center;
+
+                Text {
+                    text: @tr("Facecam");
+                    font-family: Theme.font-display;
+                    font-size: 17px;
+                    font-weight: Theme.weight-display;
+                    color: Theme.text-primary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                if FacecamUi.game-name != "": Text {
+                    text: FacecamUi.game-name;
+                    font-family: Theme.font-label;
+                    font-size: 9.5px;
+                    font-weight: Theme.weight-label;
+                    letter-spacing: Theme.track-kicker;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    // The header's right end is the panel's cut corner.
+                    horizontal-stretch: 0;
+                }
+
+                Rectangle { width: 6px; }
+            }
+
+            Rectangle { height: 10px; }
+
+            CameraStage {
+                backdrop: root.backdrop;
+                has-backdrop: root.has-backdrop;
+            }
+
+            // The camera, when there is a choice.
+            if FacecamUi.cameras.length > 1: VerticalLayout {
+                padding-top: 12px;
+                spacing: 0px;
+
+                Rectangle {
+                    height: 40px;
+                    background: field-ta.has-hover ? Theme.surface-hover : Theme.bg-app;
+                    border-width: 1px;
+                    border-color: field-ta.has-hover ? Theme.text-tertiary : Theme.graphic-med;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        cross-axis-alignment: center;
+
+                        Text {
+                            text: FacecamUi.device-name;
+                            font-family: Theme.font-display;
+                            font-size: 13.5px;
+                            font-weight: Theme.weight-display;
+                            color: Theme.text-primary;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Image {
+                            source: @image-url("../icons/chevron-down.svg");
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.text-body;
+                        }
+                    }
+
+                    field-ta := TouchArea {
+                        accessible-role: combobox;
+                        accessible-label: @tr("Camera");
+                        mouse-cursor: pointer;
+                        clicked => { root.devices-open = !root.devices-open; }
+                    }
+                }
+
+                if root.devices-open: VerticalLayout {
+                    for camera in FacecamUi.cameras: Rectangle {
+                        height: 34px;
+                        background: item-ta.has-hover ? Theme.surface-hover : Theme.bg-app;
+                        border-width: 1px;
+                        border-color: Theme.graphic-light;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 12px;
+                            spacing: 10px;
+                            cross-axis-alignment: center;
+
+                            Text {
+                                text: camera.name;
+                                font-family: Theme.font-body;
+                                font-size: 13px;
+                                font-weight: Theme.weight-sentence;
+                                color: Theme.text-primary;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if camera.name == FacecamUi.device-name: Image {
+                                source: @image-url("../icons/checkmark.svg");
+                                width: 10px;
+                                height: 10px;
+                                colorize: Theme.text-primary;
+                            }
+                        }
+
+                        item-ta := TouchArea {
+                            accessible-role: button;
+                            accessible-label: camera.name;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.devices-open = false;
+                                FacecamUi.device-selected(camera.id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { height: 12px; }
+
+            PanelRow {
+                title: @tr("Spot");
+                control-height: 74px;
+
+                // The picture in small, a mark for each of the six spots.
+                Rectangle {
+                    width: 132px;
+                    height: 74px;
+                    background: Theme.bg-app;
+                    border-width: 1px;
+                    border-color: Theme.graphic-med;
+
+                    SpotMark {
+                        x: 5px;
+                        y: 5px;
+                        label: @tr("Top left");
+                        selected: FacecamUi.spot == 1;
+                        picked => { FacecamUi.place-changed(1, FacecamUi.size); }
+                    }
+                    SpotMark {
+                        x: parent.width - self.width - 5px;
+                        y: 5px;
+                        label: @tr("Top right");
+                        selected: FacecamUi.spot == 0;
+                        picked => { FacecamUi.place-changed(0, FacecamUi.size); }
+                    }
+                    SpotMark {
+                        x: 5px;
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Middle left");
+                        selected: FacecamUi.spot == 2;
+                        picked => { FacecamUi.place-changed(2, FacecamUi.size); }
+                    }
+                    SpotMark {
+                        x: parent.width - self.width - 5px;
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Middle right");
+                        selected: FacecamUi.spot == 3;
+                        picked => { FacecamUi.place-changed(3, FacecamUi.size); }
+                    }
+                    SpotMark {
+                        x: 5px;
+                        y: parent.height - self.height - 5px;
+                        label: @tr("Bottom left");
+                        selected: FacecamUi.spot == 4;
+                        picked => { FacecamUi.place-changed(4, FacecamUi.size); }
+                    }
+                    SpotMark {
+                        x: parent.width - self.width - 5px;
+                        y: parent.height - self.height - 5px;
+                        label: @tr("Bottom right");
+                        selected: FacecamUi.spot == 5;
+                        picked => { FacecamUi.place-changed(5, FacecamUi.size); }
+                    }
+                }
+            }
+
+            PanelRow {
+                title: @tr("Size");
+
+                Rectangle {
+                    width: 132px;
+                    height: 32px;
+                    border-width: 1px;
+                    border-color: Theme.graphic-med;
+
+                    HorizontalLayout {
+                        padding: 1px;
+                        spacing: 0px;
+
+                        // i18n: none (the size letters, the same in every language)
+                        for size-label[idx] in ["S", "M", "L"]: Rectangle {
+                            horizontal-stretch: 1;
+                            background: FacecamUi.size == idx ? Theme.action
+                                : (size-ta.has-hover ? Theme.surface-hover : transparent);
+
+                            if idx > 0 && FacecamUi.size != idx && FacecamUi.size != idx - 1: Rectangle {
+                                x: 0;
+                                width: 1px;
+                                height: parent.height;
+                                background: Theme.graphic-med;
+                            }
+
+                            Text {
+                                text: size-label;
+                                font-family: Theme.font-display;
+                                font-size: 13px;
+                                font-weight: Theme.weight-display;
+                                color: FacecamUi.size == idx ? Theme.on-action : Theme.text-body;
+                                width: parent.width;
+                                height: parent.height;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            size-ta := TouchArea {
+                                accessible-role: button;
+                                accessible-label: idx == 0 ? @tr("Small") : idx == 1 ? @tr("Medium") : @tr("Large");
+                                mouse-cursor: pointer;
+                                clicked => { FacecamUi.place-changed(FacecamUi.spot, idx); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.graphic-light;
+            }
+
+            // The same as the switch in the menu. White only while it turns
+            // the camera on: one filled white button per surface.
+            HorizontalLayout {
+                padding-top: 14px;
+                alignment: end;
+
+                Rectangle {
+                    width: turn-label.preferred-width + 44px;
+                    height: 40px;
+
+                    CutButtonShape {
+                        width: parent.width;
+                        height: parent.height;
+                        n: Theme.cut;
+                        fill: FacecamUi.on
+                            ? (turn-ta.has-hover ? Theme.raised-hover : Theme.raised)
+                            : (turn-ta.has-hover ? Theme.action-press : Theme.action);
+                    }
+
+                    turn-label := Text {
+                        text: FacecamUi.on ? @tr("TURN OFF") : @tr("TURN ON");
+                        font-family: Theme.font-label;
+                        font-size: 10.5px;
+                        font-weight: Theme.weight-label;
+                        letter-spacing: Theme.track-kicker;
+                        color: FacecamUi.on ? Theme.text-primary : Theme.on-action;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    turn-ta := TouchArea {
+                        accessible-role: button;
+                        accessible-label: FacecamUi.on ? @tr("TURN OFF") : @tr("TURN ON");
+                        mouse-cursor: pointer;
+                        clicked => { FacecamUi.toggled(!FacecamUi.on); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Headless previews:
+//   slint-viewer --screenshot out.png --component PreviewPanel \
+//     client/ui/panels/facecam.slint
+component PreviewFrame inherits Rectangle {
+    in property <bool> on: false;
+    in property <int> spot: 0;
+    in property <int> size: 1;
+    in property <int> camera-count: 1;
+    in property <bool> with-picture: true;
+
+    width: 700px;
+    height: 600px;
+    background: Theme.bg-app;
+
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = root.on;
+        FacecamUi.spot = root.spot;
+        FacecamUi.size = root.size;
+        FacecamUi.game-name = "COUNTER-STRIKE 2";
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.cameras = root.camera-count > 1
+            ? [
+                { id: "a", name: "HD Pro Webcam C920", is-default: true },
+                { id: "b", name: "OBS Virtual Camera", is-default: false },
+            ]
+            : [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
+        FacecamUi.has-preview = root.with-picture;
+        FacecamUi.preview = @image-url("../previews/fixtures/facecam-sample.png");
+        FacecamUi.camera-status = root.with-picture ? 2 : 0;
+    }
+
+    CameraPanel {
+        width: parent.width;
+        height: parent.height;
+        backdrop: @image-url("../previews/fixtures/stream-sample-1.png");
+        has-backdrop: true;
+    }
+}
+
+/// SET UP before Facecam is on: the picture, the place, TURN ON.
+export component PreviewPanel inherits PreviewFrame { }
+
+/// Facecam on, bottom left, large, two cameras to choose from.
+export component PreviewPanelOn inherits PreviewFrame {
+    on: true;
+    spot: 4;
+    size: 2;
+    camera-count: 2;
+    height: 690px;
+}
+
+/// No picture yet (the camera opens): the place is marked.
+export component PreviewPanelNoPicture inherits PreviewFrame {
+    with-picture: false;
+}

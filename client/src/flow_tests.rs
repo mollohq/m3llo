@@ -10537,6 +10537,7 @@ mod art_worker;
 mod clip_share;
 mod crew_delete;
 mod crew_leave;
+mod facecam;
 mod looking_to_play;
 mod name_limits;
 mod push_prefs;

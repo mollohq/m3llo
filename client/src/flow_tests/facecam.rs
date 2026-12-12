@@ -1,0 +1,478 @@
+//! Facecam: the camera row of the STREAM menu, the camera panel, the mark
+//! on the source pill, the place per game and the stream key notice
+//! (specs/12-STREAMING.md, "Facecam").
+
+use mello_core::{CameraDevice, CameraPlace, CameraStatus};
+use slint::ComponentHandle;
+
+use super::*;
+use crate::FacecamUi;
+
+/// A signed-in user with a crew, a wide window and a build that can put a
+/// camera into a stream. No camera is known yet.
+fn facecam_ready(h: &mut Harness) {
+    app_with_crew_of(h, 1);
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(1600, 1000));
+    h.app().global::<FacecamUi>().set_supported(true);
+    h.pump();
+    let _ = h.commands();
+}
+
+/// The caret beside STREAM (and beside END STREAM while live).
+fn open_stream_menu(h: &mut Harness) {
+    h.click_label("Stream options");
+    assert!(h.app().get_source_menu_open(), "the caret opens the menu");
+}
+
+/// A click outside the panel, as main.slint handles it.
+fn close_panel(h: &mut Harness) {
+    h.app().set_source_menu_open(false);
+    h.app().global::<FacecamUi>().invoke_panel_closed();
+    h.pump();
+}
+
+fn one_camera(h: &mut Harness) {
+    h.emit(Event::CamerasListed {
+        cameras: vec![CameraDevice {
+            id: "cam-a".into(),
+            name: "HD Pro Webcam C920".into(),
+        }],
+    });
+}
+
+fn facecam_commands(cmds: &[Command]) -> Vec<&Command> {
+    cmds.iter()
+        .filter(|c| {
+            matches!(
+                c,
+                Command::SetFacecam { .. }
+                    | Command::SetFacecamPlace { .. }
+                    | Command::SetCameraDevice { .. }
+                    | Command::SetCameraPreview { .. }
+                    | Command::ListCameras
+            )
+        })
+        .collect()
+}
+
+/// Facecam is off at each app start, whatever the last run did, and the
+/// settings hold no switch to turn it on.
+#[test]
+fn facecam_is_off_at_each_app_start() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    open_stream_menu(&mut h);
+    h.click_label("Facecam");
+    assert!(h.app().global::<FacecamUi>().get_on());
+
+    let h2 = h.restart();
+    assert!(!h2.app().global::<FacecamUi>().get_on());
+    let saved = serde_json::to_string(&*h2.settings().borrow()).expect("settings");
+    assert!(
+        !saved.contains("facecam_on"),
+        "the on state is never saved: {saved}"
+    );
+}
+
+/// Opening the STREAM menu reads the camera list: the row names the camera.
+#[test]
+fn the_menu_reads_the_cameras_and_the_row_names_the_camera() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+
+    open_stream_menu(&mut h);
+    h.pump();
+    let cmds = h.commands();
+    assert!(
+        cmds.iter().any(|c| matches!(c, Command::ListCameras)),
+        "the menu asks for the cameras: {cmds:?}"
+    );
+    // Until the answer there is no camera: no switch, no SET UP.
+    assert!(h.controls_labelled("Facecam").is_empty());
+    assert!(h.controls_labelled("SET UP").is_empty());
+
+    one_camera(&mut h);
+    let ui = h.app().global::<FacecamUi>();
+    assert_eq!(ui.get_device_name().as_str(), "HD Pro Webcam C920");
+    assert_eq!(h.controls_labelled("Facecam").len(), 1);
+    assert_eq!(h.controls_labelled("SET UP").len(), 1);
+}
+
+/// The switch turns Facecam on and off. The first time ever, the camera
+/// panel opens by itself and shows the picture; after that it does not.
+#[test]
+fn the_switch_turns_facecam_on_and_the_panel_opens_the_first_time_only() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    open_stream_menu(&mut h);
+    h.pump();
+    let _ = h.commands();
+
+    h.click_label("Facecam");
+    let ui = h.app().global::<FacecamUi>();
+    assert!(ui.get_on());
+    assert!(ui.get_panel_open(), "the first time, the panel opens");
+    let cmds = h.commands();
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecam { on: true })));
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, Command::SetCameraPreview { open: true })),
+        "the panel shows the picture: {cmds:?}"
+    );
+
+    // The panel's button is the same switch.
+    h.click_label("TURN OFF");
+    assert!(!h.app().global::<FacecamUi>().get_on());
+    let cmds = h.commands();
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecam { on: false })));
+
+    // Close the panel: the picture stops, the camera has no use.
+    close_panel(&mut h);
+    let cmds = h.commands();
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Command::SetCameraPreview { open: false })));
+
+    // The second time the switch goes on, no panel.
+    open_stream_menu(&mut h);
+    h.pump();
+    h.click_label("Facecam");
+    let ui = h.app().global::<FacecamUi>();
+    assert!(ui.get_on());
+    assert!(!ui.get_panel_open(), "only the first time");
+    let cmds = h.commands();
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::SetCameraPreview { open: true })),
+        "no preview with no panel: {cmds:?}"
+    );
+}
+
+/// With no camera the switch is dead: nothing turns Facecam on.
+#[test]
+fn with_no_camera_nothing_turns_facecam_on() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    h.emit(Event::CamerasListed { cameras: vec![] });
+    open_stream_menu(&mut h);
+    h.pump();
+    let _ = h.commands();
+
+    assert!(h.controls_labelled("Facecam").is_empty());
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    h.pump();
+    assert!(!h.app().global::<FacecamUi>().get_on());
+    assert!(facecam_commands(&h.commands())
+        .iter()
+        .all(|c| !matches!(c, Command::SetFacecam { on: true })));
+}
+
+/// SET UP opens the panel in the place of the menu. The spot and the size
+/// go to the core and are kept for the game.
+#[test]
+fn the_panel_sets_the_place_and_keeps_it_per_game() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.emit(game_detected("game-a", "Night Stones", now_ms() - 60_000));
+    let _ = h.commands();
+
+    open_stream_menu(&mut h);
+    h.pump();
+    h.click_label("SET UP");
+    assert!(h.app().global::<FacecamUi>().get_panel_open());
+    assert!(
+        ElementHandle::find_by_element_type_name(h.app(), "StreamSourceMenu")
+            .next()
+            .is_none(),
+        "the panel takes the menu's place"
+    );
+    let _ = h.commands();
+
+    // A new game starts top right, medium.
+    let ui = h.app().global::<FacecamUi>();
+    assert_eq!((ui.get_spot(), ui.get_size()), (0, 1));
+
+    h.click_label("Bottom left");
+    h.click_label("Large");
+    let ui = h.app().global::<FacecamUi>();
+    assert_eq!((ui.get_spot(), ui.get_size()), (4, 2));
+    let cmds = h.commands();
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, Command::SetFacecamPlace { spot: 4, size: 2 })),
+        "the place goes to the core: {cmds:?}"
+    );
+    assert_eq!(
+        h.settings().borrow().camera_places.get("game-a").copied(),
+        Some(CameraPlace { spot: 4, size: 2 })
+    );
+
+    // Another game has its own place: the start one.
+    h.emit(game_detected("game-b", "Other Game", now_ms() - 30_000));
+    let ui = h.app().global::<FacecamUi>();
+    assert_eq!((ui.get_spot(), ui.get_size()), (0, 1));
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecamPlace { spot: 0, size: 1 })));
+
+    // Back in the first game: its place is back.
+    h.emit(game_detected("game-a", "Night Stones", now_ms()));
+    let ui = h.app().global::<FacecamUi>();
+    assert_eq!((ui.get_spot(), ui.get_size()), (4, 2));
+}
+
+/// The chosen camera is saved and used at the next start. A saved camera
+/// that is unplugged gives way to the first one.
+#[test]
+fn the_chosen_camera_is_kept_and_an_unplugged_one_gives_way() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    let two = vec![
+        CameraDevice {
+            id: "cam-a".into(),
+            name: "Front".into(),
+        },
+        CameraDevice {
+            id: "cam-b".into(),
+            name: "Desk".into(),
+        },
+    ];
+    h.emit(Event::CamerasListed {
+        cameras: two.clone(),
+    });
+    assert_eq!(
+        h.app().global::<FacecamUi>().get_device_name().as_str(),
+        "Front"
+    );
+
+    h.app()
+        .global::<FacecamUi>()
+        .invoke_device_selected("cam-b".into());
+    h.pump();
+    assert_eq!(
+        h.app().global::<FacecamUi>().get_device_name().as_str(),
+        "Desk"
+    );
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetCameraDevice { id } if id == "cam-b")));
+    assert_eq!(h.settings().borrow().camera_device, "cam-b");
+
+    // The next start tells the core the saved camera, and uses it.
+    let mut h2 = h.restart();
+    h2.app().global::<FacecamUi>().set_supported(true);
+    h2.pump();
+    assert!(h2
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetCameraDevice { id } if id == "cam-b")));
+    h2.emit(Event::CamerasListed {
+        cameras: two.clone(),
+    });
+    assert_eq!(
+        h2.app().global::<FacecamUi>().get_device_name().as_str(),
+        "Desk"
+    );
+
+    // The desk camera is unplugged: the first one is in use.
+    h2.emit(Event::CamerasListed {
+        cameras: vec![two[0].clone()],
+    });
+    assert_eq!(
+        h2.app().global::<FacecamUi>().get_device_name().as_str(),
+        "Front"
+    );
+}
+
+/// The red pip of the camera mark shows only while the camera is open and
+/// its picture goes out: Facecam on, a hosted stream, not paused.
+#[test]
+fn the_pip_shows_only_while_the_camera_picture_goes_out() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.emit(game_detected("game-a", "Night Stones", now_ms() - 60_000));
+    let marks =
+        |h: &Harness| ElementHandle::find_by_element_type_name(h.app(), "CameraMark").count();
+    let pips = |h: &Harness| {
+        ElementHandle::find_by_element_type_name(h.app(), "CameraMark")
+            .next()
+            .map(|m| {
+                // The pip is the only child with a radius: two nested
+                // rectangles under the mark's image.
+                let (pos, size) = (m.absolute_position(), m.size());
+                ElementHandle::find_by_element_type_name(h.app(), "Rectangle")
+                    .filter(|r| {
+                        let (p, s) = (r.absolute_position(), r.size());
+                        s.width == 8.0
+                            && s.height == 8.0
+                            && p.x >= pos.x
+                            && p.x <= pos.x + size.width
+                            && p.y >= pos.y - 4.0
+                            && p.y <= pos.y + size.height
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+
+    assert_eq!(marks(&h), 0, "Facecam off: no mark");
+
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    assert_eq!(marks(&h), 1, "Facecam on: the mark");
+    assert_eq!(pips(&h), 0, "no stream: no pip");
+
+    h.emit(Event::StreamStarting {
+        crew_id: "crew-1".into(),
+    });
+    h.emit(Event::StreamStarted {
+        crew_id: "crew-1".into(),
+        session_id: "s1".into(),
+        mode: "process".into(),
+    });
+    assert_eq!(pips(&h), 0, "the camera is not open yet");
+    h.emit(Event::CameraStatusChanged {
+        status: CameraStatus::Open,
+    });
+    assert_eq!(pips(&h), 1, "live with the camera open");
+
+    h.emit(Event::StreamHostPaused { paused: true });
+    assert_eq!(pips(&h), 0, "paused: no camera picture goes out");
+    h.emit(Event::StreamHostPaused { paused: false });
+    assert_eq!(pips(&h), 1);
+
+    // The camera is unplugged: the stream goes on, the mark shows the fault.
+    h.emit(Event::CameraStatusChanged {
+        status: CameraStatus::Failed,
+    });
+    assert_eq!(pips(&h), 0);
+    assert!(
+        h.app().get_is_hosting(),
+        "a camera fault never stops a stream"
+    );
+    assert!(h.app().global::<FacecamUi>().invoke_fault());
+}
+
+/// While you host, the caret stays beside END STREAM and opens the Facecam
+/// row alone, so the camera can go off without an end of the stream.
+#[test]
+fn while_live_the_caret_opens_the_facecam_row_alone() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.emit(game_detected("game-a", "Night Stones", now_ms() - 60_000));
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.emit(Event::StreamStarting {
+        crew_id: "crew-1".into(),
+    });
+    h.emit(Event::StreamStarted {
+        crew_id: "crew-1".into(),
+        session_id: "s1".into(),
+        mode: "process".into(),
+    });
+    let _ = h.commands();
+
+    assert!(!h.controls_labelled("END STREAM").is_empty());
+    h.click_label("Stream options");
+    assert!(h.app().get_source_menu_open());
+    assert!(
+        h.controls_labelled("Pick a window").is_empty(),
+        "no source to pick while live"
+    );
+    assert!(h.controls_labelled("Whole screen").is_empty());
+
+    h.click_label("Facecam");
+    assert!(!h.app().global::<FacecamUi>().get_on());
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecam { on: false })));
+    assert!(h.app().get_is_hosting(), "the stream goes on");
+}
+
+/// The CAMERA section of Settings shows the picture only while Facecam is
+/// on: opening Settings never turns a camera on by itself.
+#[test]
+fn settings_shows_the_camera_only_while_facecam_is_on() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+
+    h.app().set_settings_active_tab(2);
+    h.app().set_settings_open(true);
+    h.pump();
+    let cmds = h.commands();
+    assert!(
+        cmds.iter().any(|c| matches!(c, Command::ListCameras)),
+        "the section reads the cameras: {cmds:?}"
+    );
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::SetCameraPreview { open: true })),
+        "Facecam is off: no camera opens: {cmds:?}"
+    );
+
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetCameraPreview { open: true })));
+
+    h.app().set_settings_open(false);
+    h.pump();
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetCameraPreview { open: false })));
+}
+
+/// A stream that the stream key starts with Facecam on says that the
+/// camera is on: the user is in the game and sees no bar.
+#[test]
+fn a_stream_key_start_with_facecam_on_says_the_camera_is_on() {
+    let mut h = Harness::new();
+    stream_key_ready(&mut h);
+    h.app().global::<FacecamUi>().set_supported(true);
+    one_camera(&mut h);
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    let notices = record_stream_key_notices(&h);
+    let _ = crate::game_clip::take_toasts();
+
+    crate::stream_key::stream_key_pressed(h.ctx());
+    h.emit(Event::StreamStarting {
+        crew_id: "crew-1".into(),
+    });
+    h.emit(Event::StreamStarted {
+        crew_id: "crew-1".into(),
+        session_id: "s1".into(),
+        mode: "process".into(),
+    });
+    assert_eq!(
+        *notices.borrow(),
+        vec!["You are live. Camera is on".to_string()]
+    );
+    assert_eq!(
+        crate::game_clip::take_toasts(),
+        vec!["You are live. Camera is on".to_string()]
+    );
+}

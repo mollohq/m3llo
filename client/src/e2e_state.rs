@@ -179,6 +179,8 @@ struct Snapshot {
     /// The member list of the active crew, in screen order.
     crew_members: Vec<MemberSnap>,
     stream: StreamSnap,
+    /// Facecam: the camera in the hosted stream (`facecam.rs`).
+    facecam: FacecamSnap,
     /// The zone feed of the active crew (`handlers/zones.rs`).
     feed_zones: ZonesSnap,
     /// The clip that plays in the feed.
@@ -268,6 +270,25 @@ struct StreamSnap {
     frames_presented: i32,
     /// The live stream cards of the active crew, in screen order.
     cards: Vec<StreamCardSnap>,
+}
+
+#[derive(Serialize)]
+struct FacecamSnap {
+    /// This build can put a camera into a stream.
+    supported: bool,
+    /// The Facecam switch.
+    on: bool,
+    /// 0 closed, 1 opening, 2 open, 3 failed.
+    camera_status: i32,
+    /// The camera in use; empty with no camera.
+    device_name: String,
+    cameras: i32,
+    /// 0 to 5 and 0 to 2 (`mello_core::CameraPlace`).
+    spot: i32,
+    size: i32,
+    panel_open: bool,
+    /// A camera picture is on screen in a preview.
+    has_preview: bool,
 }
 
 #[derive(Serialize)]
@@ -1443,6 +1464,20 @@ fn read(app: &MainWindow) -> Snapshot {
                 String::new()
             },
         }),
+        facecam: {
+            let ui = app.global::<crate::FacecamUi>();
+            FacecamSnap {
+                supported: ui.get_supported(),
+                on: ui.get_on(),
+                camera_status: ui.get_camera_status(),
+                device_name: ui.get_device_name().to_string(),
+                cameras: ui.get_cameras().row_count() as i32,
+                spot: ui.get_spot(),
+                size: ui.get_size(),
+                panel_open: ui.get_panel_open(),
+                has_preview: ui.get_has_preview(),
+            }
+        },
         stream: StreamSnap {
             hosting: app.get_is_hosting(),
             watching: app.get_is_watching(),

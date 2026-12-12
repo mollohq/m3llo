@@ -131,9 +131,14 @@ pub(crate) fn stop_stream(app: &crate::MainWindow, cmd: &UnboundedSender<Command
 pub fn wire(ctx: &AppContext) {
     {
         let cmd = ctx.cmd_tx.clone();
+        let app_weak = ctx.app.as_weak();
         ctx.app.on_list_capture_sources(move || {
             let _ = cmd.send(Command::ListCaptureSources);
             let _ = cmd.send(Command::StartThumbnailRefresh);
+            // The menu's Facecam row names the camera.
+            if let Some(app) = app_weak.upgrade() {
+                crate::facecam::list_cameras(&app, &cmd);
+            }
         });
     }
     {

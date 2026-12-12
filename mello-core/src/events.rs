@@ -728,6 +728,15 @@ pub enum Event {
         #[serde(default)]
         reason: String,
     },
+    /// The cameras of this computer (`Command::ListCameras`).
+    CamerasListed {
+        cameras: Vec<crate::client::facecam::CameraDevice>,
+    },
+    /// The camera device opened, closed or failed (Facecam). A failed
+    /// camera never stops a stream: the stream goes on without it.
+    CameraStatusChanged {
+        status: crate::client::facecam::CameraStatus,
+    },
     /// The locally hosted stream paused or resumed. Drives the host-side
     /// "viewers see paused" hint; viewers learn via the control channel.
     StreamHostPaused {

@@ -78,6 +78,9 @@ import { StreamVolumePopover, StreamSettingsPopover, ExpandedStreamCard } from "
 export { StreamCardUi, StreamStatsData }
 import { ClipPlayerUi, ExpandedClipPlayer } from "panels/clip_player_view.slint";
 export { ClipPlayerUi }
+// Facecam: the camera in the hosted stream (12-STREAMING.md, "Facecam").
+import { FacecamUi, CameraPanel } from "panels/facecam.slint";
+export { FacecamUi }
 // The link of a game clip for people outside the crew (CLIPS.md 16).
 import { ClipShareUi, ClipSharePerson, ClipShareDialog, ClipSharedToast } from "components/clip_share.slint";
 export { ClipShareUi, ClipSharePerson }
@@ -1332,6 +1335,7 @@ export component MainWindow inherits Window {
                             root.list-capture-sources();
                             root.source-menu-open = true;
                         }
+
                         mic-toggled => {
                             root.mic-toggle();
                         }
@@ -2403,7 +2407,10 @@ export component MainWindow inherits Window {
     }
 
     // ===================== STREAM SOURCE MENU =====================
-    if source-menu-open: StreamSourceMenu {
+    // The camera panel opens in the place of the menu.
+    if source-menu-open && !FacecamUi.panel-open: StreamSourceMenu {
+        // While you host, the menu is the Facecam row alone.
+        live: root.is-hosting;
         game-active: root.game-active;
         game-id: root.game-id;
         game-name: root.game-name;
@@ -2440,6 +2447,16 @@ export component MainWindow inherits Window {
         }
         stream-camera => {
             root.source-menu-open = false;
+        }
+    }
+
+    // ===================== CAMERA PANEL (Facecam) =====================
+    if FacecamUi.panel-open: CameraPanel {
+        close-requested => {
+            // The panel took the menu's place: both are gone.
+            root.source-menu-open = false;
+            root.stop-thumbnail-refresh();
+            FacecamUi.panel-closed();
         }
     }
 

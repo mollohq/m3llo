@@ -1063,6 +1063,8 @@ impl super::Client {
         );
         let leave_conn = self.stream_sfu_connection.take();
         self.host_link = None;
+        // The camera closes with the stream, unless a preview shows it.
+        self.sync_facecam();
 
         // The crew the stream is advertised in, not the crew the UI shows
         // now: the host can switch crews while it streams.

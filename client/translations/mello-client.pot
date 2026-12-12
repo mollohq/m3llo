@@ -1696,6 +1696,66 @@ msgstr ""
 msgid "FEATURED CREWS"
 msgstr ""
 
+#: client/ui/panels/facecam.slint
+msgid "Facecam"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Camera"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Spot"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Top left"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Top right"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Middle left"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Middle right"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Bottom left"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Bottom right"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Size"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Small"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Medium"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Large"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "TURN OFF"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "TURN ON"
+msgstr ""
+
 #: client/ui/panels/force_update_dialog.slint
 msgid "Updating m3llo"
 msgstr ""
@@ -2543,6 +2603,14 @@ msgid "Playing back your beautiful voice"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
+msgid "CAMERA"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
+msgid "No camera found"
+msgstr ""
+
+#: client/ui/panels/settings_modal.slint
 msgid "VIDEO"
 msgstr ""
 
@@ -2911,6 +2979,14 @@ msgstr ""
 
 #: client/ui/panels/sign_in.slint
 msgid "Start as a new player"
+msgstr ""
+
+#: client/ui/panels/stream_source_menu.slint
+msgid "Camera is not available"
+msgstr ""
+
+#: client/ui/panels/stream_source_menu.slint
+msgid "SET UP"
 msgstr ""
 
 #: client/ui/panels/stream_source_menu.slint
@@ -4970,6 +5046,11 @@ msgstr ""
 #. The stream key started a stream, and the stream is live.
 #: client/ui/tr.slint
 msgid "You are live"
+msgstr ""
+
+#. The stream key started a stream with Facecam on: the camera is in it.
+#: client/ui/tr.slint
+msgid "You are live. Camera is on"
 msgstr ""
 
 #. The stream key ended the stream.

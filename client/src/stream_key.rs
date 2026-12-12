@@ -52,7 +52,19 @@ pub(crate) fn stream_key_pressed(ctx: &AppContext) {
 pub(crate) fn stream_started(ctx: &AppContext) {
     if ctx.stream_key_action.get() == Some(StreamKeyAction::Start) {
         ctx.stream_key_action.set(None);
-        notify(ctx, |tr| tr.get_notice_stream_live());
+        // The user is in the game and sees no bar: a stream that goes out
+        // with the camera says so, in the notice and in the HUD.
+        if crate::facecam::camera_goes_out(&ctx.app) {
+            use slint::ComponentHandle as _;
+            notify(ctx, |tr| tr.get_notice_stream_live_camera());
+            let label = ctx
+                .app
+                .global::<crate::Tr>()
+                .get_notice_stream_live_camera();
+            crate::game_clip::toast(ctx, &label);
+        } else {
+            notify(ctx, |tr| tr.get_notice_stream_live());
+        }
     }
 }
 
