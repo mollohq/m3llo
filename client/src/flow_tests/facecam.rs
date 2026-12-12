@@ -296,6 +296,55 @@ fn the_chosen_camera_is_kept_and_an_unplugged_one_gives_way() {
     );
 }
 
+/// "Follow my head" is on until the user turns it off. The switch is in the
+/// panel and in Settings, and the choice is kept over a restart.
+#[test]
+fn follow_my_head_is_on_by_default_and_the_choice_is_kept() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.pump();
+    let follow_cmds = |cmds: &[Command]| -> Vec<bool> {
+        cmds.iter()
+            .filter_map(|c| match c {
+                Command::SetCameraFollowHead { follow } => Some(*follow),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(h.app().global::<FacecamUi>().get_follow_head());
+    assert!(h.settings().borrow().camera_follow_head);
+
+    // The panel's switch.
+    open_stream_menu(&mut h);
+    h.click_label("SET UP");
+    let _ = h.commands();
+    h.click_label("Follow my head");
+    assert!(!h.app().global::<FacecamUi>().get_follow_head());
+    assert_eq!(follow_cmds(&h.commands()), vec![false]);
+    assert!(!h.settings().borrow().camera_follow_head);
+    close_panel(&mut h);
+
+    // The next start: still off, and the core is told.
+    let mut h2 = h.restart();
+    h2.app().global::<FacecamUi>().set_supported(true);
+    h2.pump();
+    assert!(!h2.app().global::<FacecamUi>().get_follow_head());
+    assert_eq!(follow_cmds(&h2.commands()), vec![false]);
+
+    // The switch in Settings is the same switch (its row is far down the
+    // tab, off the test window): it turns head following on again.
+    h2.app().set_settings_active_tab(2);
+    h2.app().set_settings_open(true);
+    h2.pump();
+    let _ = h2.commands();
+    h2.app().global::<FacecamUi>().invoke_follow_toggled(true);
+    h2.pump();
+    assert!(h2.app().global::<FacecamUi>().get_follow_head());
+    assert_eq!(follow_cmds(&h2.commands()), vec![true]);
+    assert!(h2.settings().borrow().camera_follow_head);
+}
+
 /// The red pip of the camera mark shows only while the camera is open and
 /// its picture goes out: Facecam on, a hosted stream, not paused.
 #[test]

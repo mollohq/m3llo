@@ -289,6 +289,9 @@ struct FacecamSnap {
     panel_open: bool,
     /// A camera picture is on screen in a preview.
     has_preview: bool,
+    follow_head: bool,
+    /// The pictures of the hosted stream that had the camera in them.
+    frames_in_stream: i32,
 }
 
 #[derive(Serialize)]
@@ -1476,6 +1479,8 @@ fn read(app: &MainWindow) -> Snapshot {
                 size: ui.get_size(),
                 panel_open: ui.get_panel_open(),
                 has_preview: ui.get_has_preview(),
+                follow_head: ui.get_follow_head(),
+                frames_in_stream: ui.get_frames_in_stream(),
             }
         },
         stream: StreamSnap {

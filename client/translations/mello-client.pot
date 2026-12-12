@@ -1749,6 +1749,10 @@ msgid "Large"
 msgstr ""
 
 #: client/ui/panels/facecam.slint
+msgid "Follow my head"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
 msgid "TURN OFF"
 msgstr ""
 

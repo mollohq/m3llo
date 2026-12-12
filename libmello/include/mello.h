@@ -1381,6 +1381,9 @@ typedef struct MelloStreamStats {
     float    av_offset_last_ms;      /* the last measured A/V offset, unfiltered */
     uint64_t av_from_shown;          /* measurements from the last shown frame (else the render time) */
     /* ---- end stage 7 ---- */
+    /* ---- Facecam (host stats). Appended fields: existing offsets unchanged. ---- */
+    uint64_t camera_frames;          /* pictures encoded with the camera in them */
+    uint64_t camera_tick_frames;     /* of those: a still game picture drawn again for a new camera frame */
 } MelloStreamStats;
 
 MELLO_API void mello_stream_get_stats(MelloStreamHost* host, MelloStreamStats* stats);
@@ -1633,6 +1636,15 @@ MELLO_API void mello_camera_close(MelloContext* ctx);
 
 /** Any thread. */
 MELLO_API MelloCameraState mello_camera_state(MelloContext* ctx);
+
+/** Head following: the square shows the part of the camera picture with the
+ *  head in its middle, and glides after it. Off: the middle of the camera
+ *  picture. On by default. The face detector of the OS finds the head, on
+ *  a thread of its own, twice per second; where the OS has none, the square
+ *  shows the middle. The place of a face stays in memory: it is not
+ *  stored, logged or sent. May wait for an open in flight: not on a UI
+ *  thread. */
+MELLO_API void mello_camera_set_follow_head(MelloContext* ctx, bool follow);
 
 /** Where the camera sits in the game picture. */
 typedef enum MelloCameraSpot {

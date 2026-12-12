@@ -145,7 +145,7 @@ pub(crate) fn list_cameras(app: &MainWindow, cmd: &tokio::sync::mpsc::UnboundedS
 ///
 /// - The place follows the detected game: each game has its HUD somewhere
 ///   else, so each game has its place.
-/// - The core gets the saved camera.
+/// - The core gets the saved camera and the saved "Follow my head".
 /// - The CAMERA section of Settings comes on screen or leaves it.
 pub(crate) fn tick(ctx: &AppContext) {
     let ui = ctx.app.global::<FacecamUi>();
@@ -161,6 +161,16 @@ pub(crate) fn tick(ctx: &AppContext) {
     if ui.get_synced_device().as_str() != device {
         ui.set_synced_device(device.clone().into());
         let _ = ctx.cmd_tx.send(Command::SetCameraDevice { id: device });
+    }
+    // The count belongs to one stream.
+    if !ctx.app.get_is_hosting() && ui.get_frames_in_stream() != 0 {
+        ui.set_frames_in_stream(0);
+    }
+    let follow = ctx.settings.borrow().camera_follow_head;
+    if ui.get_synced_follow() != i32::from(follow) {
+        ui.set_synced_follow(i32::from(follow));
+        ui.set_follow_head(follow);
+        let _ = ctx.cmd_tx.send(Command::SetCameraFollowHead { follow });
     }
     let visible = ctx.app.get_settings_open() && ctx.app.get_settings_active_tab() == 2;
     if visible != ui.get_settings_visible() {
@@ -267,6 +277,26 @@ pub fn wire(ctx: &AppContext) {
             });
         });
     }
+    // "Follow my head", in the panel and in Settings.
+    {
+        let app_weak = ctx.app.as_weak();
+        let cmd = ctx.cmd_tx.clone();
+        let settings = ctx.settings.clone();
+        ui.on_follow_toggled(move |follow| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let ui = app.global::<FacecamUi>();
+            ui.set_follow_head(follow);
+            ui.set_synced_follow(i32::from(follow));
+            {
+                let mut s = settings.borrow_mut();
+                s.camera_follow_head = follow;
+                s.save();
+            }
+            let _ = cmd.send(Command::SetCameraFollowHead { follow });
+        });
+    }
     // The camera.
     {
         let app_weak = ctx.app.as_weak();
@@ -327,6 +357,9 @@ pub fn handle(ctx: &AppContext, event: Event) {
                     }
                 }
             }
+        }
+        Event::StreamCameraFrames { frames } => {
+            ui.set_frames_in_stream(frames.min(i32::MAX as u64) as i32);
         }
         Event::CameraStatusChanged { status } => {
             ui.set_camera_status(status_code(status));

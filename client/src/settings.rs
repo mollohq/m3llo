@@ -114,6 +114,9 @@ pub struct Settings {
     /// Facecam: the camera panel opened by itself once, at the first time
     /// the switch went on.
     pub facecam_panel_seen: bool,
+    /// Facecam: "Follow my head". The camera square keeps the head in its
+    /// middle. On until the user turns it off.
+    pub camera_follow_head: bool,
     /// The `feed_seen_ms` of a crew as it was when the feed opened. Unread is
     /// judged against this for the whole visit. Not stored.
     #[serde(skip)]
@@ -207,6 +210,7 @@ impl Default for Settings {
             camera_device: String::new(),
             camera_places: Default::default(),
             facecam_panel_seen: false,
+            camera_follow_head: true,
             feed_baseline_ms: Default::default(),
             disabled_game_integrations: Vec::new(),
             hidden_games: Vec::new(),

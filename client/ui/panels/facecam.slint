@@ -1,6 +1,7 @@
 import { Theme } from "../theme.slint";
 import { CutShape, CutButtonShape, OctShape } from "../components/cut.slint";
 import { AudioDeviceData } from "../types.slint";
+import { SmallToggle } from "../components/small_toggle.slint";
 
 // ============================================================
 //  Facecam: your camera in your stream (12-STREAMING.md, "Facecam").
@@ -34,9 +35,16 @@ export global FacecamUi {
     /// (S, M, L). Kept per game.
     in-out property <int> spot: 0;
     in-out property <int> size: 1;
+    /// "Follow my head": the square keeps the head in its middle. Saved.
+    in-out property <bool> follow-head: true;
+    /// What the core was told: 0 off, 1 on, -1 nothing yet.
+    in-out property <int> synced-follow: -1;
     /// The game the place belongs to, for the panel's header. "" for a
     /// window or the whole screen.
     in-out property <string> game-name: "";
+    /// The pictures of the hosted stream that had the camera in them. 0
+    /// with no stream. For diagnostics and the e2e driver.
+    in-out property <int> frames-in-stream: 0;
     /// The camera picture, mirrored, with its corners clear.
     in-out property <image> preview;
     in-out property <bool> has-preview: false;
@@ -56,6 +64,7 @@ export global FacecamUi {
     /// The panel closed (a click outside it).
     callback panel-closed();
     callback place-changed(/* spot */ int, /* size */ int);
+    callback follow-toggled(/* follow */ bool);
     callback device-selected(/* id */ string);
 
     /// The camera fault that the row and the pill show.
@@ -511,6 +520,19 @@ export component CameraPanel inherits Rectangle {
                 }
             }
 
+            PanelRow {
+                title: @tr("Follow my head");
+                control-height: 20px;
+
+                SmallToggle {
+                    horizontal-stretch: 0;
+                    checked: FacecamUi.follow-head;
+                    self-toggle: false;
+                    label: @tr("Follow my head");
+                    toggled(v) => { FacecamUi.follow-toggled(v); }
+                }
+            }
+
             Rectangle {
                 height: 1px;
                 background: Theme.graphic-light;
@@ -567,14 +589,16 @@ component PreviewFrame inherits Rectangle {
     in property <int> size: 1;
     in property <int> camera-count: 1;
     in property <bool> with-picture: true;
+    in property <bool> follow: true;
 
     width: 700px;
-    height: 600px;
+    height: 650px;
     background: Theme.bg-app;
 
     init => {
         FacecamUi.supported = true;
         FacecamUi.on = root.on;
+        FacecamUi.follow-head = root.follow;
         FacecamUi.spot = root.spot;
         FacecamUi.size = root.size;
         FacecamUi.game-name = "COUNTER-STRIKE 2";
@@ -607,7 +631,8 @@ export component PreviewPanelOn inherits PreviewFrame {
     spot: 4;
     size: 2;
     camera-count: 2;
-    height: 690px;
+    follow: false;
+    height: 740px;
 }
 
 /// No picture yet (the camera opens): the place is marked.

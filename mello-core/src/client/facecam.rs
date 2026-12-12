@@ -144,6 +144,8 @@ enum Op {
         preview: bool,
     },
     List,
+    /// Head following on or off.
+    Follow(bool),
 }
 
 /// The context pointer for the worker thread. The camera calls of libmello
@@ -265,6 +267,7 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
         };
         // Every wish that waits: only the last one counts.
         let mut list = false;
+        let mut follow: Option<bool> = None;
         for op in first.into_iter().chain(rx.try_iter()) {
             match op {
                 Op::Want { device, preview: p } => {
@@ -272,7 +275,16 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
                     preview = p;
                 }
                 Op::List => list = true,
+                Op::Follow(f) => follow = Some(f),
             }
+        }
+        // Before an open: a camera that opens starts with the right mode.
+        if let Some(follow) = follow {
+            log::info!(
+                "[facecam] head following {}",
+                if follow { "on" } else { "off" }
+            );
+            unsafe { mello_sys::mello_camera_set_follow_head(ctx, follow) };
         }
         if list {
             let cameras = list_cameras(ctx);
@@ -442,6 +454,10 @@ impl super::Client {
         }
         self.facecam.preview = open;
         self.sync_facecam();
+    }
+
+    pub(super) fn handle_set_camera_follow_head(&mut self, follow: bool) {
+        self.facecam_worker().send(Op::Follow(follow));
     }
 
     pub(super) fn handle_list_cameras(&mut self) {

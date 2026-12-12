@@ -1553,6 +1553,31 @@ component AudioTab inherits VerticalLayout {
                     height: 48px;
                     vertical-alignment: center;
                 }
+
+                HorizontalLayout {
+                    padding-top: 14px;
+                    spacing: 16px;
+                    cross-axis-alignment: center;
+
+                    Text {
+                        text: @tr("Follow my head");
+                        font-family: Theme.font-display;
+                        font-size: 15px;
+                        font-weight: Theme.weight-display;
+                        color: Theme.text-primary;
+                        letter-spacing: 0.3px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    SmallToggle {
+                        horizontal-stretch: 0;
+                        checked: FacecamUi.follow-head;
+                        self-toggle: false;
+                        label: @tr("Follow my head");
+                        toggled(v) => { FacecamUi.follow-toggled(v); }
+                    }
+                }
             }
         }
     }

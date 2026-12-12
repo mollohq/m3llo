@@ -445,6 +445,11 @@ pub enum Command {
     SetCameraDevice {
         id: String,
     },
+    /// Head following: the camera square keeps the head in its middle.
+    /// The setting is the client's; the default is on.
+    SetCameraFollowHead {
+        follow: bool,
+    },
     /// A preview of the camera is on screen, or is gone. While one is
     /// open the camera is open and `facecam::preview_slot` gets pictures.
     SetCameraPreview {

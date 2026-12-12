@@ -737,6 +737,12 @@ pub enum Event {
     CameraStatusChanged {
         status: crate::client::facecam::CameraStatus,
     },
+    /// The hosted stream: how many of its encoded pictures had the camera
+    /// in them so far (Facecam). Sent once per second while the count
+    /// moves. It is the proof that the camera goes out, for diagnostics.
+    StreamCameraFrames {
+        frames: u64,
+    },
     /// The locally hosted stream paused or resumed. Drives the host-side
     /// "viewers see paused" hint; viewers learn via the control channel.
     StreamHostPaused {

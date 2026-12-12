@@ -1190,6 +1190,7 @@ impl Client {
             Command::SetFacecamPlace { spot, size } => self.handle_set_facecam_place(spot, size),
             Command::SetCameraDevice { id } => self.handle_set_camera_device(id),
             Command::SetCameraPreview { open } => self.handle_set_camera_preview(open),
+            Command::SetCameraFollowHead { follow } => self.handle_set_camera_follow_head(follow),
             Command::WatchStream {
                 host_id,
                 session_id,

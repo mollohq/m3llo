@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "mello.h"
+#include "audio/vad.hpp"
 #include "video/camera_feed.hpp"
 #include "video/camera_source.hpp"
 #include "video/video_pipeline.hpp"
@@ -296,6 +297,13 @@ TEST(CameraApi, ListOpenPreviewClose) {
     EXPECT_EQ(rgba[(24 * side + 24) * 4 + 3], 255);
     EXPECT_NEAR(rgba[(24 * side + 24) * 4], 231, 3);
 
+    // Head following off and on again, on an open camera: the picture goes on.
+    mello_camera_set_follow_head(ctx, false);
+    mello_camera_set_follow_head(ctx, true);
+    uint64_t before = serial;
+    ASSERT_TRUE(wait_for([&] { return mello_camera_preview(ctx, side, true, rgba.data(), &serial) == 1; }, 2000));
+    EXPECT_GT(serial, before);
+
     mello_camera_close(ctx);
     EXPECT_EQ(mello_camera_state(ctx), MELLO_CAMERA_CLOSED);
     uint64_t none = 0;
@@ -405,6 +413,46 @@ TEST(FaceDetector, TheOsDetectorFindsTheTestCameraFace) {
     }
     EXPECT_GE(found, kFrames * 9 / 10) << "the detector found the face in " << found << " of " << kFrames;
 }
+
+#ifdef _WIN32
+// Windows' face detector runs on an ONNX runtime of its own (System32),
+// and the voice detector runs on the one m3llo ships. Both are named
+// onnxruntime.dll. In the client the voice detector starts first, with the
+// app: the face detector must then still find the face, and the voice
+// detector must still run after it.
+TEST(FaceDetector, WorksBesideTheVoiceDetectorInOneProcess) {
+    if (std::getenv("CI")) GTEST_SKIP() << "needs the face detector of a desktop Windows";
+    std::string model(__FILE__);
+    model = model.substr(0, model.find_last_of("/\\")) + "/../models/silero_vad.onnx";
+    mello::audio::VoiceActivityDetector vad;
+    ASSERT_TRUE(vad.initialize(model)) << "the voice detector did not start";
+    std::vector<int16_t> silence(48000 / 5, 0);
+    EXPECT_GT(vad.feed(silence.data(), static_cast<int>(silence.size())), 0);
+
+    std::unique_ptr<FaceDetector> detector = create_face_detector();
+    if (!detector) GTEST_SKIP() << "this OS has no face detector";
+    CameraFrame frame;
+    frame.width = 960;
+    frame.height = 540;
+    frame.nv12.assign(960 * 540 * 3 / 2, 0);
+    std::vector<FaceBox> faces;
+    int found = 0;
+    for (int i = 0; i < 6; ++i) {
+        fill_test_camera_frame(frame, static_cast<uint64_t>(i) * 15, 30, true);
+        frame.capture_us = 1'000'000 + static_cast<uint64_t>(i) * 500'000;
+        frame.serial = static_cast<uint64_t>(i) + 1;
+        ASSERT_TRUE(detector->detect(frame, faces)) << "detection " << i;
+        if (!faces.empty()) ++found;
+    }
+    EXPECT_GE(found, 5);
+
+    // The voice detector still runs, beside it and after it.
+    EXPECT_GT(vad.feed(silence.data(), static_cast<int>(silence.size())), 0);
+    detector.reset();
+    EXPECT_GT(vad.feed(silence.data(), static_cast<int>(silence.size())), 0);
+    vad.shutdown();
+}
+#endif
 
 TEST(FaceDetector, TheSmallCopyKeepsTheAspectAndIsAtMost320Wide) {
     CameraFrame frame;

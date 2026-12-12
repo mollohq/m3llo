@@ -424,6 +424,8 @@ pub struct StreamManager {
     camera_rx: tokio::sync::watch::Receiver<crate::client::facecam::CameraInStream>,
     /// What the native host was told last.
     camera_applied: Option<crate::client::facecam::CameraInStream>,
+    /// `camera_frames` of the host stats at the last 1 s tick.
+    camera_frames_seen: u64,
     last_manager_sample: ManagerTelemetrySnapshot,
     last_manager_sample_at: Instant,
     drop_delta_until_keyframe: bool,
@@ -537,6 +539,7 @@ impl StreamManager {
             pause_event_tx: None,
             camera_rx: crate::client::facecam::subscribe_stream_camera(),
             camera_applied: None,
+            camera_frames_seen: 0,
             last_manager_sample: ManagerTelemetrySnapshot::default(),
             last_manager_sample_at: Instant::now(),
             drop_delta_until_keyframe: false,
@@ -849,6 +852,16 @@ impl StreamManager {
         // never walk it back.
         self.target_exited_seen |= stats.target_exited != 0;
         self.idle_repeats_seen = stats.idle_repeat_frames;
+        // Facecam: the host UI learns that the camera is in the pictures
+        // that go out (a count, once per second while it moves).
+        if stats.camera_frames != self.camera_frames_seen {
+            self.camera_frames_seen = stats.camera_frames;
+            if let Some(tx) = &self.pause_event_tx {
+                let _ = tx.send(Event::StreamCameraFrames {
+                    frames: stats.camera_frames,
+                });
+            }
+        }
 
         if stats.capture_state != self.capture_state_last {
             log::info!(

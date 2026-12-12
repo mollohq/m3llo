@@ -1574,6 +1574,14 @@ MelloCameraState mello_camera_state(MelloContext* ctx) {
     }
 }
 
+void mello_camera_set_follow_head(MelloContext* ctx, bool follow) {
+    if (!ctx) return;
+    try {
+        ctx_cast(ctx)->camera()->set_follow_head(follow);
+    } catch (...) {
+    }
+}
+
 MelloResult mello_stream_set_camera(MelloStreamHost* host, bool enabled, MelloCameraSpot spot,
                                     MelloCameraSize size) {
     if (!host || !host->video || !host->ctx) return MELLO_ERROR_INVALID_PARAM;
@@ -2388,6 +2396,8 @@ void mello_stream_get_stats(MelloStreamHost* host, MelloStreamStats* stats) {
         stats->source_width       = ht.source_width;
         stats->source_height      = ht.source_height;
         stats->source_size_changes = ht.source_size_changes;
+        stats->camera_frames      = ht.camera_frames;
+        stats->camera_tick_frames = ht.camera_tick_frames;
         strncpy(stats->capture_history, ht.capture_history.c_str(),
                 sizeof(stats->capture_history) - 1);
         memcpy(stats->present_delay_hist, ht.present_delay_hist.data(),
