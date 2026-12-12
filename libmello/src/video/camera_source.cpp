@@ -10,6 +10,10 @@
 #include <cstring>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace mello::video {
 
 namespace {
@@ -27,9 +31,18 @@ uint64_t steady_us() {
 enum class TestCamera { Off, Flat, Face };
 
 TestCamera test_camera_from_env() {
+#ifdef _WIN32
+    // The process environment, not the C runtime's copy of it: a value the
+    // client sets after its start is in the first only.
+    char buffer[16] = {};
+    const DWORD n = GetEnvironmentVariableA("MELLO_TEST_CAMERA", buffer, sizeof(buffer));
+    if (n == 0 || n >= sizeof(buffer)) return TestCamera::Off;
+    const std::string v(buffer);
+#else
     const char* value = std::getenv("MELLO_TEST_CAMERA");
     if (!value || !*value) return TestCamera::Off;
     const std::string v(value);
+#endif
     if (v == "0" || v == "false") return TestCamera::Off;
     if (v == "flat") return TestCamera::Flat;
     return TestCamera::Face;
@@ -84,7 +97,8 @@ std::vector<CameraDevice> enumerate_cameras() {
 std::unique_ptr<CameraSource> create_camera_source(const std::string& id) {
     const TestCamera test = test_camera_from_env();
     if (test != TestCamera::Off || id == kTestCameraId) {
-        return std::make_unique<TestPatternCamera>(1280, 720, 30, test != TestCamera::Flat);
+        return std::make_unique<TestPatternCamera>(kCameraWidth, kCameraHeight, kCameraFps,
+                                                   test != TestCamera::Flat);
     }
     return create_platform_camera(id);
 }

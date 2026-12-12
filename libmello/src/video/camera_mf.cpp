@@ -3,7 +3,7 @@
 // mode.
 //
 // Format. The reader is asked for the camera's own uncompressed format
-// (NV12, then YUY2) at 720 lines or less and about 30 frames per second,
+// (NV12, then YUY2) at 540 lines or less and about 30 frames per second,
 // and gives NV12. Many webcams give only MJPEG at their larger sizes; that
 // costs a decode on the CPU, so it is the last choice.
 //
@@ -50,8 +50,8 @@ constexpr const char* TAG = "video/camera";
 constexpr DWORD kVideoStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
 constexpr auto kOpenDeadline = std::chrono::seconds(8);
 constexpr auto kCloseDeadline = std::chrono::seconds(3);
-constexpr uint32_t kWantHeight = 720;
-constexpr uint32_t kWantFps = 30;
+constexpr uint32_t kWantHeight = kCameraHeight;
+constexpr uint32_t kWantFps = kCameraFps;
 
 uint64_t steady_us() {
     return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
@@ -136,7 +136,7 @@ struct Format {
 };
 
 // Lower is better: an uncompressed format first, then the height nearest to
-// 720 from below, then the rate nearest to 30.
+// 540 from below, then the rate nearest to 30.
 struct NativeChoice {
     DWORD index = 0;
     GUID subtype{};
@@ -158,7 +158,7 @@ long long score_native(const GUID& subtype, uint32_t height, double fps) {
     } else {
         score += 200'000;  // another format: the reader may convert it
     }
-    // Over 720 lines costs memory for nothing; far under it is soft.
+    // More lines cost memory for nothing; far fewer are soft.
     if (height > kWantHeight) {
         score += 20'000 + (height - kWantHeight);
     } else {
@@ -210,6 +210,40 @@ void yuy2_to_nv12(const uint8_t* src, LONG stride, uint32_t width, uint32_t heig
         for (uint32_t x = 0; x + 1 < width; x += 2) {
             out[x] = static_cast<uint8_t>((row0[x * 2 + 1] + row1[x * 2 + 1] + 1) / 2);
             out[x + 1] = static_cast<uint8_t>((row0[x * 2 + 3] + row1[x * 2 + 3] + 1) / 2);
+        }
+    }
+}
+
+// One NV12 picture scaled down by a whole `factor`, each output sample the
+// mean of a factor x factor block. For a camera that has only large formats.
+void downscale_nv12(const uint8_t* y, const uint8_t* uv, LONG stride, uint32_t factor, uint32_t out_w,
+                    uint32_t out_h, uint8_t* dst) {
+    const uint32_t area = factor * factor;
+    for (uint32_t oy = 0; oy < out_h; ++oy) {
+        uint8_t* out = dst + static_cast<size_t>(oy) * out_w;
+        for (uint32_t ox = 0; ox < out_w; ++ox) {
+            uint32_t sum = 0;
+            for (uint32_t dy = 0; dy < factor; ++dy) {
+                const uint8_t* row = y + static_cast<ptrdiff_t>(oy * factor + dy) * stride + ox * factor;
+                for (uint32_t dx = 0; dx < factor; ++dx) sum += row[dx];
+            }
+            out[ox] = static_cast<uint8_t>((sum + area / 2) / area);
+        }
+    }
+    uint8_t* dst_uv = dst + static_cast<size_t>(out_w) * out_h;
+    for (uint32_t oy = 0; oy < out_h / 2; ++oy) {
+        uint8_t* out = dst_uv + static_cast<size_t>(oy) * out_w;
+        for (uint32_t ox = 0; ox < out_w / 2; ++ox) {
+            uint32_t u = 0, v = 0;
+            for (uint32_t dy = 0; dy < factor; ++dy) {
+                const uint8_t* row = uv + static_cast<ptrdiff_t>(oy * factor + dy) * stride + ox * factor * 2;
+                for (uint32_t dx = 0; dx < factor; ++dx) {
+                    u += row[dx * 2];
+                    v += row[dx * 2 + 1];
+                }
+            }
+            out[ox * 2] = static_cast<uint8_t>((u + area / 2) / area);
+            out[ox * 2 + 1] = static_cast<uint8_t>((v + area / 2) / area);
         }
     }
 }
@@ -338,7 +372,23 @@ private:
         const size_t row_bytes = f.pixel == Pixel::Nv12 ? f.width : static_cast<size_t>(f.width) * 2;
         const bool fits = data && stride > 0 && static_cast<size_t>(stride) >= row_bytes &&
                           (length == 0 || static_cast<size_t>(stride) * rows <= length);
-        if (fits) {
+        // A camera with only large formats (1080 lines and more): halve it,
+        // or more, down to about `kCameraHeight` lines.
+        const uint32_t factor = f.pixel == Pixel::Nv12 ? std::max<uint32_t>(1, f.height / kCameraHeight) : 1;
+        if (fits && factor > 1) {
+            const uint32_t out_w = (f.width / factor) & ~1u;
+            const uint32_t out_h = (f.height / factor) & ~1u;
+            auto frame = state_->pool.take(out_w, out_h);
+            downscale_nv12(data, data + static_cast<size_t>(stride) * f.height, stride, factor, out_w, out_h,
+                           frame->nv12.data());
+            frame->capture_us = now;
+            frame->serial = ++state_->serial;
+            frame->matrix = f.matrix;
+            frame->full_range = f.full_range;
+            state_->last_frame_us = now;
+            std::lock_guard<std::mutex> lock(state_->callback_mutex);
+            if (state_->on_frame) state_->on_frame(std::move(frame));
+        } else if (fits) {
             auto frame = state_->pool.take(w, h);
             if (f.pixel == Pixel::Nv12) {
                 uint8_t* dst = frame->nv12.data();

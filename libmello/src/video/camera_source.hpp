@@ -53,7 +53,8 @@ private:
         std::mutex mutex;
         std::vector<std::unique_ptr<CameraFrame>> free;
     };
-    static constexpr size_t kKeep = 3;
+    // The latest frame and the one being filled.
+    static constexpr size_t kKeep = 2;
     std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
 };
 
@@ -106,6 +107,13 @@ constexpr uint8_t kTestCameraCr = 180;
 void fill_test_camera_frame(CameraFrame& frame, uint64_t n, uint32_t fps, bool with_face);
 /// The face box of test frame `n`, as `fill_test_camera_frame` draws it.
 FaceBox test_camera_face(uint64_t n, uint32_t fps);
+
+/// The size and rate every camera is asked for. 540 lines are enough for
+/// the largest camera square of a 1080p stream, and a frame is 0.78 MB
+/// (1280x720 is 1.38 MB, and the upload to the GPU costs the same again).
+constexpr uint32_t kCameraWidth = 960;
+constexpr uint32_t kCameraHeight = 540;
+constexpr uint32_t kCameraFps = 30;
 
 /// The test pattern camera: `fill_test_camera_frame` at 30 frames per
 /// second on its own thread.

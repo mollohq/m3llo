@@ -10,11 +10,12 @@
 //
 //   mello_facecam_probe [--seconds 20] [--width 1920] [--height 1080]
 //                       [--fps 60] [--bitrate 8000] [--real-camera]
-//                       [--no-detector] [--dump-dir <dir>] [--camera-height 720]
-//   mello_facecam_probe --ram-steps [--camera-height 720]
+//                       [--no-detector] [--dump-dir <dir>] [--camera-height 540]
+//                       [--size s|m|l]
+//   mello_facecam_probe --ram-steps [--camera-height 540]
 //   mello_facecam_probe --control      (the same phases, the camera never on)
 //
-// Without --real-camera the camera is the test pattern (1280x720, 30 fps),
+// Without --real-camera the camera is the test pattern (960x540, 30 fps),
 // and the OS face detector reads its frames, so its cost is in the numbers.
 // With --dump-dir, one decoded picture per camera phase is written as a BMP.
 
@@ -265,8 +266,10 @@ struct Options {
     bool real_camera = false;
     bool detector = true;
     bool ram_steps = false;
+    bool quick = false;    // only: camera off, camera in the stream, camera off again
     bool control = false;  // every phase with the camera off: what the phases do by themselves
-    uint32_t camera_height = 720;
+    uint32_t camera_height = kCameraHeight;
+    CameraSize size = CameraSize::Medium;
     std::string dump_dir;
 };
 
@@ -305,6 +308,11 @@ int main(int argc, char** argv) {
         else if (a == "--real-camera") opt.real_camera = true;
         else if (a == "--no-detector") opt.detector = false;
         else if (a == "--control") opt.control = true;
+        else if (a == "--quick") opt.quick = true;
+        else if (a == "--size") {
+            const std::string v = next();
+            opt.size = v == "s" ? CameraSize::Small : v == "l" ? CameraSize::Large : CameraSize::Medium;
+        }
         else if (a == "--ram-steps") opt.ram_steps = true;
         else if (a == "--camera-height") opt.camera_height = static_cast<uint32_t>(std::atoi(next())) & ~1u;
         else if (a == "--dump-dir") opt.dump_dir = next();
@@ -349,6 +357,7 @@ int main(int argc, char** argv) {
 
     auto feed = std::make_shared<CameraFeed>();
     feed->set_force_detector(opt.detector);
+    host.set_camera_placement({CameraSpot::TopRight, opt.size});
     VideoMemory vram;
     GpuUse gpu;
     VideoPipeline viewer;  // decodes a picture for --dump-dir
@@ -446,12 +455,16 @@ int main(int argc, char** argv) {
     run_phase("warm-up", true, false, false);
     results.clear();
     run_phase("moving camera off", true, false, false);
-    run_phase("still camera off", false, false, false);
-    run_phase("moving camera open, unused", true, true, false, false);
+    if (!opt.quick) {
+        run_phase("still camera off", false, false, false);
+        run_phase("moving camera open, unused", true, true, false, false);
+    }
     run_phase("moving camera on", true, true, false);
-    run_phase("still camera on", false, true, false);
-    run_phase("moving camera on follow", true, true, true);
-    run_phase("still camera on follow", false, true, true);
+    if (!opt.quick) {
+        run_phase("still camera on", false, true, false);
+        run_phase("moving camera on follow", true, true, true);
+        run_phase("still camera on follow", false, true, true);
+    }
     run_phase("moving camera off again", true, false, false);
 
     host.set_camera(nullptr);

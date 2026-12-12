@@ -92,6 +92,10 @@ public:
     /// has none. Any thread.
     std::shared_ptr<audio::SharedGameAudio> game_audio(uint32_t pid);
 
+    /// The user's camera (Facecam): one per context, shared by the stream
+    /// host and the preview. Never null. Any thread.
+    std::shared_ptr<video::CameraFeed> camera() const { return camera_; }
+
     void set_error(const std::string& error);
     const char* get_error() const;
 
@@ -109,6 +113,7 @@ private:
         std::make_shared<std::atomic<uint64_t>>(0);
     std::shared_ptr<audio::StreamAudioLink> stream_audio_link_ =
         std::make_shared<audio::StreamAudioLink>();
+    std::shared_ptr<video::CameraFeed> camera_ = std::make_shared<video::CameraFeed>();
     std::shared_ptr<replay::ReplaySession> replay_;
     StreamCapture stream_capture_;
     std::map<uint32_t, std::weak_ptr<audio::SharedGameAudio>> game_audio_;  // game_audio_mutex_

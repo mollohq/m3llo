@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <thread>
 
+#include "mello.h"
 #include "video/camera_feed.hpp"
 #include "video/camera_source.hpp"
 #include "video/video_pipeline.hpp"
@@ -177,7 +178,7 @@ TEST(CameraFramePool, ABufferComesBackWhenItsFrameIsLetGo) {
 namespace {
 void set_test_camera_env(const char* value) {
 #ifdef _WIN32
-    _putenv_s("MELLO_TEST_CAMERA", value ? value : "");
+    SetEnvironmentVariableA("MELLO_TEST_CAMERA", value);
 #else
     if (value) setenv("MELLO_TEST_CAMERA", value, 1);
     else unsetenv("MELLO_TEST_CAMERA");
@@ -208,6 +209,103 @@ TEST(CameraDevices, TheListOfTheOsIsReadAndEveryCameraHasAnIdAndAName) {
         EXPECT_FALSE(device.name.empty());
         EXPECT_NE(device.id, kTestCameraId);
     }
+}
+
+// ── The preview picture ──────────────────────────────────────────────────
+
+TEST(CameraPreview, TheMiddleIsTheCameraColourAndTheCornersAreClear) {
+    CameraFrame frame;
+    frame.width = 960;
+    frame.height = 540;
+    frame.nv12.assign(960 * 540 * 3 / 2, 0);
+    fill_test_camera_frame(frame, 0, 30, false);
+    const uint32_t side = 64;
+    std::vector<uint8_t> rgba(side * side * 4, 0xAB);
+    render_camera_preview(frame, CameraCrop{}, side, true, rgba.data());
+    // The test camera's flat colour is about RGB 230, 120, 40.
+    const uint8_t* middle = &rgba[(32 * side + 32) * 4];
+    EXPECT_NEAR(middle[0], 231, 3);
+    EXPECT_NEAR(middle[1], 119, 3);
+    EXPECT_NEAR(middle[2], 40, 3);
+    EXPECT_EQ(middle[3], 255);
+    // The four corners are cut: fully clear.
+    for (uint32_t corner : {0u, side - 1, (side - 1) * side, side * side - 1}) {
+        EXPECT_EQ(rgba[corner * 4 + 3], 0) << corner;
+    }
+    // The middle of each side is inside the octagon.
+    EXPECT_EQ(rgba[(0 * side + 32) * 4 + 3], 255);
+    EXPECT_EQ(rgba[(32 * side + 0) * 4 + 3], 255);
+}
+
+TEST(CameraPreview, MirrorFlipsLeftAndRight) {
+    // Dark on the left half of the picture, light on the right half.
+    CameraFrame frame;
+    frame.width = 320;
+    frame.height = 180;
+    frame.nv12.assign(320 * 180 * 3 / 2, 128);
+    for (uint32_t y = 0; y < 180; ++y) {
+        for (uint32_t x = 0; x < 320; ++x) frame.nv12[y * 320 + x] = x < 160 ? 40 : 220;
+    }
+    const uint32_t side = 32;
+    std::vector<uint8_t> plain(side * side * 4), mirrored(side * side * 4);
+    render_camera_preview(frame, CameraCrop{}, side, false, plain.data());
+    render_camera_preview(frame, CameraCrop{}, side, true, mirrored.data());
+    const size_t left = (16 * side + 4) * 4;
+    const size_t right = (16 * side + 27) * 4;
+    EXPECT_LT(plain[left], 80);
+    EXPECT_GT(plain[right], 180);
+    EXPECT_GT(mirrored[left], 180);
+    EXPECT_LT(mirrored[right], 80);
+}
+
+// ── The C API ────────────────────────────────────────────────────────────
+
+namespace {
+void select_test_audio_backend() {
+#ifdef _WIN32
+    SetEnvironmentVariableA("MELLO_AUDIO_BACKEND", "test");
+#else
+    setenv("MELLO_AUDIO_BACKEND", "test", 1);
+#endif
+}
+}  // namespace
+
+TEST(CameraApi, ListOpenPreviewClose) {
+    select_test_audio_backend();
+    set_test_camera_env("flat");
+    MelloContext* ctx = mello_init();
+    ASSERT_NE(ctx, nullptr);
+
+    MelloDevice devices[4]{};
+    const int count = mello_camera_list(ctx, devices, 4);
+    ASSERT_EQ(count, 1);
+    EXPECT_STREQ(devices[0].id, kTestCameraId);
+    EXPECT_TRUE(devices[0].is_default);
+    mello_free_device_list(devices, count);
+
+    const uint32_t side = 48;
+    std::vector<uint8_t> rgba(side * side * 4, 0);
+    uint64_t serial = 0;
+    EXPECT_EQ(mello_camera_state(ctx), MELLO_CAMERA_CLOSED);
+    EXPECT_EQ(mello_camera_preview(ctx, side, true, rgba.data(), &serial), 0);
+
+    ASSERT_EQ(mello_camera_open(ctx, nullptr), MELLO_OK);
+    EXPECT_EQ(mello_camera_state(ctx), MELLO_CAMERA_OPEN);
+    ASSERT_TRUE(wait_for([&] { return mello_camera_preview(ctx, side, true, rgba.data(), &serial) == 1; }, 2000));
+    EXPECT_GT(serial, 0u);
+    EXPECT_EQ(rgba[(24 * side + 24) * 4 + 3], 255);
+    EXPECT_NEAR(rgba[(24 * side + 24) * 4], 231, 3);
+
+    mello_camera_close(ctx);
+    EXPECT_EQ(mello_camera_state(ctx), MELLO_CAMERA_CLOSED);
+    uint64_t none = 0;
+    EXPECT_EQ(mello_camera_preview(ctx, side, true, rgba.data(), &none), 0);
+
+    // A stream that does not exist takes no camera.
+    EXPECT_EQ(mello_stream_set_camera(nullptr, true, MELLO_CAMERA_TOP_RIGHT, MELLO_CAMERA_MEDIUM),
+              MELLO_ERROR_INVALID_PARAM);
+    mello_destroy(ctx);
+    set_test_camera_env(nullptr);
 }
 
 // ── The camera feed ──────────────────────────────────────────────────────

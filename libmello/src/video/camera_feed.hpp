@@ -80,6 +80,10 @@ public:
     /// in the stream as a still picture).
     bool view(uint64_t now_us, View& out);
 
+    /// The picture for a preview (`render_camera_preview`) of the latest
+    /// frame, when it is newer than `*serial`. False when there is none.
+    bool preview(uint32_t side, bool mirror, uint8_t* rgba, uint64_t* serial);
+
     /// A frame older than this is not shown.
     static constexpr uint64_t kStaleUs = 1'000'000;
 
@@ -153,6 +157,12 @@ private:
     std::shared_ptr<Shared> shared_;
     std::thread thread_;
 };
+
+/// The square `crop` of `frame` as `side` x `side` RGBA with straight alpha:
+/// the camera's colours as RGB, the four corners cut as in the stream
+/// (`camera_mask_alpha`), flipped left to right with `mirror`. Pure.
+void render_camera_preview(const CameraFrame& frame, const CameraCrop& crop, uint32_t side, bool mirror,
+                           uint8_t* rgba);
 
 /// A box-filtered copy of the luma of `frame`, at most `max_width` wide,
 /// for a detector. Pure.

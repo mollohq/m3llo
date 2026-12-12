@@ -44,6 +44,66 @@ void downscale_luma(const CameraFrame& frame, uint32_t max_width, std::vector<ui
     out_height = h;
 }
 
+void render_camera_preview(const CameraFrame& frame, const CameraCrop& crop, uint32_t side, bool mirror,
+                           uint8_t* rgba) {
+    if (side == 0 || frame.width < 2 || frame.height < 2) return;
+    const CropUv uv = camera_crop_uv(crop, frame.aspect());
+    const uint8_t* y_plane = frame.nv12.data();
+    const uint8_t* uv_plane = y_plane + static_cast<size_t>(frame.width) * frame.height;
+    const float kr = frame.matrix == CameraMatrix::Bt601 ? 0.299f : 0.2126f;
+    const float kb = frame.matrix == CameraMatrix::Bt601 ? 0.114f : 0.0722f;
+    const float kg = 1.0f - kr - kb;
+    const float y_off = frame.full_range ? 0.0f : 16.0f;
+    const float y_scale = frame.full_range ? 1.0f / 255.0f : 1.0f / 219.0f;
+    const float c_scale = frame.full_range ? 1.0f / 255.0f : 1.0f / 224.0f;
+    const float soft = 1.5f / static_cast<float>(side);
+    // The source pixels one output pixel covers: sampled on a small grid,
+    // so a large camera picture in a small preview does not shimmer.
+    const float step_x = (uv.u1 - uv.u0) * frame.width / side;
+    const float step_y = (uv.v1 - uv.v0) * frame.height / side;
+    const int taps = std::clamp(static_cast<int>(std::max(step_x, step_y) + 0.5f), 1, 3);
+    for (uint32_t oy = 0; oy < side; ++oy) {
+        uint8_t* out = rgba + static_cast<size_t>(oy) * side * 4;
+        for (uint32_t ox = 0; ox < side; ++ox) {
+            const float qx = (ox + 0.5f) / side;
+            const float qy = (oy + 0.5f) / side;
+            const float alpha = camera_mask_alpha(qx, qy, soft);
+            uint8_t* px = out + static_cast<size_t>(ox) * 4;
+            if (alpha <= 0.0f) {
+                px[0] = px[1] = px[2] = px[3] = 0;
+                continue;
+            }
+            float sum_y = 0.0f, sum_cb = 0.0f, sum_cr = 0.0f;
+            for (int ty = 0; ty < taps; ++ty) {
+                for (int tx = 0; tx < taps; ++tx) {
+                    float fx = (ox + (tx + 0.5f) / taps) / side;
+                    const float fy = (oy + (ty + 0.5f) / taps) / side;
+                    if (mirror) fx = 1.0f - fx;
+                    const float u = uv.u0 + (uv.u1 - uv.u0) * fx;
+                    const float v = uv.v0 + (uv.v1 - uv.v0) * fy;
+                    const uint32_t sx = std::min(static_cast<uint32_t>(u * frame.width), frame.width - 1);
+                    const uint32_t sy = std::min(static_cast<uint32_t>(v * frame.height), frame.height - 1);
+                    sum_y += y_plane[static_cast<size_t>(sy) * frame.width + sx];
+                    const uint8_t* c = uv_plane + static_cast<size_t>(sy / 2) * frame.width + (sx & ~1u);
+                    sum_cb += c[0];
+                    sum_cr += c[1];
+                }
+            }
+            const float n = static_cast<float>(taps * taps);
+            const float yy = (sum_y / n - y_off) * y_scale;
+            const float pb = (sum_cb / n - 128.0f) * c_scale;
+            const float pr = (sum_cr / n - 128.0f) * c_scale;
+            const float r = yy + 2.0f * (1.0f - kr) * pr;
+            const float b = yy + 2.0f * (1.0f - kb) * pb;
+            const float g = (yy - kr * r - kb * b) / kg;
+            px[0] = static_cast<uint8_t>(std::clamp(r, 0.0f, 1.0f) * 255.0f + 0.5f);
+            px[1] = static_cast<uint8_t>(std::clamp(g, 0.0f, 1.0f) * 255.0f + 0.5f);
+            px[2] = static_cast<uint8_t>(std::clamp(b, 0.0f, 1.0f) * 255.0f + 0.5f);
+            px[3] = static_cast<uint8_t>(alpha * 255.0f + 0.5f);
+        }
+    }
+}
+
 // ── The face tracker ─────────────────────────────────────────────────────
 
 struct FaceTracker::Shared {
@@ -242,6 +302,20 @@ void CameraFeed::on_faces(const FaceBox* faces, size_t count, uint64_t now_us, d
     if (!follow_head_.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lock(mutex_);
     motion_.on_detection(faces, count, now_us);
+}
+
+bool CameraFeed::preview(uint32_t side, bool mirror, uint8_t* rgba, uint64_t* serial) {
+    if (!rgba || !serial || side == 0) return false;
+    if (frame_serial() == *serial) return false;
+    const uint64_t now_us = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                      std::chrono::steady_clock::now().time_since_epoch())
+                                                      .count());
+    View v;
+    if (!view(now_us, v)) return false;
+    // Outside the lock: the frame is shared and never written again.
+    render_camera_preview(*v.frame, v.crop, side, mirror, rgba);
+    *serial = v.frame->serial;
+    return true;
 }
 
 bool CameraFeed::view(uint64_t now_us, View& out) {
