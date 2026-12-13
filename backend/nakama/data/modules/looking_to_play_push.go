@@ -185,6 +185,9 @@ func ltpAskRecipients(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 		libs = readLibraryDocs(ctx, nk, others)
 	}
 	audience := ltpAudience(a, others, len(members), libs)
+	// No ask goes between users with a block in either direction
+	// (specs/features/MODERATION.md section 3).
+	audience = withoutBlocked(ctx, logger, a.AskerID, audience)
 	prefs, err := readPushPrefs(ctx, nk, audience)
 	if err != nil {
 		// Without the settings a member who turned it off could get a push.
@@ -233,7 +236,9 @@ func ltpPushNewAsk(ctx context.Context, logger runtime.Logger, nk runtime.Nakama
 // ltpPushAnswer tells the asker who is in. The first push has a sound. Each
 // later one replaces it with no sound.
 func ltpPushAnswer(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, a *ltpAsk, first bool) {
-	in := a.in()
+	// The push names the members who are in: a member the asker blocked,
+	// or who blocked the asker, is not named.
+	in := withoutBlocked(ctx, logger, a.AskerID, a.in())
 	if len(in) == 0 {
 		return
 	}
@@ -264,6 +269,10 @@ func ltpPushSecondCall(ctx context.Context, logger runtime.Logger, nk runtime.Na
 			to = append(to, uid)
 		}
 	}
+	// The push names the two who play: a member with a block with either
+	// of them gets none.
+	to = withoutBlocked(ctx, logger, playing[0], to)
+	to = withoutBlocked(ctx, logger, playing[1], to)
 	if len(to) == 0 {
 		return
 	}
@@ -298,7 +307,7 @@ func ltpPushClosed(ctx context.Context, logger runtime.Logger, nk runtime.Nakama
 	case ltpClosedNobody, ltpClosedAllNo:
 		to, key = []string{a.AskerID}, "ltp_nobody"
 	case ltpClosedCancelled:
-		to, key = a.in(), "ltp_called_off"
+		to, key = withoutBlocked(ctx, logger, a.AskerID, a.in()), "ltp_called_off"
 	}
 	if len(to) == 0 {
 		return

@@ -512,6 +512,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("report_content", ReportContentRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("block_user", BlockUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("unblock_user", UnblockUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("blocked_list", BlockedListRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("report_invite_copied", ReportInviteCopiedRPC); err != nil {
 		return err
 	}

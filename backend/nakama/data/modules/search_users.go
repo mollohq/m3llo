@@ -109,14 +109,35 @@ func SearchUsersRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 		}
 	}
 
-	// Friends first, then others. Cap at 20 total.
-	combined := append(friendResults, otherResults...)
+	// Friends first, then others. A user with a block with the caller, in
+	// either direction, is left out (specs/features/MODERATION.md section 3).
+	// Cap at 20 total.
+	combined := searchWithoutBlocked(ctx, logger, userID, append(friendResults, otherResults...))
 	if len(combined) > 20 {
 		combined = combined[:20]
 	}
 
 	resp, _ := json.Marshal(map[string]interface{}{"users": combined})
 	return string(resp), nil
+}
+
+// searchWithoutBlocked leaves out the users that have a block with userID.
+func searchWithoutBlocked(ctx context.Context, logger runtime.Logger, userID string, users []SearchUserEntry) []SearchUserEntry {
+	ids := make([]string, 0, len(users))
+	for _, u := range users {
+		ids = append(ids, u.ID)
+	}
+	kept := map[string]bool{}
+	for _, id := range withoutBlocked(ctx, logger, userID, ids) {
+		kept[id] = true
+	}
+	out := make([]SearchUserEntry, 0, len(users))
+	for _, u := range users {
+		if kept[u.ID] {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // nameMatchesQuery reports whether a display name contains the query, with
