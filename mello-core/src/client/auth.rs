@@ -190,6 +190,12 @@ impl super::Client {
             }
         }
         self.voice.leave_voice();
+        // The next user on this device has their own blocked list: the peer
+        // volumes of this one go back to unity.
+        for id in self.nakama.blocked().ids() {
+            self.voice.set_peer_volume(&id, 1.0);
+        }
+        self.nakama.blocked().clear();
         // Drop client-level voice state so the voice tick's SFU reconnect
         // scheduler can't try to rejoin the old channel after logout.
         self.last_voice_channel = None;

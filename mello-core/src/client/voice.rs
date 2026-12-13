@@ -184,6 +184,9 @@ impl super::Client {
             None => return,
         };
 
+        // A blocked user is silent in every call this user joins.
+        self.apply_blocked_peer_volumes();
+
         let preferred_region = crate::transport::sfu_region::preferred_region(&self.sfu_regions);
         // RPC returns the authoritative channel state after join
         let resp = match self

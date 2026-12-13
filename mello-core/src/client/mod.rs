@@ -20,6 +20,9 @@ mod looking_to_play;
 pub(crate) mod loop_hold;
 pub mod loop_watchdog;
 mod mic_permission;
+mod moderation;
+#[cfg(test)]
+mod moderation_tests;
 mod presence;
 mod push;
 mod reconnect;
@@ -1090,6 +1093,7 @@ impl Client {
                 self.voice.set_output_volume(volume);
             }
             Command::SetPeerVolume { peer_id, volume } => {
+                let volume = self.peer_volume_for(&peer_id, volume);
                 self.voice.set_peer_volume(&peer_id, volume);
             }
             Command::SetInputSensitivity { auto, db } => {
@@ -1218,8 +1222,45 @@ impl Client {
             Command::DeleteCrew { crew_id } => {
                 self.handle_delete_crew(&crew_id).await;
             }
-            Command::KickCrewMember { crew_id, user_id } => {
-                self.handle_kick_crew_member(&crew_id, &user_id).await;
+            Command::KickCrewMember {
+                crew_id,
+                user_id,
+                ban,
+            } => {
+                self.handle_kick_crew_member(&crew_id, &user_id, ban).await;
+            }
+            Command::ReportContent {
+                crew_id,
+                kind,
+                reason,
+                target_user_id,
+                message_id,
+                clip_id,
+                media,
+                emoji,
+                note,
+            } => {
+                self.handle_report_content(moderation::ReportRequest {
+                    crew_id,
+                    kind,
+                    reason,
+                    target_user_id,
+                    message_id,
+                    clip_id,
+                    media,
+                    emoji,
+                    note,
+                })
+                .await;
+            }
+            Command::BlockUser { user_id } => {
+                self.handle_block_user(&user_id).await;
+            }
+            Command::UnblockUser { user_id } => {
+                self.handle_unblock_user(&user_id).await;
+            }
+            Command::LoadBlocked => {
+                self.load_blocked().await;
             }
             Command::ChangeCrewRole {
                 crew_id,

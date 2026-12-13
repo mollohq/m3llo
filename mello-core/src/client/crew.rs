@@ -567,10 +567,10 @@ impl super::Client {
         }
     }
 
-    pub(super) async fn handle_kick_crew_member(&self, crew_id: &str, user_id: &str) {
-        match self.nakama.kick_crew_member(crew_id, user_id).await {
+    pub(super) async fn handle_kick_crew_member(&self, crew_id: &str, user_id: &str, ban: bool) {
+        match self.nakama.kick_crew_member(crew_id, user_id, ban).await {
             Ok(()) => {
-                log::info!("[crew] kicked {} from {}", user_id, crew_id);
+                log::info!("[crew] kicked {} from {} (ban={})", user_id, crew_id, ban);
                 let _ = self.event_tx.send(Event::CrewMemberKicked {
                     crew_id: crew_id.to_string(),
                     user_id: user_id.to_string(),
