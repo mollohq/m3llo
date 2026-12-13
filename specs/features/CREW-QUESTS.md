@@ -167,9 +167,10 @@ on, every member at that moment gets a `user_plus/{user_id}` record of 30 days
 
 ### 3.7 Reports
 
-`report_crew_media {crew_id, kind, name?}` records a report of an uploaded
-banner or a crew emoji in `media_reports/{id}`. A member reports from the
-client. The join page reports through the server key, with no user.
+A member reports an uploaded banner or a crew emoji with `report_content`
+(kind `crew`, `media` banner or emoji). The join page reports with
+`report_crew_media {crew_id, kind, name?}` through the server key, with no
+user. Both write `media_reports/{id}`. See `MODERATION.md`.
 
 ## 4. Payload
 

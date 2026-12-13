@@ -140,6 +140,8 @@ app.set_crews(...)
 | `discover_crews` | No (http_key) | Paginated list of public crews (cursor-based) |
 | `get_crew_avatar` | No (http_key fallback) | Read crew avatar base64 from storage |
 | `search_users` | Yes | Search users by display name, friends listed first |
+| `report_content` | Yes | Report a person, a message, a clip or the crew (features/MODERATION.md) |
+| `block_user`, `unblock_user`, `blocked_list` | Yes | Block and unblock a user, load the blocked list at sign-in (features/MODERATION.md) |
 | `join_by_invite_code` | Yes | Look up invite code, join the associated crew |
 | `get_ice_servers` | Yes | Return STUN/TURN server config with time-limited credentials |
 | `start_stream` | Yes | Announce stream start to crew members |
