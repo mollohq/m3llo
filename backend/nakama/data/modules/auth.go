@@ -414,5 +414,13 @@ func displayNameFrom(raw string, stored func() string) (string, error) {
 	if n < 1 || n > DisplayNameMaxChars {
 		return "", runtime.NewError(fmt.Sprintf("display name must be 1-%d characters", DisplayNameMaxChars), 3)
 	}
+	// A name with a listed word is refused. The stored name passes: the
+	// client sends it with every profile save.
+	if nameHasListedWord(name) {
+		if s := stored(); s != "" && (raw == s || name == s) {
+			return s, nil
+		}
+		return "", errNameNotAllowed
+	}
 	return name, nil
 }
