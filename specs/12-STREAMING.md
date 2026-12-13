@@ -597,7 +597,7 @@ A member who hosts a stream can put their camera into it. The camera is
 drawn into the stream picture on the host's PC, before the encode. The
 viewers get one video, as without it: the SFU, the viewer, the stream card
 and every other client need no change, and no viewer can hide the camera.
-Windows hosts only (the macOS and Linux hosts ignore it).
+Windows and macOS hosts (the Linux host ignores it).
 
 **Rules for the member.**
 
@@ -613,6 +613,7 @@ Windows hosts only (the macOS and Linux hosts ignore it).
 | A camera fault | A camera that does not open, is unplugged or is taken by another app never stops the stream. The stream goes on without it. The Facecam row and the mark show the fault. A camera whose frames stop for 1 s is no longer drawn, and is drawn again when frames come. |
 | The stream key | A stream that the stream key starts with Facecam on says so: the notice reads "You are live. Camera is on", and the HUD toast row gets the same line. |
 | No camera | The row reads "No camera found" and has a dead switch. The list of cameras is read when the STREAM menu or the CAMERA section opens, not at the app start. |
+| The camera question of macOS | macOS asks the member once whether m3llo may use the camera. Only ALLOW on the Camera row asks: the row shows in the camera panel (in the place of the picture) and in the CAMERA section of Settings while the camera is not allowed. Nothing else asks: not the app start, not the switch, not the start of a stream. A camera that is not allowed does not open (`camera_avf.mm` checks before it touches the device). The switch then stays off and opens the panel. After a "no", macOS does not ask again: ALLOW opens the Camera list of System Settings, and the camera opens by itself when the member turns m3llo on there. The text of the question is `NSCameraUsageDescription` in `client/macos/Info.plist`. |
 
 **The place.** The camera is a square with its four corners cut (27 % of
 the side each: the octagon of a person). The place is a share of the game
@@ -623,7 +624,7 @@ picture, so it is the same at every encode size.
 | Spots | Six: top right (the start value of every game), top left, middle left, middle right, bottom left, bottom right |
 | Sizes | S, M, L: the side is 18 %, 24 % or 31 % of the picture height. M is the start value |
 | Margin | 1.6 % of the picture height, to both edges of a corner |
-| Black bars | The place counts from the game picture inside the output (`VideoPreprocessor::fit`), never from the bars beside a source of another aspect |
+| Black bars | Windows: the place counts from the game picture inside the output (`VideoPreprocessor::fit`), never from the bars beside a source of another aspect. macOS: the encoder scales the whole source onto the whole output, so the place counts from the output |
 | Pixels | An even side on even coordinates (`camera_rect`). A picture too small for a 16 pixel camera gets none |
 | Per game | The spot and the size are kept per game id in the settings (`camera_places`; the key is empty for a window or the whole screen) |
 
@@ -631,9 +632,12 @@ picture, so it is the same at every encode size.
 
 | Part | Rule |
 |---|---|
+| Camera source, macOS | AVFoundation (`camera_avf.mm`): an `AVCaptureSession` with one video data output, NV12. The list holds the built-in camera first, then the external ones (a USB camera, an iPhone as a camera). The source takes the smallest format of the device with 540 lines or more at 30 fps (16:9 first) and asks the output for 540 lines; a frame of 1080 lines or more that comes anyway is halved. The delegate copies each `CVPixelBuffer` into a `CameraFrame`, so the rest of the library is the same as on Windows. `startRunning` and `stopRunning` run on a queue of the source, and the caller waits with a bound (8 s, 3 s). A session error or an unplugged device sets `failed`. |
 | Camera source | `CameraSource` (`camera_source.hpp`). Windows: Media Foundation, a source reader in asynchronous mode (`camera_mf.cpp`). It asks for the camera's own raw format (NV12, then YUY2) at 540 lines or less and about 30 fps; MJPEG is the last choice, because it costs a decode on the CPU. Frames are NV12 in memory, 960x540 for a common camera. A camera with only 1080 lines or more is halved. A source keeps two frames. The device opens and closes on a control thread of its own, with a bound on every wait. |
 | Camera feed | `CameraFeed` (`camera_feed.hpp`), one per context: the open source, its latest frame, the crop for it. A consumer never waits for the camera: `view` gives the latest frame or nothing. |
 | The draw | `CameraCompositor` (`camera_compositor.cpp`). After the convert to NV12, `VideoPreprocessor` keeps the part of the picture under the camera square (the patch), draws the camera onto a tile of that size through render target views on the two NV12 planes (R8 and R8G8), and copies the tile into the picture. The pixel shader samples the camera frame (two textures with mips), converts its colours to BT.709 studio range (`camera_colour_matrix`: a BT.601 or full range camera is converted) and cuts the corners with a soft edge. The whole draw runs under the device's own lock (`ID3D11Multithread::Enter`). A GPU with no render target on NV12 gets no camera, and the stream goes on. |
+| The draw, macOS | `MacCameraComposer` (`camera_compose_mac.mm`), on the encode thread. A macOS host with no camera gives the captured BGRA buffer to VideoToolbox, which scales it (3.1). The captured buffer is not ours to draw on (a game clip replay reads the same one), so while a camera is in the stream the composer makes the picture: a `VTPixelTransferSession` scales the captured buffer to the encode size as NV12 (BT.709 matrix, the primaries and the transfer function of the source) into a buffer of a small pool, and the camera square is drawn into that buffer on the CPU. The scale is the work the encoder did inside itself before: it moves in front of the encode. The camera crop is resampled with vImage (the luma between samples, so a crop that glides moves by less than one pixel of the square), converted to BT.709 studio range when the camera gives BT.601 or full range, and blended through the octagon mask of `camera_mask_alpha`. The part of the game picture under the square is kept (the patch). With no camera in the stream the composer frees its buffers and the captured buffer goes to the encoder as before. |
+| A still game picture, macOS | ScreenCaptureKit gives a frame only when the picture changes, and the macOS host has no idle keepalive. With a camera in the picture the encode thread makes a copy of the last picture, puts the patch back and draws the camera of now, by the same rule as on Windows (`camera_tick_due`): 30 pictures per second. A camera tick has the time of now and a game frame its capture time; the encode thread keeps the two in order. One difference from Windows: a host with no camera keeps no copy of the game picture, so Facecam that goes on over a fully still picture shows with the next game frame. After that, off and on again need no game frame. |
 | A still game picture | WGC and DXGI give a frame only when the game picture changes. With a camera in the picture, the encode thread draws the last game picture again for each new camera frame (`VideoPipeline::camera_tick_due`): after 100 ms with no game frame, at 30 pictures per second or at the output rate when that is lower. The patch gives the game picture back under the old camera first. The same path draws the camera into a still picture when Facecam goes on, and takes it out when Facecam goes off or the camera fails. While game frames come, each one carries the latest camera frame and nothing is added. The idle keepalive (3.1) is unchanged without a camera. |
 | Threads and locks | The capture thread converts and draws. The encode thread draws for a still picture. Both hold `preprocess_mutex_` around the converter, taken before `eq_mutex_`. The camera frame is shared and never written after it is handed over. |
 | The stream manager | The client's wish reaches the manager through a watch channel (`client/facecam.rs`, `subscribe_stream_camera`). The manager owns the native host: it calls `mello_stream_set_camera` on each change, and with no camera while the stream is paused (`camera_for_host`). |
@@ -644,6 +648,7 @@ after it. Off: the middle of the camera picture.
 
 | Part | Rule |
 |---|---|
+| Detector, macOS | The face rectangle request of Apple's Vision framework (`face_detector_mac.mm`, `VNDetectFaceRectanglesRequest`). No model ships with m3llo. The same small copy, rate and thread as on Windows. Vision counts a box from the bottom left; the detector turns it to the top left. |
 | Detector | The face detector of Windows, `Windows.Media.FaceAnalysis.FaceTracker` (`face_detector_win.cpp`). No model ships with m3llo. It reads a copy of the frame that is 320 pixels wide, twice per second, on a thread of its own (`FaceTracker` in `camera_feed.cpp`). Each frame must carry a time stamp: without one the tracker fails with `E_FAIL`. An OS with no detector keeps the middle of the picture. |
 | Motion | `FaceMotion` (`face_motion.hpp`), no OS part and no clock of its own. The crop is a square 2.5 face heights wide (30 % of the camera height at least), on the face. A new face counts after 1 s. With two faces the largest is followed. A move under 0.25 face heights or a size change under 15 % is not followed. The crop glides: it closes 63 % of the way in 0.35 s and never passes its target. A face gone for 3 s sends the crop back to the middle at its largest. The crop never leaves the camera picture. |
 | Privacy | The detector finds where a face is, not whose face it is. The face boxes stay in memory inside `FaceMotion`: they are not stored, not logged and not sent. |
@@ -656,18 +661,24 @@ square is one known colour. With any value but `flat` it draws a face that
 moves on a fixed path, and each frame carries the box of that face: the
 tracker uses the box and runs no detector, so head following gives the same
 motion on every machine. The drawn face is also one that the Windows
-detector finds (`FaceDetector.TheOsDetectorFindsTheTestCameraFace`).
+detector finds (`FaceDetector.TheOsDetectorFindsTheTestCameraFace`); Vision
+on macOS finds it in about three frames of four. The test camera needs no
+permission: with it set, `mello_camera_permission_status` answers GRANTED.
 
 **C API** (`mello.h`, "Camera"). `mello_camera_list`, `mello_camera_open`,
 `mello_camera_close`, `mello_camera_state`, `mello_camera_set_follow_head`,
+`mello_camera_permission_status`, `mello_camera_request_permission` (the one
+call that makes macOS ask),
 `mello_stream_set_camera(host, enabled, spot, size)` and
 `mello_camera_preview` (the square as RGBA with clear corners, for the
 client's preview). `MelloStreamStats` carries `camera_frames` and
 `camera_tick_frames`.
 
 **Client.** Commands `ListCameras`, `SetFacecam`, `SetFacecamPlace`,
-`SetCameraDevice`, `SetCameraPreview`, `SetCameraFollowHead`. Events
-`CamerasListed`, `CameraStatusChanged`, `StreamCameraFrames`. The core opens
+`SetCameraDevice`, `SetCameraPreview`, `SetCameraFollowHead`,
+`RequestCameraPermission`. Events `CamerasListed`, `CameraStatusChanged`,
+`CameraPermissionChanged` (with each camera list, when a camera stays closed
+for it, and with the answer), `StreamCameraFrames`. The core opens
 and closes the device on a worker thread (`client/facecam.rs`), which also
 reads the preview picture. The UI state is the `FacecamUi` global
 (`client/ui/panels/facecam.slint`); `client/src/facecam.rs` wires it. The
@@ -686,20 +697,36 @@ camera at 960x540, `mello_facecam_probe` (`libmello/tests/facecam_probe.cpp`):
 | Convert time | 0.02 ms to 0.06 ms per frame |
 | A still picture | 30 encodes per second in place of 2 |
 
+Measured on macOS with an M3 Max and VideoToolbox, the test camera at
+960x540, `mello_facecam_probe` (`libmello/tests/facecam_probe_mac.cpp`). RAM
+is the footprint of the process (`phys_footprint`):
+
+| Item | Value |
+|---|---|
+| Frame rate | Unchanged at 1080p60, 1080p30 and 720p60 |
+| RAM, camera in the stream | About 7 MB at 1080p, 5 MB at 720p: one or two NV12 pictures of the encode size, the camera frames and the square. About 4 MB stay until the app ends |
+| RAM, head following | About 20 MB more: Vision and its model. They stay loaded after the detector is freed, until the app ends |
+| Draw and encode time | The draw takes 2 to 3 ms per frame at 1080p, most of it the scale to the encode size on the hardware scaler. The encode is shorter by about the same time, because the encoder no longer scales. Together about 0.5 to 1.5 ms more per frame. No cost tier was lost |
+| CPU | 5 to 10 points of one core more for the camera in the stream, 8 to 14 more for head following. The numbers moved by a factor of two between runs |
+| A still picture | 30 encodes per second in place of none |
+| Detector | 5 to 12 ms per call, twice per second |
+
 **Known limits.**
 
 | Limit | Impact |
 |---|---|
-| Windows only | The macOS host has no converter to draw in, and Linux hosts through its own pipelines |
+| No Linux | Linux hosts through its own pipelines |
+| macOS, Facecam on over a still picture | The camera shows with the next game frame (see "A still game picture, macOS") |
 | The stills of a stream | The picture that the SFU takes of a stream, and the card of a stream before the watch, show the camera: it is part of the picture |
-| Game clips | The replay has its own converter and does not draw the camera. A game clip has no camera |
-| Not run with a real camera | The Media Foundation source is written against the documentation and has opened no device yet. AMD and Intel GPUs are not tested |
+| Game clips | The replay has its own converter (Windows) or its own encoder on the captured buffer (macOS) and does not draw the camera. A game clip has no camera |
+| Not run with a real camera | The Media Foundation source and the AVFoundation source are written against the documentation and have opened no device yet. The AVFoundation source has listed the cameras of a Mac. AMD and Intel GPUs are not tested, and no Intel Mac |
 
 **Tests.** `CameraLayout.*`, `CameraCrop.*`, `CameraMask.*`,
 `CameraColour.*` (`tests/test_camera_layout.cpp`), `FaceMotion.*`
 (`tests/test_face_motion.cpp`), and in `tests/test_camera_pipeline.cpp`:
 `CameraTick.*`, `TestCamera.*`, `CameraFeed.*`, `CameraPreview.*`,
-`CameraApi.*`, `FaceDetector.*`, and `CameraPipelineTest.*`, which host a
+`CameraApi.*`, `FaceDetector.*`, `MacCameraComposer.*` (macOS) and
+`CameraPipelineTest.*` (Windows and macOS), which host a
 stream on a made-up game picture with a hardware encoder and read the camera
 colour back from a decoded frame (skipped under CI, like the other GPU
 tests). Client: `flow_tests/facecam.rs`. Journey:
