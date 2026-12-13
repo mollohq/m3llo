@@ -998,6 +998,12 @@ pub enum Event {
         #[serde(default)]
         reason: ClipPlayClose,
     },
+    /// A member posted a voice clip of the voice room this user is in
+    /// (notification 119). Show a small corner toast: "{clipper_name}
+    /// clipped the last {seconds} seconds".
+    VoiceClipped {
+        notice: crate::crew_state::VoiceClipNotice,
+    },
     /// Clip metadata posted to backend.
     ClipPosted {
         clip_id: String,

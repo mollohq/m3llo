@@ -2272,6 +2272,16 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 let _ = ctx.cmd_tx.send(Command::LoadCrewFeed { crew_id });
             }
         }
+        Event::VoiceClipped { notice } => {
+            // The desktop toast comes in its own change. Log it for now.
+            log::info!(
+                "voice clipped: crew={} channel={} clipper={} seconds={}",
+                notice.crew_id,
+                notice.channel_id,
+                notice.clipper_id,
+                notice.seconds
+            );
+        }
         Event::ClipUploaded { clip_id, media_url } => {
             log::info!("clip uploaded: clip_id={} media_url={}", clip_id, media_url);
         }
