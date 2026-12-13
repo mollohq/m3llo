@@ -115,6 +115,12 @@ func (f *fakeGuestNk) StorageWrite(_ context.Context, writes []*runtime.StorageW
 func (f *fakeGuestNk) GroupsGetId(_ context.Context, ids []string) ([]*api.Group, error) {
 	var out []*api.Group
 	for _, id := range ids {
+		// Nakama rejects the whole call when one id is not a valid id.
+		if id == "" {
+			return nil, errors.New("each group id must be a valid id string")
+		}
+	}
+	for _, id := range ids {
 		if g, ok := f.groups[id]; ok {
 			out = append(out, g)
 		}
