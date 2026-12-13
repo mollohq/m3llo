@@ -143,7 +143,9 @@ bans the user from the crew (`nk.GroupUsersBan`, state 4 on the crew edge).
 The same roles apply as for a kick. The ban ends voice, a stream and the
 pushes of the crew, and writes `member_left`, as a kick does.
 
-A banned user cannot join again:
+Nakama keeps a ban as one row from the crew to the user. The crews list of
+the user does not show it, so the server reads the banned rows of the crew
+(`crewBanned`). A banned user cannot join again:
 
 - `join_by_invite_code` refuses.
 - The join of an open crew refuses (the before hook of `JoinGroup`). Without

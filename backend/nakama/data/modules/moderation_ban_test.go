@@ -34,6 +34,19 @@ func (n *banNk) ChannelMessagesList(context.Context, string, int, bool, string) 
 	return nil, "", "", nil
 }
 
+// UserGroupsList is the list of the crews of a user, as Nakama gives it: a
+// ban is a row from the crew to the user only, so the list does not show it.
+func (n *banNk) UserGroupsList(ctx context.Context, userID string, limit int, state *int, cursor string) ([]*api.UserGroupList_UserGroup, string, error) {
+	rows, next, err := n.delNk.UserGroupsList(ctx, userID, limit, state, cursor)
+	out := rows[:0:0]
+	for _, r := range rows {
+		if r.GetState().GetValue() != groupStateBanned {
+			out = append(out, r)
+		}
+	}
+	return out, next, err
+}
+
 const banCrew = "33333333-3333-3333-3333-333333333333"
 
 // banFixture is an open crew with the owner and the member u2, and an
