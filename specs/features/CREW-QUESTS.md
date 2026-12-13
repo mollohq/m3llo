@@ -22,10 +22,14 @@ with the sealed reveal.
 | 2 | A friend joins | The first member who is not the owner joins | Invite (opens the invite modal) | Custom invite link |
 | 3 | First call | A second person joins a voice room of the crew. A browser guest counts | Start voice (joins the default channel) | Five crew emoji |
 | 4 | First clip | The first clip posted to the crew, voice or game | The clip key | Custom cursors |
-| 5 | First session | The first `game_session` event of the crew | Settings, when game activity is off | OG badge |
+| 5 | First session | The first `game_session` event of the crew, or the first voice hangout of 20 minutes or more with 2 or more members | Settings, when game activity is off | OG badge |
 
 - Crew made is done at the start, so the card opens at 1 / 5.
 - Step 3 has no length. A re-join of the channel a user is in does not count.
+- Step 5 by a hangout is for a crew where every member has only the phone.
+  The server checks it when the last member leaves a voice session. The
+  minutes count from the join of the second member to that leave. A guest
+  is not a member. The step keeps its name, and its game fields stay empty.
 - A step done after the 14 days still unlocks its gift. Only the card ends.
 - A crew made before quests has no record and no card. Its banner, invite
   link and crew emoji are open in Crew settings, and it opens the cursors for
@@ -42,7 +46,7 @@ with the sealed reveal.
 | `steps.friend` | `done_ms`, `user_id`, `name`, `invited_by`, `invited_by_name` |
 | `steps.call` | `done_ms`, `user_ids`, `names`, `guests` (a count), `channel_id`, `channel_name` |
 | `steps.clip` | `done_ms`, `clip_id`, `clip_type`, `clipper_id`, `clipper_name`, `game` |
-| `steps.session` | `done_ms`, `game_id`, `game_name`, `game_igdb_id`, `minutes`, `user_ids`, `names` |
+| `steps.session` | `done_ms`, `game_id`, `game_name`, `game_igdb_id`, `minutes`, `user_ids`, `names`. A hangout has no game fields, and `user_ids` are the members of the call |
 | `plus_granted` | The members who got the m3llo+ grant of step 5. Empty while the history gate is off (section 3.6) |
 | `invite_copied_ms` | The first copy of an invite link. Not a step |
 | `invite_opened_ms` | The first open of the invite page in a browser. Not a step |
@@ -54,7 +58,8 @@ with the sealed reveal.
 
 - A step that is not done is absent. A done step never changes.
 - The writers sit where the events happen: `recordMemberJoined`, `joinVoiceRoom`,
-  the clip store, the `game_session` writer.
+  the clip store, the `game_session` writer, and the last leave of a voice
+  session (`questsMarkHangout`).
 - A write uses the storage version and retries on a conflict.
 - After a write the server sends `feed_changed` (reason `quest`) to the
   members who have the crew open, so the card updates at once.
@@ -221,7 +226,7 @@ A ready gift opens with the sealed reveal in the centre of the feed
 | Link | `QUEST · A FRIEND JOINS` | Who joined, who invited them | The suggested link | Set the link |
 | Emoji | `QUEST · FIRST CALL` | Who was in the call, the guests, the channel | Five empty slots | Add emoji |
 | Custom cursors | `QUEST · FIRST CLIP` | Who clipped, the game | Five of the cursors | Pick a cursor (Settings, PROFILE) |
-| OG badge | `QUEST · FIRST SESSION` | The length and the game, who played | The viewer's avatar with the badge | none |
+| OG badge | `QUEST · FIRST SESSION` | The length and the game, who played. A hangout has no game | The viewer's avatar with the badge | none |
 
 - The opened state is per device and per gift: the key
   `quest:{step}:{crew_id}` in the sealed store (`SEALED-REVEAL.md` section 4).
@@ -258,13 +263,14 @@ A ready gift opens with the sealed reveal in the centre of the feed
 
 ## 8. Test hooks
 
-`dev_fault` (`MELLO_ENABLE_DEV_FAULT=1`) has three quest actions:
+`dev_fault` (`MELLO_ENABLE_DEV_FAULT=1`) has four quest actions:
 
 | Action | Effect |
 |---|---|
 | `quests_reset` | A new record for `crew_id`, made now, `user_id` the owner, no step done |
 | `quests_clear` | Deletes the record: the crew is like one made before quests |
 | `quests_expire` | Moves `ends_ms` into the past: the card is gone |
+| `backdate_voice_session` | Moves the open voice session of `channel_id` back by `count` minutes, so the next last leave ends a long hangout |
 
 An `e2e` build reads the image pickers' file from `MELLO_E2E_PICK_FILE`
 instead of a dialog.
@@ -273,7 +279,8 @@ instead of a dialog.
 ## 9. Tests
 
 - Go: `crew_quests_test.go` (the record, each writer, the window, the call
-  rules), `crew_gifts_test.go` (each gift, `giftOpen`, the invite name rules,
+  rules), `crew_quests_hangout_test.go` (step 5 by a hangout: 19 and 20
+  minutes, one member, a guest, time alone, written once, the OG badge), `crew_gifts_test.go` (each gift, `giftOpen`, the invite name rules,
   the m3llo+ grant of step 5 with the gate on, reports),
   `crew_history_gate_test.go` (step 5 grants no m3llo+ with the gate off),
   `crew_founders_test.go` (the OG badge, its hide, the cursors in crew

@@ -33,6 +33,10 @@ import (
 //   - backdate_voice_join: move the join time of user_id back by `count`
 //     minutes, so a test can leave voice with a long stint (head2head mouth).
 //     Requires user_id and count.
+//   - backdate_voice_session: move the start of the voice session of
+//     channel_id, and the join of its second member, back by `count`
+//     minutes, so a test can end a long hangout (quest step 5). Requires
+//     channel_id and count.
 //   - generate_recap: generate the weekly recap of crew_id now, as the Monday
 //     job does. Requires crew_id.
 //   - quests_reset: write a new quest record for crew_id, made now, with the
@@ -142,6 +146,15 @@ func DevFaultRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runt
 		}
 		logger.Warn("dev_fault: backdated voice join of user=%s by %d min", req.UserID, req.Count)
 
+	case "backdate_voice_session":
+		if req.ChannelID == "" || req.Count <= 0 {
+			return "", runtime.NewError("backdate_voice_session requires channel_id and a count above 0", 3)
+		}
+		if !backdateVoiceSession(req.ChannelID, time.Duration(req.Count)*time.Minute) {
+			return "", runtime.NewError("channel has no voice session", 5)
+		}
+		logger.Warn("dev_fault: backdated the voice session of channel=%s by %d min", req.ChannelID, req.Count)
+
 	case "quests_reset":
 		if req.CrewID == "" || req.UserID == "" {
 			return "", runtime.NewError("quests_reset requires crew_id and user_id", 3)
@@ -208,4 +221,21 @@ func backdateVoiceJoin(userID string, d time.Duration) bool {
 		}
 	}
 	return false
+}
+
+// backdateVoiceSession moves the start of the open voice session of a
+// channel, and the join of its second member, back by d. It reports whether
+// the channel has a session.
+func backdateVoiceSession(channelID string, d time.Duration) bool {
+	voiceSessionsMu.Lock()
+	defer voiceSessionsMu.Unlock()
+	sess, ok := voiceSessions[channelID]
+	if !ok {
+		return false
+	}
+	sess.startTime = sess.startTime.Add(-d)
+	if !sess.pairedAt.IsZero() {
+		sess.pairedAt = sess.pairedAt.Add(-d)
+	}
+	return true
 }
