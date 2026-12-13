@@ -492,6 +492,7 @@ func PostClipRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runt
 	recomputeHead2headForUser(ctx, logger, nk, userID, head2headTriggerSession)
 	PushFeedChanged(ctx, logger, nk, req.CrewID, "clip")
 	PushCrewEvent(ctx, logger, nk, req.CrewID, "clip_posted", clipPostedPayload(req.ClipID, userID, req.ClipType))
+	pushClipNotice(ctx, logger, nk, req.CrewID, clip)
 
 	return postClipResponse(eventID, req.ClipID), nil
 }

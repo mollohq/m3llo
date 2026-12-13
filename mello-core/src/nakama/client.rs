@@ -3043,6 +3043,18 @@ fn handle_notification(
             }
             Err(e) => log::warn!("Failed to parse looking_to_play notification: {}", e),
         },
+        // 119 = a member posted a voice clip of this user's voice room
+        119 => match serde_json::from_str::<crew_state::VoiceClipNotice>(content) {
+            Ok(notice) => {
+                // A blocked clipper's notice is not shown, as for an ask.
+                if blocked.contains(&notice.clipper_id) {
+                    log::debug!("[clips] dropped a clip notice of a blocked user");
+                } else {
+                    let _ = event_tx.send(Event::VoiceClipped { notice });
+                }
+            }
+            Err(e) => log::warn!("Failed to parse voice_clipped notification: {}", e),
+        },
         // 117 = one message's reactions
         117 => match serde_json::from_str::<crew_state::ReactionUpdate>(content) {
             Ok(mut update) => {
@@ -3196,6 +3208,50 @@ mod tests {
             }
             other => panic!("expected MessagePreviewUpdated, got {:?}", other.is_ok()),
         }
+    }
+
+    #[test]
+    fn notification_119_is_a_voice_clipped_event() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        // The payload the server sends (clip_notice.go).
+        handle_notification(
+            119,
+            r#"{"crew_id":"c1","channel_id":"ch1","clip_id":"clip_1","clipper_id":"u1","clipper_name":"b0bben","seconds":30}"#,
+            &tx,
+            &crate::blocked::Blocked::new(),
+        );
+        match rx.try_recv() {
+            Ok(Event::VoiceClipped { notice }) => {
+                assert_eq!(notice.crew_id, "c1");
+                assert_eq!(notice.channel_id, "ch1");
+                assert_eq!(notice.clip_id, "clip_1");
+                assert_eq!(notice.clipper_id, "u1");
+                assert_eq!(notice.clipper_name, "b0bben");
+                assert_eq!(notice.seconds, 30);
+            }
+            other => panic!("expected VoiceClipped, got {:?}", other.is_ok()),
+        }
+        handle_notification(119, "not json", &tx, &crate::blocked::Blocked::new());
+        assert!(rx.try_recv().is_err(), "a bad payload sends nothing");
+    }
+
+    #[test]
+    fn voice_clipped_event_json_for_ios() {
+        // iOS decodes the event JSON of the FFI: {"type", "data"}.
+        let event = Event::VoiceClipped {
+            notice: crate::crew_state::VoiceClipNotice {
+                crew_id: "c1".into(),
+                channel_id: "ch1".into(),
+                clip_id: "clip_1".into(),
+                clipper_id: "u1".into(),
+                clipper_name: "b0bben".into(),
+                seconds: 30,
+            },
+        };
+        let json: serde_json::Value = serde_json::to_value(&event).expect("serialize");
+        assert_eq!(json["type"], "VoiceClipped");
+        assert_eq!(json["data"]["notice"]["clipper_name"], "b0bben");
+        assert_eq!(json["data"]["notice"]["seconds"], 30);
     }
 
     fn make_api_msg(content: &str, sender_id: &str, username: &str) -> ApiChannelMessage {

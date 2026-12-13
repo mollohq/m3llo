@@ -366,6 +366,23 @@ pub struct ReactionUpdate {
     pub reactions: std::collections::BTreeMap<String, Vec<String>>,
 }
 
+/// A member posted a voice clip of the voice room the receiver is in
+/// (notification 119). The server sends it to the other members in the room,
+/// at most once a minute for each clipper. The client shows a small corner
+/// toast, never a popup (CLIPS.md section 5.1).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceClipNotice {
+    pub crew_id: String,
+    pub channel_id: String,
+    pub clip_id: String,
+    pub clipper_id: String,
+    #[serde(default)]
+    pub clipper_name: String,
+    /// The length of the clip, in whole seconds.
+    #[serde(default)]
+    pub seconds: u32,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatReactionsResponse {
     #[serde(default)]

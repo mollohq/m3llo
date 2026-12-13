@@ -175,6 +175,7 @@ Clip metadata sent to backend via RPC: post_clip
     ▼
 Backend stores metadata in crew event ledger
 Pushes notification to crew: "ostkatt clipped that"
+A voice clip also tells the others in the voice room (section 5.1)
 Clip card appears in chat and crew feed
     │
     ▼
@@ -186,6 +187,18 @@ Clip is now playable by all crew members, not just the clipper
 ```
 
 The clip button sits in the bottom bar alongside mic, deafen, and settings. Scissors icon in clip amber (#F59E0B) with a tinted background. Always visible when in a voice session. Not visible when not in voice. All clip-related UI uses amber/gold (#F59E0B) to visually differentiate clips from the rest of the app's accent color.
+
+### 5.1 The Clip Notice in the Room
+
+A voice clip keeps every voice in the room. The others in the room must know when someone clips.
+
+- `post_clip` of a voice clip sends notification 119 (`voice_clipped`) to the members who are in the clipper's voice room of the crew now. The clipper and browser guests get none. A game clip sends none.
+- Rate limit: one notice for each clipper in each room in 60 seconds. A clip in that time sends nothing. A clip with nobody else in the room does not take the limit.
+- Payload: `crew_id`, `channel_id`, `clip_id`, `clipper_id`, `clipper_name`, `seconds` (the clip length, rounded to whole seconds).
+- mello-core turns it into `Event::VoiceClipped { notice }` (`VoiceClipNotice`, the same fields).
+- The client shows a small corner toast: "b0bben clipped the last 30 seconds". It never covers or dims the window.
+- iOS shows the toast. The desktop logs the event; its toast is a later change.
+- Tests: `clip_notice_test.go` (who gets it, the rate limit, a game clip, no room) and `notification_119_is_a_voice_clipped_event` in mello-core.
 
 ---
 

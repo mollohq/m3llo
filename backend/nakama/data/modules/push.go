@@ -28,6 +28,9 @@ const (
 	// NotifyLookingToPlay carries the full state of one Looking to play ask
 	// after a change (looking_to_play_store.go).
 	NotifyLookingToPlay = 118
+	// NotifyVoiceClipped tells the members in a voice room that a member
+	// posted a voice clip of the room (clip_notice.go).
+	NotifyVoiceClipped = 119
 )
 
 // Priority events are always pushed immediately to all subscribers.

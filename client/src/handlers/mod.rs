@@ -203,6 +203,7 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::ClipCaptured { .. }
         | Event::ClipCaptureFailed { .. }
         | Event::ClipPosted { .. }
+        | Event::VoiceClipped { .. }
         | Event::ClipUploaded { .. }
         | Event::ClipPlaybackStarted { .. }
         | Event::ClipPlaybackProgress { .. }
