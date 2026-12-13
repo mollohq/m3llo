@@ -5,6 +5,7 @@ add_executable(mello_tests
     test_clip_audio_stream.cpp
     test_ui_sound_mixer.cpp
     test_clip_buffer.cpp
+    test_clip_encoder.cpp
     test_clip_player.cpp
     test_replay_load.cpp
     test_replay_mix.cpp

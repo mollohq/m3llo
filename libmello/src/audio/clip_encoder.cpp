@@ -35,7 +35,7 @@ bool read_wav_pcm(const std::string& path,
 } // namespace mello::audio::detail
 
 // Stub implementations for platforms without a dedicated encoder file.
-// Windows and macOS override these via clip_encoder_wmf.cpp / clip_encoder_audiotoolbox.cpp.
+// Windows uses clip_encoder_wmf.cpp. macOS and iOS use clip_encoder_audiotoolbox.cpp.
 #if !defined(_WIN32) && !defined(__APPLE__)
 
 namespace mello::audio {
