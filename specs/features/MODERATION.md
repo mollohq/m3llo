@@ -154,7 +154,17 @@ the user does not show it, so the server reads the banned rows of the crew
 The member lists leave join requests and bans out: crew state, the invite
 preview, the guest page, the library card and co-play.
 
-There is no unban in the app yet.
+An owner or an admin lifts a ban:
+
+| RPC | Request | Answer |
+|---|---|---|
+| `crew_bans` | `{crew_id}` | `{"users": [{"user_id", "display_name", "avatar_url"}]}`: the banned users, at most 500 |
+| `unban_crew_member` | `{crew_id, user_id}` | `{"success": true}`. The user can join again by a code or by the join of an open crew |
+
+A member gets `ADMIN_ONLY` (7), a user who is not in the crew
+`NOT_A_MEMBER` (7). An unban of a user with no ban gets `NOT_BANNED` (5).
+The unban deletes the ban row with a kick of Nakama: the member count and
+the ledger do not change.
 
 ## 5. The word list for names
 
@@ -217,6 +227,8 @@ Commands:
 | `UnblockUser {user_id}` | `unblock_user` |
 | `LoadBlocked` | `blocked_list` |
 | `KickCrewMember {crew_id, user_id, ban}` | `kick_crew_member`. `ban` is optional in the payload and false by default |
+| `LoadCrewBans {crew_id}` | `crew_bans` |
+| `UnbanCrewMember {crew_id, user_id}` | `unban_crew_member` |
 
 Events:
 
@@ -227,11 +239,13 @@ Events:
 | `BlockedLoaded {users}` | The blocked list loaded |
 | `BlockChanged {user_id, blocked}` | A block or an unblock went through |
 | `BlockFailed {user_id, code}` | A block or an unblock failed |
+| `CrewBansLoaded {crew_id, users}` | The banned users of a crew loaded |
+| `CrewMemberUnbanned {crew_id, user_id}` | An unban went through |
+| `CrewBanFailed {crew_id, user_id, code}` | A ban list load (empty `user_id`) or an unban failed |
 
 ## 8. Not in this change
 
 - No UI on any platform.
 - No mask of chat words.
-- No unban from a crew.
 - Sidebar previews that come inside crew state or the sidebar batch are not
   filtered by the block.

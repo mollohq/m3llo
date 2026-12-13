@@ -1262,6 +1262,12 @@ impl Client {
             Command::LoadBlocked => {
                 self.load_blocked().await;
             }
+            Command::LoadCrewBans { crew_id } => {
+                self.handle_load_crew_bans(&crew_id).await;
+            }
+            Command::UnbanCrewMember { crew_id, user_id } => {
+                self.handle_unban_crew_member(&crew_id, &user_id).await;
+            }
             Command::ChangeCrewRole {
                 crew_id,
                 user_id,

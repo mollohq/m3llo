@@ -520,6 +520,24 @@ pub enum Event {
         user_id: String,
         code: String,
     },
+    /// The users the crew banned, after `Command::LoadCrewBans`.
+    CrewBansLoaded {
+        crew_id: String,
+        users: Vec<crate::blocked::BlockedUser>,
+    },
+    /// An unban went through: the user can join the crew again.
+    CrewMemberUnbanned {
+        crew_id: String,
+        user_id: String,
+    },
+    /// A ban list load or an unban failed. `user_id` is empty for a load.
+    /// `code` is the server token (`ADMIN_ONLY`, `NOT_A_MEMBER`,
+    /// `NOT_BANNED`), empty when the server gave none.
+    CrewBanFailed {
+        crew_id: String,
+        user_id: String,
+        code: String,
+    },
 
     MemberJoined {
         crew_id: String,

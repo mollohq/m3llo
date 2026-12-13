@@ -201,6 +201,8 @@ Set the variable on a production install. `backend/docker-compose.yml` passes it
 | `block_user` | Yes | `{user_id}`. Blocks the user for the caller (Nakama friend state 3) and writes a report row of kind `block`. features/MODERATION.md section 3. |
 | `unblock_user` | Yes | `{user_id}`. Removes the block of the caller. |
 | `blocked_list` | Yes | `{}` → `{users: [{user_id, display_name, avatar_url}]}`. The users the caller blocked. |
+| `crew_bans` | Yes | `{crew_id}` → `{users}`. The users the crew banned. Owner or admin. |
+| `unban_crew_member` | Yes | `{crew_id, user_id}`. Lifts a crew ban. Owner or admin. features/MODERATION.md section 4. |
 | `report_invite_copied` | Yes | `{crew_id}`. Marks the first copy of an invite link in the quest record. Member. |
 | `report_invite_step` | No (`http_key`, server-to-server only) | `{code, step: "opened" \| "install", call?, device?, os?}`. Marks the first open of a crew's invite page, or the first click on its install button, in the quest record. Rejects client sessions. See features/CREW-INVITES.md §4.9. |
 | `admin_media_reports_list` | No (`http_key`, server-to-server only) | `{status?: "open"}` → `{reports}`: the media reports, newest first, at most 500, with the crew name and whether the image is still live. Rejects client sessions. |

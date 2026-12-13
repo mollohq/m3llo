@@ -2146,6 +2146,30 @@ impl NakamaClient {
         Ok(reply.users)
     }
 
+    /// `crew_bans`: the users the crew banned. Owner or admin.
+    pub async fn crew_bans(&self, crew_id: &str) -> Result<Vec<crate::blocked::BlockedUser>> {
+        #[derive(serde::Deserialize)]
+        struct Reply {
+            #[serde(default)]
+            users: Vec<crate::blocked::BlockedUser>,
+        }
+        let resp = self
+            .rpc("crew_bans", &serde_json::json!({ "crew_id": crew_id }))
+            .await?;
+        let reply: Reply = serde_json::from_str(&resp)?;
+        Ok(reply.users)
+    }
+
+    /// `unban_crew_member`. Owner or admin.
+    pub async fn unban_crew_member(&self, crew_id: &str, user_id: &str) -> Result<()> {
+        self.rpc(
+            "unban_crew_member",
+            &serde_json::json!({ "crew_id": crew_id, "user_id": user_id }),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn change_crew_role(
         &self,
         crew_id: &str,

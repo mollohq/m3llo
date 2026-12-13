@@ -154,4 +154,44 @@ impl Client {
             volume
         }
     }
+
+    pub(super) async fn handle_load_crew_bans(&self, crew_id: &str) {
+        match self.nakama.crew_bans(crew_id).await {
+            Ok(users) => {
+                log::info!("[moderation] crew {} has {} ban(s)", crew_id, users.len());
+                let _ = self.event_tx.send(Event::CrewBansLoaded {
+                    crew_id: crew_id.to_string(),
+                    users,
+                });
+            }
+            Err(e) => {
+                log::warn!("[moderation] crew bans of {} not loaded: {}", crew_id, e);
+                let _ = self.event_tx.send(Event::CrewBanFailed {
+                    crew_id: crew_id.to_string(),
+                    user_id: String::new(),
+                    code: failure_code(&e),
+                });
+            }
+        }
+    }
+
+    pub(super) async fn handle_unban_crew_member(&self, crew_id: &str, user_id: &str) {
+        match self.nakama.unban_crew_member(crew_id, user_id).await {
+            Ok(()) => {
+                log::info!("[moderation] lifted a ban in crew {}", crew_id);
+                let _ = self.event_tx.send(Event::CrewMemberUnbanned {
+                    crew_id: crew_id.to_string(),
+                    user_id: user_id.to_string(),
+                });
+            }
+            Err(e) => {
+                log::warn!("[moderation] unban in crew {} failed: {}", crew_id, e);
+                let _ = self.event_tx.send(Event::CrewBanFailed {
+                    crew_id: crew_id.to_string(),
+                    user_id: user_id.to_string(),
+                    code: failure_code(&e),
+                });
+            }
+        }
+    }
 }

@@ -308,7 +308,10 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::ReportFailed { .. }
         | Event::BlockedLoaded { .. }
         | Event::BlockChanged { .. }
-        | Event::BlockFailed { .. } => {}
+        | Event::BlockFailed { .. }
+        | Event::CrewBansLoaded { .. }
+        | Event::CrewMemberUnbanned { .. }
+        | Event::CrewBanFailed { .. } => {}
         Event::Error { message } => {
             log::error!("UI: error: {}", message);
         }
