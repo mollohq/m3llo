@@ -838,8 +838,8 @@ impl Client {
             Command::SelectCrew { crew_id } => {
                 self.handle_select_crew(&crew_id).await;
             }
-            Command::LeaveCrew => {
-                self.handle_leave_crew().await;
+            Command::LeaveCrew { crew_id } => {
+                self.handle_leave_crew(&crew_id).await;
             }
             Command::SendMessage {
                 content,

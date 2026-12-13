@@ -176,10 +176,10 @@ DiscoverCrews ──▶ browse public crews (paginated, bento grid)
       LeaveCrew ──▶ unsubscribe, leave group
 ```
 
-**Leave crew:** `LeaveCrew` ends the membership of the user in the active crew.
+**Leave crew:** `LeaveCrew { crew_id }` ends the membership of the user in `crew_id`. The crew does not need to be the active crew.
 
 1. Core calls `POST /v2/group/{id}/leave`. The leave hooks of the server are in spec 04 section 7 and spec 16 section 10.1. `AfterLeaveCrew` takes the user out of the voice room and writes the `member_left` event. Core sends no `voice_leave` for a leave.
-2. The server takes the leave. Core closes the SFU connection, the call and the chat channel, clears the active crew and sends `CrewLeft { crew_id }`.
+2. The server takes the leave. For the active crew, core closes the SFU connection, the call and the chat channel, and clears the active crew. For another crew, core changes nothing else: a call is always in the active crew. Then core sends `CrewLeft { crew_id }`.
 3. The server refuses the leave, or does not answer. Core changes nothing and sends `CrewLeaveFailed { crew_id, reason }`. The user stays in the crew and in the call.
 
 What the server does with a leave (spec 16 section 10.1):

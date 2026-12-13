@@ -471,11 +471,11 @@ impl super::Client {
     /// A leave that the server refuses, or that gets no answer, changes
     /// nothing here. The user stays in the crew and in the call, and the UI
     /// gets `CrewLeaveFailed`.
-    pub(super) async fn handle_leave_crew(&mut self) {
-        let Some(crew_id) = self.nakama.active_crew_id().map(String::from) else {
-            log::warn!("[crew] leave: no active crew");
-            return;
-        };
+    /// Leaves `crew_id`. The call is always in the active crew (a voice
+    /// join uses the active crew, and a crew select ends the call), so only
+    /// a leave of the active crew ends the call and the chat channel.
+    pub(super) async fn handle_leave_crew(&mut self, crew_id: &str) {
+        let crew_id = crew_id.to_string();
         if let Err(e) = self.nakama.leave_group(&crew_id).await {
             log::error!("[crew] failed to leave crew {}: {}", crew_id, e);
             let _ = self.event_tx.send(Event::CrewLeaveFailed {
@@ -485,6 +485,11 @@ impl super::Client {
             return;
         }
         log::info!("[crew] left crew {}", crew_id);
+        if self.nakama.active_crew_id() != Some(crew_id.as_str()) {
+            // Another crew: the call and the chat channel stay.
+            let _ = self.event_tx.send(Event::CrewLeft { crew_id });
+            return;
+        }
 
         self.sfu_leave_if_connected().await;
         self.voice.leave_voice();
