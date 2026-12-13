@@ -129,7 +129,7 @@ async fn leave_crew_ends_the_membership_on_the_server() {
     let (config, seen) = nakama_answering("200 OK", "{}").await;
     let (mut client, events) = client_in_crew(config);
 
-    client.handle_leave_crew().await;
+    client.handle_leave_crew("crew-1").await;
 
     assert_eq!(
         *seen.lock().expect("recorder lock"),
@@ -173,7 +173,7 @@ async fn assert_a_refused_leave_changes_nothing(
     let (config, seen) = nakama_answering(status, body).await;
     let (mut client, events) = client_in_crew(config);
 
-    client.handle_leave_crew().await;
+    client.handle_leave_crew("crew-1").await;
 
     assert_eq!(
         *seen.lock().expect("recorder lock"),
@@ -227,7 +227,7 @@ async fn a_leave_with_a_failed_handover_keeps_the_crew_and_the_call() {
 async fn a_leave_with_no_answer_keeps_the_crew() {
     let (mut client, events) = client_in_crew(nakama_down());
 
-    client.handle_leave_crew().await;
+    client.handle_leave_crew("crew-1").await;
 
     let events = events_of_the_client(&events);
     assert!(
@@ -238,4 +238,39 @@ async fn a_leave_with_no_answer_keeps_the_crew() {
         "the failure is the only event: {events:?}"
     );
     assert_eq!(client.nakama.active_crew_id(), Some("crew-1"));
+}
+
+/// ★ A leave of a crew that is not the active crew leaves that crew only.
+/// The active crew, its call and its chat channel stay. Before, the phone
+/// had to select the crew first, and the select ended a call in the other
+/// crew.
+#[tokio::test(flavor = "current_thread")]
+async fn a_leave_of_another_crew_keeps_the_active_crew_and_the_call() {
+    let (config, seen) = nakama_answering("200 OK", "{}").await;
+    let (mut client, events) = client_in_crew(config);
+
+    client
+        .handle_command(crate::command::Command::LeaveCrew {
+            crew_id: "crew-2".into(),
+        })
+        .await;
+
+    assert_eq!(
+        *seen.lock().expect("recorder lock"),
+        vec!["POST /v2/group/crew-2/leave".to_string()],
+        "the leave goes to the crew of the command"
+    );
+    let events = events_of_the_client(&events);
+    assert!(
+        matches!(
+            events.as_slice(),
+            [Event::CrewLeft { crew_id }] if crew_id == "crew-2"
+        ),
+        "the leave is the only event: no call change: {events:?}"
+    );
+    assert_eq!(
+        client.nakama.active_crew_id(),
+        Some("crew-1"),
+        "the active crew stays"
+    );
 }

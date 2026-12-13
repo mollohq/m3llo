@@ -224,7 +224,7 @@ again, the confirm is closed.
 
 #### Crew menu: Leave crew
 
-"Leave crew" in the menu of the active crew card sends `LeaveCrew` at once. It has no confirm.
+"Leave crew" in the menu of the active crew card sends `LeaveCrew` with the id of the active crew at once. It has no confirm.
 The server ends the membership (spec 02 section 5). When the user is the only owner, the
 server makes another member the owner first.
 

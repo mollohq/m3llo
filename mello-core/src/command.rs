@@ -216,7 +216,12 @@ pub enum Command {
     SelectCrew {
         crew_id: String,
     },
-    LeaveCrew,
+    /// End the membership of the user in `crew_id`. The crew does not need
+    /// to be the active crew. A leave of the active crew also ends the call
+    /// and closes the chat channel; a leave of another crew changes neither.
+    LeaveCrew {
+        crew_id: String,
+    },
     SendMessage {
         /// The composer text, with mentions written as `@name`.
         content: String,
