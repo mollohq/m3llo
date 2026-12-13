@@ -162,6 +162,9 @@ func crewNameFrom(raw, stored string) (string, error) {
 	if n := nameLength(name); n < CrewNameMinChars || n > CrewNameMaxChars {
 		return "", runtime.NewError(fmt.Sprintf("name must be %d-%d characters", CrewNameMinChars, CrewNameMaxChars), 3)
 	}
+	if nameHasListedWord(name) {
+		return "", errNameNotAllowed
+	}
 	return name, nil
 }
 
