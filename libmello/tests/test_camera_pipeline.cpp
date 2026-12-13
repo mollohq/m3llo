@@ -25,6 +25,7 @@
 #endif
 #ifdef __APPLE__
 #include "video/camera_compose_mac.hpp"
+#include "video/camera_pixels_mac.hpp"
 #endif
 
 using namespace mello::video;
@@ -214,6 +215,32 @@ TEST(CameraDevices, TheListOfTheOsIsReadAndEveryCameraHasAnIdAndAName) {
         EXPECT_NE(device.id, kTestCameraId);
     }
 }
+
+#ifdef __APPLE__
+// The cheap reader of macOS (CoreMediaIO) takes a raw format of each camera.
+// A camera it finds none for is read by a capture session, which costs some
+// 200 MB. The built-in camera of a Mac gives raw NV12, so it must never
+// take that road: the first version of the format choice asked for a
+// property that the cameras of a Mac do not have, found no format, and
+// every camera took it. Reads the properties only: no camera opens.
+TEST(CameraDevices, CoreMediaIoFindsARawFormatForTheCamerasOfThisMac) {
+    set_test_camera_env(nullptr);
+    for (const CameraDevice& device : enumerate_cameras()) {
+        CameraFormatChoice choice;
+        const bool found = cmio_camera_format(device.id, &choice);
+        std::printf("camera \"%s\": %s", device.name.c_str(), found ? "" : "no raw format\n");
+        if (found) std::printf("%dx%d at %.0f fps\n", choice.width, choice.height, choice.rate);
+        if (device.name.find("FaceTime") != std::string::npos) {
+            EXPECT_TRUE(found) << "the built-in camera has raw formats";
+        }
+        if (!found) continue;
+        EXPECT_GE(choice.height, 480);
+        EXPECT_LE(choice.height, 1080) << "a smaller format is there on every camera we know";
+        EXPECT_GE(choice.rate, 23.9);
+        EXPECT_LE(choice.rate, 30.1);
+    }
+}
+#endif
 
 // ── The preview picture ──────────────────────────────────────────────────
 

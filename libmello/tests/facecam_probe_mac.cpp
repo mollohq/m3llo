@@ -15,6 +15,7 @@
 //   mello_facecam_probe --control      (the same phases, the camera never on)
 //   mello_facecam_probe --list         (the cameras and the permission; opens none)
 //   mello_facecam_probe --ask          (makes macOS show its camera question)
+// --verbose prints the debug lines of the library (the formats of a camera).
 //
 // Without --real-camera the camera is the test pattern (960x540, 30 fps),
 // and the OS face detector reads its frames, so its cost is in the numbers.
@@ -125,6 +126,7 @@ int main(int argc, char** argv) {
         else if (a == "--control") opt.control = true;
         else if (a == "--quick") opt.quick = true;
         else if (a == "--list") opt.list = true;
+        else if (a == "--verbose") mello::set_log_level(mello::LogLevel::Debug);
         else if (a == "--ask") opt.ask = true;
         else if (a == "--size") {
             const std::string v = next();

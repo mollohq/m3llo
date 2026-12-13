@@ -1,4 +1,14 @@
-// The camera on macOS: an AVCaptureSession with one video data output.
+// macOS: the camera list, the camera question, and the second camera reader.
+//
+// The reader of a camera is CoreMediaIO (camera_cmio.mm). This file holds
+// the parts that AVFoundation gives:
+//  - the list of cameras (`AVCaptureDeviceDiscoverySession`) and the camera
+//    question of macOS;
+//  - `AvfCamera`, a reader on an AVCaptureSession, for a camera that
+//    CoreMediaIO cannot read as it is (one with compressed pictures only).
+//    A capture session converts every format, but since macOS 14 it also
+//    runs the video effects of macOS inside this process, which costs some
+//    200 MB of memory. So it is the second choice.
 //
 // The session gives each frame as a CVPixelBuffer (NV12). The delegate copies
 // it into a CameraFrame, so a frame has no tie to the session and the rest of
@@ -18,6 +28,7 @@
 #include "camera_source.hpp"
 
 #include "../util/log.hpp"
+#include "camera_pixels_mac.hpp"
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
@@ -53,40 +64,6 @@ struct AvfShared {
     bool logged_format = false;  // delegate queue only
 };
 
-// One NV12 picture scaled down by a whole `factor`, each output sample the
-// mean of a factor x factor block. For a camera that gives only large frames.
-void downscale_nv12(const uint8_t* y, size_t y_stride, const uint8_t* uv, size_t uv_stride, uint32_t factor,
-                    uint32_t out_w, uint32_t out_h, uint8_t* dst) {
-    const uint32_t area = factor * factor;
-    for (uint32_t oy = 0; oy < out_h; ++oy) {
-        uint8_t* out = dst + static_cast<size_t>(oy) * out_w;
-        for (uint32_t ox = 0; ox < out_w; ++ox) {
-            uint32_t sum = 0;
-            for (uint32_t dy = 0; dy < factor; ++dy) {
-                const uint8_t* row = y + static_cast<size_t>(oy * factor + dy) * y_stride + ox * factor;
-                for (uint32_t dx = 0; dx < factor; ++dx) sum += row[dx];
-            }
-            out[ox] = static_cast<uint8_t>((sum + area / 2) / area);
-        }
-    }
-    uint8_t* dst_uv = dst + static_cast<size_t>(out_w) * out_h;
-    for (uint32_t oy = 0; oy < out_h / 2; ++oy) {
-        uint8_t* out = dst_uv + static_cast<size_t>(oy) * out_w;
-        for (uint32_t ox = 0; ox < out_w / 2; ++ox) {
-            uint32_t u = 0, v = 0;
-            for (uint32_t dy = 0; dy < factor; ++dy) {
-                const uint8_t* row = uv + static_cast<size_t>(oy * factor + dy) * uv_stride + ox * factor * 2;
-                for (uint32_t dx = 0; dx < factor; ++dx) {
-                    u += row[dx * 2];
-                    v += row[dx * 2 + 1];
-                }
-            }
-            out[ox * 2] = static_cast<uint8_t>((u + area / 2) / area);
-            out[ox * 2 + 1] = static_cast<uint8_t>((v + area / 2) / area);
-        }
-    }
-}
-
 // The cameras a user can choose: the built-in one and the external ones (a
 // USB camera, an iPhone as a camera). The built-in camera comes first.
 NSArray<AVCaptureDevice*>* list_devices() {
@@ -104,9 +81,24 @@ NSArray<AVCaptureDevice*>* list_devices() {
     return out;
 }
 
-// The format of `device` to capture in: the smallest one with at least
-// `kCameraHeight` lines that runs at `kCameraFps`, 16:9 before the others.
-// Null when the device has no such format (the session then keeps its own).
+// True when macOS can put its own video effects into frames of `format`:
+// the reactions (balloons, fireworks, set off by a hand gesture), the
+// portrait blur, Studio Light, Center Stage, a replaced background. With
+// such a format the capture runs the gesture detector and the effect
+// renderer inside this process, for every app, wanted or not.
+bool format_has_effects(AVCaptureDeviceFormat* format) {
+    bool effects = format.reactionEffectsSupported || format.portraitEffectSupported ||
+                   format.centerStageSupported || format.studioLightSupported;
+    if (@available(macOS 15.0, *)) effects = effects || format.backgroundReplacementSupported;
+    return effects;
+}
+
+// The format of `device` to capture in. A format with none of the video
+// effects of macOS comes first: a stream of a game wants the plain camera
+// picture, and the effects cost this process some hundred megabytes. Then
+// the smallest one with at least `kCameraHeight` lines that runs at
+// `kCameraFps`, 16:9 before the others. Null when the device has no such
+// format (the session then keeps its own).
 AVCaptureDeviceFormat* choose_format(AVCaptureDevice* device) {
     AVCaptureDeviceFormat* best = nil;
     int64_t best_score = INT64_MAX;
@@ -120,13 +112,20 @@ AVCaptureDeviceFormat* choose_format(AVCaptureDevice* device) {
                 rate_ok = true;
             }
         }
-        if (!rate_ok) continue;
         const bool wide = std::abs(dim.width * 9 - dim.height * 16) <= dim.height;
         const FourCharCode sub = CMFormatDescriptionGetMediaSubType(format.formatDescription);
         const bool nv12 = sub == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
                           sub == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
-        // Lines first, then the shape, then a format that needs no convert.
-        const int64_t score = static_cast<int64_t>(dim.height) * 4 + (wide ? 0 : 2) + (nv12 ? 0 : 1);
+        const bool effects = format_has_effects(format);
+        MELLO_LOG_DEBUG(TAG, "camera format %dx%d %c%c%c%c%s%s%s", dim.width, dim.height,
+                        static_cast<char>(sub >> 24), static_cast<char>(sub >> 16), static_cast<char>(sub >> 8),
+                        static_cast<char>(sub), rate_ok ? "" : ", not at 30 fps", wide ? "" : ", not 16:9",
+                        effects ? ", video effects" : "");
+        if (!rate_ok) continue;
+        // No effects first, then the lines, then the shape, then a format
+        // that needs no convert.
+        const int64_t score = (effects ? 1'000'000 : 0) + static_cast<int64_t>(dim.height) * 4 + (wide ? 0 : 2) +
+                              (nv12 ? 0 : 1);
         if (score < best_score) {
             best_score = score;
             best = format;
@@ -157,62 +156,17 @@ AVCaptureDeviceFormat* choose_format(AVCaptureDevice* device) {
     (void)output;
     (void)connection;
     CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(sample);
-    if (!pixels) return;
-    const OSType type = CVPixelBufferGetPixelFormatType(pixels);
-    const bool full = type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange;
-    if (!full && type != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange) return;
-    if (CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return;
-
-    const uint32_t src_w = static_cast<uint32_t>(CVPixelBufferGetWidthOfPlane(pixels, 0));
-    const uint32_t src_h = static_cast<uint32_t>(CVPixelBufferGetHeightOfPlane(pixels, 0));
-    const uint8_t* y = static_cast<const uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(pixels, 0));
-    const uint8_t* uv = static_cast<const uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(pixels, 1));
-    const size_t y_stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 0);
-    const size_t uv_stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, 1);
-
-    std::shared_ptr<mello::video::CameraFrame> frame;
-    if (y && uv && src_w >= 2 && src_h >= 2) {
-        // A frame of twice the lines we ask for, or more, is scaled down.
-        const uint32_t factor = std::max<uint32_t>(1, src_h / mello::video::kCameraHeight);
-        const uint32_t w = (src_w / factor) & ~1u;
-        const uint32_t h = (src_h / factor) & ~1u;
-        if (w >= 2 && h >= 2) {
-            frame = _shared->pool.take(w, h);
-            uint8_t* dst = frame->nv12.data();
-            if (factor == 1) {
-                for (uint32_t row = 0; row < h; ++row) {
-                    std::memcpy(dst + static_cast<size_t>(row) * w, y + static_cast<size_t>(row) * y_stride, w);
-                }
-                uint8_t* dst_uv = dst + static_cast<size_t>(w) * h;
-                for (uint32_t row = 0; row < h / 2; ++row) {
-                    std::memcpy(dst_uv + static_cast<size_t>(row) * w, uv + static_cast<size_t>(row) * uv_stride,
-                                w);
-                }
-            } else {
-                downscale_nv12(y, y_stride, uv, uv_stride, factor, w, h, dst);
-            }
-        }
-    }
-    CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+    std::shared_ptr<mello::video::CameraFrame> frame = mello::video::camera_frame_from_pixels(pixels, _shared->pool);
     if (!frame) return;
-
-    // BT.601 only when the frame says so: HD cameras give BT.709.
-    mello::video::CameraMatrix matrix = mello::video::CameraMatrix::Bt709;
-    CFTypeRef attached = CVBufferCopyAttachment(pixels, kCVImageBufferYCbCrMatrixKey, nullptr);
-    if (attached) {
-        if (CFEqual(attached, kCVImageBufferYCbCrMatrix_ITU_R_601_4)) matrix = mello::video::CameraMatrix::Bt601;
-        CFRelease(attached);
-    }
     frame->capture_us = steady_us();
     frame->serial = ++_shared->serial;
-    frame->matrix = matrix;
-    frame->full_range = full;
     _shared->frames.fetch_add(1, std::memory_order_relaxed);
     if (!_shared->logged_format) {
         _shared->logged_format = true;
-        MELLO_LOG_INFO(TAG, "camera frames: %ux%u from the device, %ux%u kept, %s, %s range", src_w, src_h,
-                       frame->width, frame->height, matrix == mello::video::CameraMatrix::Bt601 ? "BT.601" : "BT.709",
-                       full ? "full" : "video");
+        MELLO_LOG_INFO(TAG, "camera frames: %zux%zu from the device, %ux%u kept, %s, %s range",
+                       CVPixelBufferGetWidth(pixels), CVPixelBufferGetHeight(pixels), frame->width, frame->height,
+                       frame->matrix == mello::video::CameraMatrix::Bt601 ? "BT.601" : "BT.709",
+                       frame->full_range ? "full" : "video");
     }
     std::lock_guard<std::mutex> lock(_shared->mutex);
     if (_shared->on_frame) _shared->on_frame(std::move(frame));
@@ -353,6 +307,17 @@ public:
                 return false;
             }
             MELLO_LOG_INFO(TAG, "camera open: %s (%ux%u asked)", device.localizedName.UTF8String, out_w, out_h);
+            // The video effects of macOS that can reach this camera's
+            // frames. The user sets them in the Video menu of the menu bar.
+            MELLO_LOG_INFO(TAG,
+                           "camera effects of macOS: format with effects %d, reactions %d (gestures %d, can perform %d), "
+                           "portrait %d, studio light %d, center stage %d",
+                           format ? static_cast<int>(format_has_effects(device.activeFormat)) : -1,
+                           static_cast<int>(AVCaptureDevice.reactionEffectsEnabled),
+                           static_cast<int>(AVCaptureDevice.reactionEffectGesturesEnabled),
+                           static_cast<int>(device.canPerformReactionEffects),
+                           static_cast<int>(device.portraitEffectActive), static_cast<int>(device.studioLightActive),
+                           static_cast<int>(device.centerStageActive));
             return true;
         }
     }
@@ -430,8 +395,66 @@ std::vector<CameraDevice> enumerate_platform_cameras() {
     return out;
 }
 
+// camera_cmio.mm
+std::unique_ptr<CameraSource> create_cmio_camera(const std::string& id);
+
+namespace {
+
+// The camera of macOS: CoreMediaIO first, the capture session for a camera
+// that CoreMediaIO cannot read as it is.
+class MacCamera final : public CameraSource {
+public:
+    explicit MacCamera(std::string id) : id_(std::move(id)) {}
+    ~MacCamera() override { stop(); }
+
+    bool start(FrameCallback on_frame) override {
+        if (impl_) return false;
+        std::string id = id_;
+        @autoreleasepool {
+            if ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo] != AVAuthorizationStatusAuthorized) {
+                MELLO_LOG_WARN(TAG, "the camera is not allowed for this app");
+                return false;
+            }
+            if (id.empty()) {
+                // The first camera of the list: the built-in one.
+                AVCaptureDevice* first = list_devices().firstObject;
+                if (!first || !first.uniqueID.UTF8String) {
+                    MELLO_LOG_WARN(TAG, "no camera to open");
+                    return false;
+                }
+                id = first.uniqueID.UTF8String;
+            }
+        }
+        impl_ = create_cmio_camera(id);
+        if (impl_->start(on_frame)) return true;
+        MELLO_LOG_INFO(TAG, "CoreMediaIO did not open the camera: a capture session reads it");
+        impl_ = std::make_unique<AvfCamera>(id);
+        if (impl_->start(std::move(on_frame))) return true;
+        failed_ = impl_->failed();
+        impl_.reset();
+        return false;
+    }
+
+    void stop() override {
+        if (!impl_) return;
+        impl_->stop();
+        failed_ = impl_->failed();
+        impl_.reset();
+    }
+
+    bool failed() const override { return impl_ ? impl_->failed() : failed_; }
+    const char* backend_name() const override { return impl_ ? impl_->backend_name() : "macos"; }
+
+private:
+    std::string id_;
+    std::unique_ptr<CameraSource> impl_;
+    bool failed_ = false;
+};
+
+}  // namespace
+
 std::unique_ptr<CameraSource> create_platform_camera(const std::string& id) {
-    return std::make_unique<AvfCamera>(id);
+    return std::make_unique<MacCamera>(id);
 }
 
 CameraPermission platform_camera_permission() {

@@ -431,6 +431,8 @@ elseif(APPLE)
         src/video/window_thumbnail_macos.mm
         # Facecam: the camera, the draw into the stream picture, the detector.
         src/video/camera_avf.mm
+        src/video/camera_cmio.mm
+        src/video/camera_pixels_mac.mm
         src/video/camera_compose_mac.mm
         src/video/face_detector_mac.mm
     )
@@ -600,6 +602,7 @@ elseif(APPLE)
         "-framework AppKit"
         "-framework Accelerate"
         "-framework Vision"
+        "-framework CoreMediaIO"
     )
 endif()
 

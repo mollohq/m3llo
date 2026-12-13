@@ -506,8 +506,8 @@ libmello is **synchronous C++ by design** — no async runtimes. Threads are cre
 
 | Part | Thread | Work |
 |---|---|---|
-| Camera open and close | The caller, and a serial queue of the source | `AVCaptureSession` `startRunning` and `stopRunning` run on the queue; the caller waits for them with a bound. |
-| Camera frames | A second serial queue of the source | The sample buffer delegate copies each `CVPixelBuffer` into a pooled NV12 frame and hands it to the feed. After `stop` returns it finds no callback. |
+| Camera open and close | The caller, and a serial queue of the source | `CMIODeviceStartStream` and `CMIODeviceStopStream` run on the queue; the caller waits for them with a bound. |
+| Camera frames | A thread of CoreMediaIO | The queue callback copies each `CVPixelBuffer` into a pooled NV12 frame and hands it to the feed. It finds its source through a token, and after `stop` returns it finds no callback. |
 | The draw | The encode thread | `MacCameraComposer` (12-STREAMING.md §3.8): the scale to the encode size, the camera square, and the still picture again for a new camera frame. No lock: nothing else touches it. |
 | Face tracker | Its own thread | As on Windows, with the Vision request. |
 | The camera question | A thread of macOS | The answer to `mello_camera_request_permission` comes on it. The callback must not block. |
