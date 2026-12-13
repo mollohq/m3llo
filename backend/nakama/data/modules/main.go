@@ -536,6 +536,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("admin_media_report_dismiss", AdminMediaReportDismissRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("admin_report_action", AdminReportActionRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_report_evidence", AdminReportEvidenceRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_unban_user", AdminUnbanUserRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("admin_media_orphans", AdminMediaOrphansRPC); err != nil {
 		return err
 	}

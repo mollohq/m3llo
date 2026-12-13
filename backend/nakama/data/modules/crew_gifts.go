@@ -883,6 +883,8 @@ type MediaReport struct {
 	Note         string   `json:"note,omitempty"`
 	// HasEvidence says media_report_evidence/{id} holds a copy of an avatar.
 	HasEvidence bool `json:"has_evidence,omitempty"`
+	// Action is the admin_report_action that closed the report.
+	Action string `json:"action,omitempty"`
 }
 
 // ReportInviteCopiedRPC marks the first copy of an invite link, for the
