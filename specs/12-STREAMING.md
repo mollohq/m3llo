@@ -697,19 +697,21 @@ camera at 960x540, `mello_facecam_probe` (`libmello/tests/facecam_probe.cpp`):
 | Convert time | 0.02 ms to 0.06 ms per frame |
 | A still picture | 30 encodes per second in place of 2 |
 
-Measured on macOS with an M3 Max and VideoToolbox, the test camera at
-960x540, `mello_facecam_probe` (`libmello/tests/facecam_probe_mac.cpp`). RAM
-is the footprint of the process (`phys_footprint`):
+Measured on macOS with an M3 Max and VideoToolbox, the built-in camera at
+1280x720 through CoreMediaIO, `mello_facecam_probe`
+(`libmello/tests/facecam_probe_mac.cpp`). RAM is the footprint of the
+process (`phys_footprint`):
 
 | Item | Value |
 |---|---|
-| Frame rate | Unchanged at 1080p60, 1080p30 and 720p60 |
-| RAM, camera in the stream | About 7 MB at 1080p, 5 MB at 720p: one or two NV12 pictures of the encode size, the camera frames and the square. About 4 MB stay until the app ends |
-| RAM, head following | About 20 MB more: Vision and its model. They stay loaded after the detector is freed, until the app ends |
+| Frame rate | Unchanged at 1080p60. With the test camera also at 1080p30 and 720p60 |
+| RAM, camera open | About 3 MB. The same camera through a capture session of AVFoundation: about 220 MB |
+| RAM, camera in the stream | About 8 MB at 1080p: one or two NV12 pictures of the encode size, two camera frames and the square |
+| RAM, head following | About 22 MB more: Vision and its model. They stay loaded after the detector is freed, until the app ends |
 | Draw and encode time | The draw takes 2 to 3 ms per frame at 1080p, most of it the scale to the encode size on the hardware scaler. The encode is shorter by about the same time, because the encoder no longer scales. Together about 0.5 to 1.5 ms more per frame. No cost tier was lost |
-| CPU | 5 to 10 points of one core more for the camera in the stream, 8 to 14 more for head following. The numbers moved by a factor of two between runs |
+| CPU | 5 to 17 points of one core more for the camera in the stream, up to 14 more for head following. The numbers moved by a factor of two between runs |
 | A still picture | 30 encodes per second in place of none |
-| Detector | 5 to 12 ms per call, twice per second |
+| Detector | 5 to 20 ms per call, twice per second |
 
 **Known limits.**
 
@@ -719,7 +721,7 @@ is the footprint of the process (`phys_footprint`):
 | macOS, Facecam on over a still picture | The camera shows with the next game frame (see "A still game picture, macOS") |
 | The stills of a stream | The picture that the SFU takes of a stream, and the card of a stream before the watch, show the camera: it is part of the picture |
 | Game clips | The replay has its own converter (Windows) or its own encoder on the captured buffer (macOS) and does not draw the camera. A game clip has no camera |
-| Not run with a real camera | The Media Foundation source and the AVFoundation source are written against the documentation and have opened no device yet. The AVFoundation source has listed the cameras of a Mac. AMD and Intel GPUs are not tested, and no Intel Mac |
+| Cameras tried | macOS: the built-in camera of a MacBook, through both readers. Not tried: an iPhone as a camera, a USB camera, an Intel Mac. Windows: the Media Foundation source is written against the documentation and has opened no device yet; AMD and Intel GPUs are not tested |
 
 **Tests.** `CameraLayout.*`, `CameraCrop.*`, `CameraMask.*`,
 `CameraColour.*` (`tests/test_camera_layout.cpp`), `FaceMotion.*`
