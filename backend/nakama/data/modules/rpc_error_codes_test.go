@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"testing"
@@ -29,6 +30,7 @@ func TestEveryRPCErrorCodeIsAnUpperCaseToken(t *testing.T) {
 		errRiotNotConfigured, errRiotIDFormat, errRiotRegionInvalid, errRiotUnreachable,
 		errRiotIDNotFound, errRiotRateLimited, errRiotAPIError,
 		errSFUUnavailable,
+		errReportTargetNotFound, errReportRateLimited, errUserNotFound,
 	} {
 		if !rpcTokenRe.MatchString(e.Message) {
 			t.Errorf("%q is not an upper-case token", e.Message)
@@ -58,7 +60,7 @@ func TestCrewBannerErrorsAreTokens(t *testing.T) {
 	expectToken(t, "a bad game id", err, "BAD_REQUEST", 3)
 	_, err = rpcT(t, ClearCrewBannerRPC, nk, "ida", `{"crew_id":"gc"}`)
 	expectToken(t, "a member clears", err, "OWNER_ONLY", 7)
-	_, err = rpcT(t, ReportCrewMediaRPC, nk, "max", `{"crew_id":"gc","kind":"banner"}`)
+	_, err = ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`)
 	expectToken(t, "no uploaded banner", err, "BANNER_NOT_FOUND", 5)
 }
 
