@@ -186,6 +186,8 @@ func ComputeCrewState(ctx context.Context, logger runtime.Logger, nk runtime.Nak
 	if err != nil {
 		return nil, runtime.NewError("failed to list crew members", 13)
 	}
+	// A join request and a ban are rows of the list too. They are no members.
+	members = onlyMembers(members)
 
 	// Count online and build member list
 	onlineCount := 0
