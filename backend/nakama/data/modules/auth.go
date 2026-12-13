@@ -73,7 +73,7 @@ func handleDiscordAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest,
 
 	in.Account.Id = fmt.Sprintf("discord_%s", user.ID)
 	if in.Username == "" {
-		in.Username = socialName(user.Username)
+		in.Username = user.Username
 	}
 
 	logger.Info("Discord auth for user: %s (%s)", user.Username, user.ID)
@@ -89,7 +89,7 @@ func handleTwitchAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, 
 
 	in.Account.Id = fmt.Sprintf("twitch_%s", user.ID)
 	if in.Username == "" {
-		in.Username = socialName(user.Login)
+		in.Username = user.Login
 	}
 
 	logger.Info("Twitch auth for user: %s (%s)", user.DisplayName, user.ID)
@@ -105,7 +105,7 @@ func handleSteamAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, t
 
 	in.Account.Id = fmt.Sprintf("steam_%s", user.ID)
 	if in.Username == "" && user.PersonaName != "" {
-		in.Username = socialName(user.PersonaName)
+		in.Username = user.PersonaName
 	}
 
 	logger.Info("Steam auth for user: %s (%s)", user.PersonaName, user.ID)
@@ -346,10 +346,6 @@ func AfterAuthenticateEmail(ctx context.Context, logger runtime.Logger, db *sql.
 		}
 	}
 
-	// A name from the address with a listed word is not set: the account
-	// keeps no display name, and the member picks one in onboarding.
-	displayName = socialName(displayName)
-
 	meta := map[string]interface{}{
 		"tag":        tag,
 		"created_at": time.Now().Unix(),
@@ -361,49 +357,6 @@ func AfterAuthenticateEmail(ctx context.Context, logger runtime.Logger, db *sql.
 	}
 
 	logger.Info("Initialized new user %s with tag %s", userID, tag)
-	return nil
-}
-
-// ---------------------------------------------------------------------------
-// Names from a sign-in (specs/features/MODERATION.md section 5)
-// ---------------------------------------------------------------------------
-
-// socialNameFallback is the display name of an account whose Google name has
-// a listed word. Nakama has set that name, and the runtime cannot set an
-// empty one. The member picks a name in onboarding or in the profile.
-const socialNameFallback = "Player"
-
-// socialName returns a name from a sign-in provider, or "" when the name has
-// a listed word. Nakama then makes a random username, and no display name is
-// set. A sign-in never fails for its name.
-func socialName(name string) string {
-	if name != "" && nameHasListedWord(name) {
-		return ""
-	}
-	return name
-}
-
-// AfterLinkGoogle replaces the display name that Nakama took from the Google
-// profile when that name has a listed word. Nakama sets it only on an account
-// with no display name.
-func AfterLinkGoogle(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AccountGoogle) error {
-	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
-	if !ok || userID == "" {
-		return nil
-	}
-	account, err := nk.AccountGetId(ctx, userID)
-	if err != nil {
-		logger.Warn("link google: account %s not read: %v", userID, err)
-		return nil
-	}
-	if socialName(account.GetUser().GetDisplayName()) != "" || account.GetUser().GetDisplayName() == "" {
-		return nil
-	}
-	if err := nk.AccountUpdateId(ctx, userID, "", nil, socialNameFallback, "", "", "", ""); err != nil {
-		logger.Warn("link google: name of %s not replaced: %v", userID, err)
-		return nil
-	}
-	logger.Info("link google: the Google name of %s has a listed word, set the fallback name", userID)
 	return nil
 }
 
@@ -460,14 +413,6 @@ func displayNameFrom(raw string, stored func() string) (string, error) {
 	}
 	if n < 1 || n > DisplayNameMaxChars {
 		return "", runtime.NewError(fmt.Sprintf("display name must be 1-%d characters", DisplayNameMaxChars), 3)
-	}
-	// A name with a listed word is refused. The stored name passes: the
-	// client sends it with every profile save.
-	if nameHasListedWord(name) {
-		if s := stored(); s != "" && (raw == s || name == s) {
-			return s, nil
-		}
-		return "", errNameNotAllowed
 	}
 	return name, nil
 }

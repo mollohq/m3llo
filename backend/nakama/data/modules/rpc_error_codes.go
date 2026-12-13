@@ -96,4 +96,8 @@ var (
 	errAdminOnly = runtime.NewError("ADMIN_ONLY", 7)
 	// errNotBanned is an unban of a user the crew did not ban.
 	errNotBanned = runtime.NewError("NOT_BANNED", 5)
+	// errPublicCrewWord is a listed word in the name or the description of
+	// an open crew (public_crew_words.go). The client can ask the member to
+	// change the text or to make the crew invite only.
+	errPublicCrewWord = runtime.NewError("PUBLIC_CREW_WORD", 3)
 )

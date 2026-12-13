@@ -158,12 +158,12 @@ Set the variable on a production install. `backend/docker-compose.yml` passes it
 
 | RPC name | Auth | Description |
 |----------|------|-------------|
-| `create_crew` | Yes | Cleans the name and checks its length (§4.4). Creates a Nakama group, stores avatar in storage, generates invite code. Sends a `crew_invite` notification (code 200, not stored) to each id of `invite_user_ids` that shares a crew with the caller: both are owner, admin or member of one crew. An id of any other user gets nothing. Returns crew ID + invite code. |
+| `create_crew` | Yes | Cleans the name and checks its length (§4.4). An open crew with a listed word in its name or its description gets `PUBLIC_CREW_WORD` (3) (features/MODERATION.md section 5). Creates a Nakama group, stores avatar in storage, generates invite code. Sends a `crew_invite` notification (code 200, not stored) to each id of `invite_user_ids` that shares a crew with the caller: both are owner, admin or member of one crew. An id of any other user gets nothing. Returns crew ID + invite code. |
 | `discover_crews` | No (`http_key`) | Paginated list of public (open) crews, with the admin curation applied (§4.3). Accepts `cursor`, returns `crews` + `cursor`. Used during onboarding without auth. With a session, it leaves out the caller's crews. |
 | `get_crew_avatar` | No (`http_key`) | Reads crew avatar base64 from storage by crew ID. Returns `{"data":"<base64>"}`. Works without auth for onboarding. |
 | `search_users` | Yes | Searches users by display name. The query is at least 2 characters (runes). The match folds case with `strings.ToLower` (Go) and `LOWER` (SQL). Returns friends first (via `nk.FriendsList`), then non-friends matching the query (via SQL `LIKE` on `users` table). Leaves out a user with a block with the caller, in either direction (features/MODERATION.md). Limit 100 friends, 20 results. |
 | `join_by_invite_code` | Yes | Looks up invite code in storage, joins the associated crew. Returns crew ID + name. |
-| `update_crew` | Yes | Updates crew name, description, avatar, open/closed status, and invite policy. Requires admin role (state ≤ 1). A new name follows §4.4. |
+| `update_crew` | Yes | Updates crew name, description, avatar, open/closed status, and invite policy. Requires admin role (state ≤ 1). A new name follows §4.4. A listed word in a new name or description of an open crew, or in the name or description of a crew that becomes open, gets `PUBLIC_CREW_WORD` (3) (features/MODERATION.md section 5). |
 | `delete_crew` | Yes | Deletes a crew. Requires owner role (state 0). Then starts the purge of everything of the crew, with its chat (spec 16 section 10.3). |
 | `change_crew_role` | Yes | Promotes/demotes a member between admin (1) and member (2). Requires owner role (state 0). |
 | `kick_crew_member` | Yes | `{crew_id, user_id, ban?}`. Removes a member from the crew. Admins can kick members; owner can kick anyone except self. With `ban` the user is banned from the crew and cannot join again (features/MODERATION.md section 4). Ends the kicked user's subscription to the pushes of the crew, and a stream that the kicked user hosts in the crew (see "The stream of a member who leaves" below). Writes a `member_left` ledger event. |
@@ -688,7 +688,8 @@ A client gets crew data and changes a crew through the RPCs (§4). Of the built-
 | `GetUsers` | By user id. A lookup by username or by a provider id is refused. The answer has no provider ids (Apple, Google, Steam, Facebook, Game Center) |
 | `ListChannelMessages` | The chat of a crew. Nakama checks that the caller is a member of the crew |
 | `LeaveGroup` | For the owner, an admin or a member of the crew. Another caller is refused, with the same answer for a crew that does not exist. The only owner of a crew with other members hands the crew over first: an admin before a member, and among equals the one who joined first (spec 16 section 10.1). The leave is refused with `UNAVAILABLE` (14) when the crew cannot be handed over. Nakama refuses the leave of the only member of a crew (`INVALID_ARGUMENT`, 3). `AfterLeaveCrew` runs after a leave |
-| `CreateGroup`, `KickGroupUsers`, `DeleteGroup` | Not changed. The role rules of Nakama hold, and the after hooks of `crews.go` and `ledger_purge.go` run |
+| `CreateGroup` | An open group with a listed word in its name or its description is refused with `PUBLIC_CREW_WORD` (3) (features/MODERATION.md section 5). The after hooks of `crews.go` run |
+| `KickGroupUsers`, `DeleteGroup` | Not changed. The role rules of Nakama hold, and the after hooks of `crews.go` and `ledger_purge.go` run |
 | Storage | See §6 |
 | Every other call: `UpdateGroup`, `AddGroupUsers`, `BanGroupUsers`, `PromoteGroupUsers`, `DemoteGroupUsers`, friends, stored notifications, leaderboards, tournaments, matches, purchases and subscriptions | Refused |
 

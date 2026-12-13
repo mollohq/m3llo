@@ -162,9 +162,6 @@ func crewNameFrom(raw, stored string) (string, error) {
 	if n := nameLength(name); n < CrewNameMinChars || n > CrewNameMaxChars {
 		return "", runtime.NewError(fmt.Sprintf("name must be %d-%d characters", CrewNameMinChars, CrewNameMaxChars), 3)
 	}
-	if nameHasListedWord(name) {
-		return "", errNameNotAllowed
-	}
 	return name, nil
 }
 
@@ -184,6 +181,9 @@ func CreateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 		return "", err
 	}
 	req.Name = name
+	if err := checkPublicCrewText(!req.InviteOnly, false, req.Name, "", req.Description, ""); err != nil {
+		return "", err
+	}
 
 	groups, _, err := nk.UserGroupsList(ctx, userID, 100, nil, "")
 	if err != nil {
@@ -330,6 +330,18 @@ func UpdateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 	open := group.GetOpen().GetValue()
 	if req.Open != nil {
 		open = *req.Open
+	}
+	// An open crew has no listed word in its name or its description. An
+	// empty name or description in the request keeps the stored one.
+	newName, newDescription := group.GetName(), group.GetDescription()
+	if name != "" {
+		newName = name
+	}
+	if description != "" {
+		newDescription = description
+	}
+	if err := checkPublicCrewText(open, group.GetOpen().GetValue(), newName, group.GetName(), newDescription, group.GetDescription()); err != nil {
+		return "", err
 	}
 
 	// Store new avatar if provided

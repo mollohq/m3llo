@@ -224,9 +224,6 @@ func channelNameFrom(raw, stored string) (string, error) {
 	if n := nameLength(name); n < VoiceChannelNameMinChars || n > VoiceChannelNameMaxChars {
 		return "", runtime.NewError(fmt.Sprintf("name must be %d-%d characters", VoiceChannelNameMinChars, VoiceChannelNameMaxChars), 3)
 	}
-	if nameHasListedWord(name) {
-		return "", errNameNotAllowed
-	}
 	return name, nil
 }
 
