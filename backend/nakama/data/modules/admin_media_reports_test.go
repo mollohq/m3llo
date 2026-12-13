@@ -37,7 +37,7 @@ func reportedBanner(t *testing.T) *fakeQuestsNk {
 	if _, err := rpcT(t, SetCrewBannerRPC, nk, "own", `{"crew_id":"gc","kind":"upload","key":"crew-banners/gc/b.jpg"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "ida", `{"crew_id":"gc","kind":"banner"}`); err != nil {
+	if _, err := rpcT(t, ReportContentRPC, nk, "ida", `{"crew_id":"gc","kind":"crew","media":"banner","reason":"sexual"}`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`); err != nil {
@@ -154,7 +154,7 @@ func TestAdminMediaTakedownRemovesOneEmoji(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "own", `{"crew_id":"gc","kind":"emoji","name":"ez"}`); err != nil {
+	if _, err := rpcT(t, ReportContentRPC, nk, "own", `{"crew_id":"gc","kind":"crew","media":"emoji","emoji":"ez","reason":"hate"}`); err != nil {
 		t.Fatal(err)
 	}
 	id := listReportsT(t, nk, `{}`)[0].ID

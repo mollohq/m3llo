@@ -356,6 +356,7 @@ var serverOnlyRPCs = []string{
 	"admin_scrub_user",
 	"guest_crew_feed",
 	"report_clip_share",
+	"report_crew_media",
 	"report_invite_step",
 	"resolve_clip_share",
 }

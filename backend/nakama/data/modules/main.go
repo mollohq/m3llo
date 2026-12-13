@@ -508,6 +508,10 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("report_crew_media", ReportCrewMediaRPC); err != nil {
 		return err
 	}
+	// Moderation (specs/features/MODERATION.md).
+	if err := initializer.RegisterRpc("report_content", ReportContentRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("report_invite_copied", ReportInviteCopiedRPC); err != nil {
 		return err
 	}
@@ -573,6 +577,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	go StartSnapshotBackfillJob(ctx, nk, logger)
 	go StartLedgerReconcile(ctx, nk, logger)
 	go StartLedgerDeletionJob(ctx, nk, logger)
+	go StartReportSweep(ctx, nk, logger)
 	// The one-time OG badge backfill, in the background (og_backfill.go).
 	go StartOgBackfill(ctx, nk, logger)
 	go StartJoinRequestSweep(ctx, nk, logger)

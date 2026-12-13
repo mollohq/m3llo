@@ -565,15 +565,21 @@ func TestZonesQuestsCarryTheGifts(t *testing.T) {
 
 func TestReportCrewMediaStoresAReport(t *testing.T) {
 	nk := giftsCrew(t)
-	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "max", `{"crew_id":"gc","kind":"banner"}`); errCode(err) != 5 {
+	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "ida", `{"crew_id":"gc","kind":"banner"}`); errCode(err) != 7 {
+		t.Fatalf("a member calls the server RPC: %v, want PERMISSION_DENIED", err)
+	}
+	if _, err := ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`); errCode(err) != 5 {
 		t.Fatalf("a report with no uploaded banner: %v", err)
 	}
 	if _, err := rpcT(t, SetCrewBannerRPC, nk, "own", `{"crew_id":"gc","kind":"upload","key":"crew-banners/gc/b.jpg"}`); err != nil {
 		t.Fatal(err)
 	}
-	// The join page reports through the http key, with no user.
-	if _, err := ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`); err != nil {
-		t.Fatal(err)
+	// The join page reports through the http key, with no user. A second
+	// report of the same banner stores nothing.
+	for i := 0; i < 2; i++ {
+		if _, err := ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	n := 0
 	for k, v := range nk.storage {
