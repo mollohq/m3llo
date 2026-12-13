@@ -11,6 +11,64 @@ fn default_clip_seconds() -> f32 {
     30.0
 }
 
+/// What a report names (`report_content`, field `kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportKind {
+    /// A person: the avatar, the name, the voice.
+    User,
+    /// One chat message.
+    Message,
+    /// One clip.
+    Clip,
+    /// The crew: its name, avatar, banner or an emoji.
+    Crew,
+}
+
+impl ReportKind {
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReportKind::User => "user",
+            ReportKind::Message => "message",
+            ReportKind::Clip => "clip",
+            ReportKind::Crew => "crew",
+        }
+    }
+}
+
+/// Why the user reports (`report_content`, field `reason`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportReason {
+    /// Spam.
+    Spam,
+    /// Harassment or bullying.
+    Harassment,
+    /// Sexual content.
+    Sexual,
+    /// Violence or threats.
+    Violence,
+    /// Hate.
+    Hate,
+    /// Something else.
+    Other,
+}
+
+impl ReportReason {
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReportReason::Spam => "spam",
+            ReportReason::Harassment => "harassment",
+            ReportReason::Sexual => "sexual",
+            ReportReason::Violence => "violence",
+            ReportReason::Hate => "hate",
+            ReportReason::Other => "other",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data")]
 pub enum Command {
@@ -477,10 +535,54 @@ pub enum Command {
         user_id: String,
         new_role: i32,
     },
+    /// Remove a member from the crew (`kick_crew_member`). With `ban` the
+    /// user also cannot join the crew again, by code or by open join. An old
+    /// payload without `ban` is a plain kick.
     KickCrewMember {
         crew_id: String,
         user_id: String,
+        #[serde(default)]
+        ban: bool,
     },
+
+    // --- Moderation (specs/features/MODERATION.md) ---
+    /// Report a person, a message, a clip or the crew to the m3llo operator
+    /// (`report_content`). The server keeps a copy of what was reported.
+    ReportContent {
+        crew_id: String,
+        kind: ReportKind,
+        reason: ReportReason,
+        /// The reported person, for `ReportKind::User`.
+        #[serde(default)]
+        target_user_id: Option<String>,
+        /// The reported chat message, for `ReportKind::Message`.
+        #[serde(default)]
+        message_id: Option<String>,
+        /// The reported clip, for `ReportKind::Clip`.
+        #[serde(default)]
+        clip_id: Option<String>,
+        /// For `ReportKind::Crew` only: `banner` or `emoji` reports that
+        /// image of the crew. None reports the crew name and avatar.
+        #[serde(default)]
+        media: Option<String>,
+        /// The emoji name, with `media` `emoji`.
+        #[serde(default)]
+        emoji: Option<String>,
+        /// Free text from the reporter, at most 500 characters.
+        #[serde(default)]
+        note: Option<String>,
+    },
+    /// Block a user (`block_user`). The core then hides what the user makes
+    /// and silences the user in voice.
+    BlockUser {
+        user_id: String,
+    },
+    /// Unblock a user (`unblock_user`).
+    UnblockUser {
+        user_id: String,
+    },
+    /// Load the blocked list again (`blocked_list`). Login loads it too.
+    LoadBlocked,
 
     // --- Voice channels CRUD ---
     CreateVoiceChannel {
@@ -798,6 +900,61 @@ pub enum Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The moderation commands as the iOS FFI sends them, and an old kick
+    /// payload without `ban`.
+    #[test]
+    fn moderation_commands_decode_from_json() {
+        let kick: Command = serde_json::from_str(
+            r#"{"type":"KickCrewMember","data":{"crew_id":"c","user_id":"u"}}"#,
+        )
+        .expect("an old kick payload");
+        assert!(matches!(kick, Command::KickCrewMember { ban: false, .. }));
+        let kick: Command = serde_json::from_str(
+            r#"{"type":"KickCrewMember","data":{"crew_id":"c","user_id":"u","ban":true}}"#,
+        )
+        .expect("a kick and ban");
+        assert!(matches!(kick, Command::KickCrewMember { ban: true, .. }));
+
+        let report: Command = serde_json::from_str(
+            r#"{"type":"ReportContent","data":{"crew_id":"c","kind":"clip","reason":"hate","clip_id":"k"}}"#,
+        )
+        .expect("a report");
+        match report {
+            Command::ReportContent {
+                kind,
+                reason,
+                clip_id,
+                note,
+                ..
+            } => {
+                assert_eq!(kind, ReportKind::Clip);
+                assert_eq!(reason, ReportReason::Hate);
+                assert_eq!(clip_id.as_deref(), Some("k"));
+                assert_eq!(note, None);
+            }
+            other => panic!("expected ReportContent, got {other:?}"),
+        }
+        assert!(serde_json::from_str::<Command>(
+            r#"{"type":"ReportContent","data":{"crew_id":"c","kind":"dm","reason":"spam"}}"#
+        )
+        .is_err());
+
+        for (json, want) in [
+            (
+                r#"{"type":"BlockUser","data":{"user_id":"u"}}"#,
+                "BlockUser",
+            ),
+            (
+                r#"{"type":"UnblockUser","data":{"user_id":"u"}}"#,
+                "UnblockUser",
+            ),
+            (r#"{"type":"LoadBlocked"}"#, "LoadBlocked"),
+        ] {
+            let cmd: Command = serde_json::from_str(json).expect(json);
+            assert!(format!("{cmd:?}").starts_with(want), "{json}");
+        }
+    }
 
     /// The FFI boundary (Swift -> core) relies on adjacently-tagged JSON:
     /// `{ "type": <Variant>, "data": { ...fields } }`. Lock that shape so a

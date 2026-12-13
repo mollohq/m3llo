@@ -343,7 +343,8 @@ impl super::Client {
 
     pub(super) async fn handle_load_crew_history(&self, crew_id: &str, before: i64) {
         match self.nakama.crew_feed(crew_id, before).await {
-            Ok(response) => {
+            Ok(mut response) => {
+                self.nakama.blocked().filter_feed(&mut response);
                 log::info!(
                     "Crew history loaded for crew {}: {} week(s) before {}",
                     crew_id,
@@ -360,7 +361,8 @@ impl super::Client {
 
     pub(super) async fn handle_load_crew_feed(&self, crew_id: &str) {
         match self.nakama.crew_feed(crew_id, 0).await {
-            Ok(response) => {
+            Ok(mut response) => {
+                self.nakama.blocked().filter_feed(&mut response);
                 log::info!(
                     "Feed loaded for crew {}: stage {:?}, board {:?}, {} clip(s)",
                     crew_id,

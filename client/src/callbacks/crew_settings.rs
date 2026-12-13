@@ -297,6 +297,7 @@ pub fn wire(ctx: &AppContext) {
             let _ = cmd.send(Command::KickCrewMember {
                 crew_id,
                 user_id: user_id.to_string(),
+                ban: false,
             });
         });
     }

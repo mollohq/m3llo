@@ -491,6 +491,36 @@ pub enum Event {
         reason: String,
     },
 
+    // --- Moderation (specs/features/MODERATION.md) ---
+    /// The server took a report (`Command::ReportContent`). A report the
+    /// user made before gets this too.
+    ContentReported {
+        crew_id: String,
+        kind: crate::command::ReportKind,
+    },
+    /// A report failed. `code` is the server token (`NOT_A_MEMBER`,
+    /// `REPORT_TARGET_NOT_FOUND`, `REPORT_RATE_LIMITED`, `BAD_REQUEST`,
+    /// `INTERNAL`), empty when the server gave none.
+    ReportFailed {
+        code: String,
+    },
+    /// The blocked list, after login or `Command::LoadBlocked`.
+    BlockedLoaded {
+        users: Vec<crate::blocked::BlockedUser>,
+    },
+    /// A block or an unblock went through. After an unblock the UI sets its
+    /// own volume for the user again: the core set the peer volume to 1.0.
+    BlockChanged {
+        user_id: String,
+        blocked: bool,
+    },
+    /// A block or an unblock failed. `code` is the server token
+    /// (`BAD_REQUEST`, `USER_NOT_FOUND`), empty when the server gave none.
+    BlockFailed {
+        user_id: String,
+        code: String,
+    },
+
     MemberJoined {
         crew_id: String,
         member: Member,

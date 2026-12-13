@@ -20,6 +20,9 @@ impl super::Client {
         self.library_reporter.reset_for_account();
         self.check_protocol_version().await;
         self.start_clip_uploads();
+        // The blocked list loads before the crews and their chat, so no
+        // message of a blocked user shows first.
+        self.load_blocked().await;
 
         self.ensure_game_services();
         // A new login sends the library again, without waiting for a rescan.

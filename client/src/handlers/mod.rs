@@ -302,6 +302,13 @@ fn dispatch(ctx: &AppContext, event: Event) {
             ctx.app.set_diag_status(status.into());
         }
         Event::StatsUpdated { .. } => {}
+        // Report and block have no desktop UI yet. The core filters chat,
+        // feed and voice on its own (specs/features/MODERATION.md).
+        Event::ContentReported { .. }
+        | Event::ReportFailed { .. }
+        | Event::BlockedLoaded { .. }
+        | Event::BlockChanged { .. }
+        | Event::BlockFailed { .. } => {}
         Event::Error { message } => {
             log::error!("UI: error: {}", message);
         }
