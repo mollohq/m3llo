@@ -30,7 +30,7 @@ func TestEveryRPCErrorCodeIsAnUpperCaseToken(t *testing.T) {
 		errRiotNotConfigured, errRiotIDFormat, errRiotRegionInvalid, errRiotUnreachable,
 		errRiotIDNotFound, errRiotRateLimited, errRiotAPIError,
 		errSFUUnavailable,
-		errReportTargetNotFound, errReportRateLimited, errUserNotFound, errAdminOnly, errNotBanned,
+		errReportTargetNotFound, errReportRateLimited, errUserNotFound, errAdminOnly, errNotBanned, errPublicCrewWord,
 	} {
 		if !rpcTokenRe.MatchString(e.Message) {
 			t.Errorf("%q is not an upper-case token", e.Message)

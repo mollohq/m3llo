@@ -112,6 +112,16 @@ func BeforeJoinGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk 
 	return in, nil
 }
 
+// BeforeCreateGroup runs before the built-in create. An open crew gets the
+// word check of create_crew (public_crew_words.go).
+func BeforeCreateGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.CreateGroupRequest) (*api.CreateGroupRequest, error) {
+	if err := checkPublicCrewText(in.GetOpen(), false, in.GetName(), "", in.GetDescription(), ""); err != nil {
+		logger.Info("built-in create refused: an open crew with a listed word, caller=%s", builtinCaller(ctx))
+		return nil, err
+	}
+	return in, nil
+}
+
 // BeforeListGroupUsers runs before the built-in member list. Only a member of
 // the crew gets it. The answer is the same for a crew that does not exist.
 func BeforeListGroupUsers(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.ListGroupUsersRequest) (*api.ListGroupUsersRequest, error) {
@@ -408,6 +418,7 @@ func refuseBuiltinRt(message string) func(context.Context, runtime.Logger, *sql.
 func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 	steps := []func() error{
 		// The calls that a client makes, each with its rule.
+		func() error { return initializer.RegisterBeforeCreateGroup(BeforeCreateGroup) },
 		func() error { return initializer.RegisterBeforeJoinGroup(BeforeJoinGroup) },
 		func() error { return initializer.RegisterBeforeLeaveGroup(BeforeLeaveGroup) },
 		func() error { return initializer.RegisterBeforeListGroupUsers(BeforeListGroupUsers) },

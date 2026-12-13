@@ -1,0 +1,55 @@
+# The listed words for the name and the description of an open crew
+# (specs/features/MODERATION.md section 5). One entry on each line.
+# An entry with a "*" in front matches anywhere in the text. Every other
+# entry matches whole words only. A line with "#" in front is a comment.
+*nigger
+niggers
+*nigga
+niggas
+nig nog
+coon
+coons
+darkie
+*jigaboo
+*jiggaboo
+spic
+spics
+beaner
+beaners
+*wetback
+chink
+chinks
+gook
+gooks
+*slanteye
+paki
+pakis
+*raghead
+*towelhead
+kike
+kikes
+pikey
+neger
+nègre
+*faggot
+faggots
+fag
+fags
+dyke
+dykes
+tranny
+trannies
+*shemale
+nazi
+nazis
+*neonazi
+*hitler
+kkk
+*swastika
+white power
+1488
+retard
+retards
+retarded
+spastic
+mong

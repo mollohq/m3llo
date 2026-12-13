@@ -1,7 +1,7 @@
 # MODERATION
 
-> **Component:** Reports, blocks, crew bans and the word list for names
-> (backend `moderation_reports.go`, `moderation_blocks.go`, `name_words.go`,
+> **Component:** Reports, blocks, crew bans and the word list for open crews
+> (backend `moderation_reports.go`, `moderation_blocks.go`, `public_crew_words.go`,
 > `admin_moderation.go`, `admin_media_reports.go`, `crews.go`; mello-core
 > `blocked.rs`, `client/moderation.rs`)
 > **Status:** backend and mello-core built on branch `feat/moderation`. No
@@ -16,13 +16,14 @@
 
 A member can report a person, a chat message, a clip or the crew. A member
 can block another user. An owner or an admin can kick a member and keep
-the member out. The server refuses names with a listed word. The operator
+the member out. An open crew cannot have a listed word in its name or its
+description. The operator
 sees the reports and acts on them.
 
 The App Store asks for these four things for an app with user content: a
 filter, a report, a block and a contact.
 
-Chat is not filtered. The word list is for names only.
+Chat is not filtered. The word list is for open crews only.
 
 ## 2. Reports
 
@@ -166,37 +167,36 @@ A member gets `ADMIN_ONLY` (7), a user who is not in the crew
 The unban deletes the ban row with a kick of Nakama: the member count and
 the ledger do not change.
 
-## 5. The word list for names
+## 5. The word list for open crews
 
-A crew name, a voice channel name or a display name with a listed word gets
-`NAME_NOT_ALLOWED` (3). A name that is equal to the stored name passes.
+An open crew shows in the crew list to every user. Its name and its
+description must not have a listed word. The server refuses the change with
+`PUBLIC_CREW_WORD` (3). The app can then ask the member to change the text
+or to make the crew invite only.
 
-The list is the "List of Dirty, Naughty, Obscene, and Otherwise Bad Words"
-(LDNOOBW) for the 8 desktop languages: `en`, `de`, `es`, `fr`, `ja`, `pt`,
-`sv`, `zh`. The files and the CC BY 4.0 license are copied without change
-into `backend/nakama/data/modules/name_words/`, with the source commit in
-its README.
+| Call | Checked |
+|---|---|
+| `create_crew` of an open crew | The name and the description |
+| `update_crew` of an open crew | A new name or a new description. A field that does not change is not checked |
+| `update_crew` that makes an invite-only crew open | The name and the description, new or stored |
+| Built-in `CreateGroup` of an open group (before hook) | The name and the description |
 
-The match:
+Not checked: an invite-only crew, voice channel names, display names, names
+from a sign-in, chat, the invite name and emoji names. The built-in
+`UpdateGroup` is refused for every client (`04-BACKEND.md` section 7).
+
+The list is `backend/nakama/data/modules/public_crew_words.txt`: slurs and
+hate words, 51 entries. The match folds the text and the entries to lower
+case:
 
 | Entry | Matches |
 |---|---|
-| Words in a script with spaces | Whole words of the name, in order, after a fold to lower case. "ass" matches "Kick Ass", not "Cassandra" |
-| Chinese, Japanese or Korean, 2 or more characters | Anywhere in the name |
-| Chinese or Japanese, 1 character | Only a whole word of the name: these characters are also parts of common words |
-| No letter or digit (an emoji) | Anywhere in the name |
+| With a `*` in front in the file (13 entries) | Anywhere in the text, also inside a longer word |
+| Every other entry | Whole words only. "raccoon", "spice", "Pakistan", "among" and "Gato Negro" pass |
+| Two words | The two words next to each other, in order, with any space or sign between them |
 
-A name from a sign-in goes through the list too. A sign-in never fails for
-its name:
-
-| Sign-in | A name with a listed word |
-|---|---|
-| Discord, Twitch, Steam (custom sign-in) | Is not used as the username. Nakama makes a random username |
-| Email | Sets no display name from the address. The member picks one in onboarding |
-| Google link | Nakama takes the Google name for an account with no display name. The after hook replaces a listed name with `Player` |
-
-Apple gives no name. Not checked: chat, the invite name (`set_invite_name`
-has its own rules) and emoji names.
+The text is cut into words at every character that is not a letter, a digit
+or a mark.
 
 ## 6. The operator
 
