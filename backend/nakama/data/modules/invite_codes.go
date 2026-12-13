@@ -351,6 +351,7 @@ func ResolveCrewInviteRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 	if err != nil {
 		members = nil
 	}
+	members = onlyMembers(members)
 	if len(members) > 0 {
 		previews := make([]InviteMemberPreview, 0, len(members))
 		for _, m := range members {

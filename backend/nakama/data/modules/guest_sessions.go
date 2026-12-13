@@ -596,6 +596,7 @@ func GuestCrewFeedRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 	if mErr != nil {
 		members = nil
 	}
+	members = onlyMembers(members)
 	for _, m := range members {
 		name := m.GetUser().GetDisplayName()
 		if name == "" {

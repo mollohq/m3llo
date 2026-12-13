@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
@@ -15,6 +16,18 @@ import (
 // isMemberState reports whether a group_edge state is a membership.
 func isMemberState(state int32) bool {
 	return state >= groupStateSuperadmin && state <= groupStateMember
+}
+
+// onlyMembers returns the rows of a member list that are members: not a join
+// request, not a ban.
+func onlyMembers(rows []*api.GroupUserList_GroupUser) []*api.GroupUserList_GroupUser {
+	out := make([]*api.GroupUserList_GroupUser, 0, len(rows))
+	for _, m := range rows {
+		if isMemberState(m.GetState().GetValue()) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // memberCrews returns the ids of the crews that the user is a member of. It

@@ -98,6 +98,17 @@ func BeforeJoinGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk 
 		logger.Info("built-in join refused: crew %s is invite only, caller=%s", in.GetGroupId(), callerID)
 		return nil, errBuiltinInviteOnly
 	}
+	// Nakama answers a banned user with success and does not add the user.
+	// The hook refuses, so the client shows that the join failed.
+	state, err := callerCrewState(ctx, nk, callerID, in.GetGroupId())
+	if err != nil {
+		logger.Error("built-in join: crew state of %s in %s read failed: %v", callerID, in.GetGroupId(), err)
+		return nil, errBuiltinInternal
+	}
+	if state != nil && *state == groupStateBanned {
+		logger.Info("built-in join refused: caller %s is banned from crew %s", callerID, in.GetGroupId())
+		return nil, errInviteJoinBanned
+	}
 	return in, nil
 }
 

@@ -703,7 +703,7 @@ func crewLibraryDocs(ctx context.Context, nk runtime.NakamaModule, crewID string
 		return nil
 	}
 	ids := make([]string, 0, len(members))
-	for _, m := range members {
+	for _, m := range onlyMembers(members) {
 		if id := m.GetUser().GetId(); id != "" {
 			ids = append(ids, id)
 		}

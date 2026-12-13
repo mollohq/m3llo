@@ -195,7 +195,7 @@ func collectCoPlayers(
 	if err != nil {
 		logger.Debug("co-play: member list unavailable for %s: %v", crewID, err)
 	} else {
-		for _, m := range members {
+		for _, m := range onlyMembers(members) {
 			if m.GetUser() == nil {
 				continue
 			}
