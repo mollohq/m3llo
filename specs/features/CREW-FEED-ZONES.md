@@ -82,7 +82,7 @@ the sealed state.
 | Mode | Board |
 |---|---|
 | `sealed` (client) | The weekly recap the viewer has not opened, at its own size. A click opens it in the centre (`SEALED-REVEAL.md`). There is no Today card on that day: Today is a tab of the opened board, so opening the recap stays the occasion of the week. |
-| `tabs` | Today and Week tabs, then the belts. Today: hangout, clips, sessions, the members who took part, the top game. Week: the numbers of the weekly recap. |
+| `tabs` | Today and Week tabs, then the belts. Today: hangout, clips, sessions, the members who took part, the top game. Week: the numbers of the weekly recap. Today is empty on a day that only repeats the week. A crew of two gets Today for a voice session of 30 minutes or more (spec 19 section 3.5a). |
 | `quiet` | No crew time last week: "No crew time last week." and who still played, then the belts. |
 | `past` | Dormant, 14 days or more: the last real week with its age, then the belts. A dormant strip stands above the zones: "Nothing new since 2 October. Leo holds The Carry." |
 | `solo` | A crew of one: the viewer's games. |

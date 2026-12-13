@@ -79,15 +79,32 @@ type DailyRecapSession struct {
 // when it has no clip and no belt move.
 const feedDailyRecapMinMembers = 3
 
+// feedDailyRecapPairCrew and feedDailyRecapLongVoiceMin: a crew of two can
+// never have three members active, so for it a voice session of 30 minutes
+// or more adds to the day.
+const (
+	feedDailyRecapPairCrew     = 2
+	feedDailyRecapLongVoiceMin = 30
+)
+
 // dailyRecapHasContent is the rule of a daily recap. The day needs minutes or
 // a clip (a belt alone is not content, as in the weekly recap), and it must add
 // something: at least one clip, a belt that moved that day, or three or more
 // members active. A day of one or two members with no clip and no belt moves
-// repeats the weekly recap, so it has no entry.
-func dailyRecapHasContent(d DailyRecapData) bool {
+// repeats the weekly recap, so it has no entry. longVoice is true for a crew
+// of two whose day has a voice session of feedDailyRecapLongVoiceMin or more
+// (dailyRecapLongVoice): that also adds to the day.
+func dailyRecapHasContent(d DailyRecapData, longVoice bool) bool {
 	base := d.TotalMin > 0 || d.TotalHangoutMin > 0 || d.TotalGameMin > 0 || d.ClipCount > 0
-	adds := d.ClipCount > 0 || len(d.BeltsMoved) > 0 || len(d.MemberIDs) >= feedDailyRecapMinMembers
+	adds := d.ClipCount > 0 || len(d.BeltsMoved) > 0 || len(d.MemberIDs) >= feedDailyRecapMinMembers || longVoice
 	return base && adds
+}
+
+// dailyRecapLongVoice is the long voice rule of a crew of two. crewSize is
+// the number of members of the crew. longestVoiceMin is the longest voice
+// session of the day.
+func dailyRecapLongVoice(crewSize, longestVoiceMin int) bool {
+	return crewSize == feedDailyRecapPairCrew && longestVoiceMin >= feedDailyRecapLongVoiceMin
 }
 
 // utcDayStart is 00:00 UTC of the day that holds ms.
@@ -103,6 +120,8 @@ type dailyRecapAcc struct {
 	gameMin   map[string]int
 	gameIDs   map[string]string
 	memberHit map[string]int
+	// longestVoiceMin is the longest voice session of the day.
+	longestVoiceMin int
 }
 
 func (a *dailyRecapAcc) touch(ids ...string) {
@@ -119,8 +138,10 @@ func (a *dailyRecapAcc) touch(ids ...string) {
 // (any age): each one joins the day of its MovedAtMs, newest first.
 //
 // cards must already have passed the empty-card rule, so a session with no
-// reportable minutes is not counted. The cards are read, not changed. Pure.
-func buildDailyRecaps(cards []feedCard, belts []RecapBeltMoved, nowMs int64) []FeedEntry {
+// reportable minutes is not counted. crewSize is the number of members of the
+// crew, 0 when not known (dailyRecapLongVoice). The cards are read, not
+// changed. Pure.
+func buildDailyRecaps(cards []feedCard, belts []RecapBeltMoved, nowMs int64, crewSize int) []FeedEntry {
 	today := utcDayStart(nowMs)
 	days := make([]*dailyRecapAcc, feedDailyRecapDays)
 	for i := range days {
@@ -164,6 +185,9 @@ func buildDailyRecaps(cards []feedCard, belts []RecapBeltMoved, nowMs int64) []F
 			}
 			a.data.TotalHangoutMin += d.DurationMin
 			a.data.SessionCount++
+			if d.DurationMin > a.longestVoiceMin {
+				a.longestVoiceMin = d.DurationMin
+			}
 			a.touch(d.ParticipantIDs...)
 			// The peak is at least everyone who took part: an older event has
 			// no peak count.
@@ -238,7 +262,7 @@ func buildDailyRecaps(cards []feedCard, belts []RecapBeltMoved, nowMs int64) []F
 			a.data.Sessions = a.data.Sessions[:feedDailyRecapSessions]
 		}
 		a.data.MemberIDs = topDailyMembers(a.memberHit, feedDailyRecapMembers)
-		if !dailyRecapHasContent(a.data) {
+		if !dailyRecapHasContent(a.data, dailyRecapLongVoice(crewSize, a.longestVoiceMin)) {
 			continue
 		}
 		a.data.TopGame, a.data.GameID = topDailyGame(a.gameMin, a.gameIDs)

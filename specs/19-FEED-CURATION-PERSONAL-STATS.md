@@ -204,6 +204,10 @@ members who took part and the top game.
 - The day must also add something: a clip, a belt moved that day, or three or
   more active members. Otherwise it repeats the weekly recap, and Today is
   empty.
+- A crew of exactly two members can never have three active members. For it,
+  one voice session of 30 minutes or more also adds to the day. Two shorter
+  sessions do not add up. A game session does not count. The crew size comes
+  from the head2head data of the zones (`member_count`).
 
 | Field | Content |
 |---|---|
