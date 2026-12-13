@@ -313,6 +313,14 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::CrewBansLoaded { .. }
         | Event::CrewMemberUnbanned { .. }
         | Event::CrewBanFailed { .. } => {}
+        // The desktop has no UI for these yet. It logs them, as it logged
+        // the generic `Error` that they replace.
+        Event::ProfileUpdateFailed { reason, .. } => {
+            log::error!("UI: profile save failed: {}", reason);
+        }
+        Event::VoiceChannelFailed { action, reason, .. } => {
+            log::error!("UI: voice channel {:?} failed: {}", action, reason);
+        }
         Event::Error { message } => {
             log::error!("UI: error: {}", message);
         }

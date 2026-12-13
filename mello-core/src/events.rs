@@ -102,6 +102,15 @@ impl AuthFailure {
     }
 }
 
+/// The voice channel change of a [`Event::VoiceChannelFailed`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceChannelAction {
+    Create,
+    Rename,
+    Delete,
+}
+
 /// Why a stream start or a watch failed. The client writes the sentence in
 /// the UI language.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,10 +376,14 @@ pub enum Event {
     /// Finalize failed. The client writes the text from `reason`; the cause
     /// is in the log. `join_error` is set when joining the chosen crew
     /// failed, so the client can send the user back to pick another crew.
+    /// `code` is the server token of a failed crew create, such as
+    /// `PUBLIC_CREW_WORD`. It is empty, and left out of the JSON, otherwise.
     OnboardingFailed {
         reason: AuthFailure,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         join_error: Option<crate::crew::InviteError>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        code: String,
     },
     /// Finalize could not join the crew of the invite link. The account
     /// exists. The client picks the text from `error`.
@@ -403,8 +416,13 @@ pub enum Event {
         crew: Crew,
         invite_code: Option<String>,
     },
+    /// The crew create failed. `code` is the server token, such as
+    /// `PUBLIC_CREW_WORD`, empty when the server gave none. `reason` is the
+    /// error text, for the log.
     CrewCreateFailed {
         reason: String,
+        #[serde(default)]
+        code: String,
     },
     CrewAvatarLoaded {
         crew_id: String,
@@ -417,6 +435,14 @@ pub enum Event {
     ProfileUpdated {
         display_name: String,
         avatar_data: Option<String>,
+    },
+    /// The profile save (`UpdateProfile`) failed: the avatar write or the
+    /// account update. Nothing of the account changed when the avatar write
+    /// failed. `code` is the server token, empty when the server gave none.
+    /// `reason` is the error text, for the log.
+    ProfileUpdateFailed {
+        code: String,
+        reason: String,
     },
     UserSearchResults {
         users: Vec<UserSearchResult>,
@@ -466,8 +492,13 @@ pub enum Event {
     CrewUpdated {
         crew_id: String,
     },
+    /// The crew update failed. `code` is the server token, such as
+    /// `PUBLIC_CREW_WORD`, empty when the server gave none. `reason` is the
+    /// error text, for the log.
     CrewUpdateFailed {
         reason: String,
+        #[serde(default)]
+        code: String,
     },
     CrewDeleted {
         crew_id: String,
@@ -928,6 +959,16 @@ pub enum Event {
     VoiceChannelDeleted {
         crew_id: String,
         channel_id: String,
+    },
+    /// A voice channel create, rename or delete failed. `channel_id` is
+    /// empty for a create. `code` is the server token, empty when the server
+    /// gave none. `reason` is the error text, for the log.
+    VoiceChannelFailed {
+        crew_id: String,
+        channel_id: String,
+        action: VoiceChannelAction,
+        code: String,
+        reason: String,
     },
     /// Throttled message preview for a sidebar crew.
     MessagePreviewUpdated {

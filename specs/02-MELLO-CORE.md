@@ -119,7 +119,19 @@ app.set_crews(...)
 | Voice | `VoiceConnected`, `VoiceMemberJoined`, `VoiceActivity`, `VoiceSfuDisconnected`, `MicPermissionChanged` |
 | Streaming | `StreamStarting`, `StreamStarted`, `StreamReconnecting { role }`, `StreamResumed { role }`, `StreamEnded { crew_id, role, reason }`, `StreamFailed { role, reason }`, `StreamFrame` (stage 6 states: specs/12-STREAMING.md §11) |
 | State | `CrewStateUpdate`, `SidebarUpdate`, `VoiceChannelsUpdated` |
-| Errors | `Error { message }`, `CrewCreateFailed` |
+| Errors | `Error { message }`, `CrewCreateFailed { reason, code }`, `CrewUpdateFailed { reason, code }`, `ProfileUpdateFailed { code, reason }`, `VoiceChannelFailed { crew_id, channel_id, action, code, reason }` |
+
+A failure event carries the server token in `code`, such as `PUBLIC_CREW_WORD`.
+`code` is empty when the server gave no token. `reason` is the error text, for
+the log. A client picks its text from `code` and does not read `reason`.
+
+| Event | When |
+|---|---|
+| `CrewCreateFailed` | `CreateCrew` failed |
+| `CrewUpdateFailed` | `UpdateCrew` failed |
+| `OnboardingFailed { reason, join_error?, code? }` | `FinalizeOnboarding` failed. `code` is set when the crew create failed with a token. It is left out of the JSON otherwise |
+| `ProfileUpdateFailed` | `UpdateProfile` failed: the avatar write or the account update. A failed avatar write stops the save, and the account does not change |
+| `VoiceChannelFailed` | `CreateVoiceChannel`, `RenameVoiceChannel` or `DeleteVoiceChannel` failed. `action` is `create`, `rename` or `delete`. `channel_id` is empty for a create. These failures do not send `Error` |
 
 ---
 

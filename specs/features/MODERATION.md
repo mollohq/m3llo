@@ -172,7 +172,9 @@ the ledger do not change.
 An open crew shows in the crew list to every user. Its name and its
 description must not have a listed word. The server refuses the change with
 `PUBLIC_CREW_WORD` (3). The app can then ask the member to change the text
-or to make the crew invite only.
+or to make the crew invite only. The core gives the token in `code` of
+`CrewCreateFailed`, `CrewUpdateFailed` and, for the crew create of
+onboarding, `OnboardingFailed` (`02-MELLO-CORE.md` section 3).
 
 | Call | Checked |
 |---|---|

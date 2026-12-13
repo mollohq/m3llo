@@ -30,6 +30,7 @@ impl super::Client {
                 .await
             {
                 log::error!("[profile] failed to write avatar: {}", e);
+                self.profile_update_failed(&e);
                 return;
             }
             log::info!("[profile] avatar saved to storage");
@@ -55,8 +56,16 @@ impl super::Client {
             }
             Err(e) => {
                 log::error!("[profile] failed to update account: {}", e);
+                self.profile_update_failed(&e);
             }
         }
+    }
+
+    fn profile_update_failed(&self, e: &crate::Error) {
+        let _ = self.event_tx.send(Event::ProfileUpdateFailed {
+            code: e.server_token().unwrap_or_default(),
+            reason: e.to_string(),
+        });
     }
 
     /// Writes the UI language to the account (`lang_tag`) when it differs.

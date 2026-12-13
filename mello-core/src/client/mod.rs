@@ -9,6 +9,8 @@ mod connection_tests;
 mod crew;
 mod crew_gifts;
 mod diagnostics;
+#[cfg(test)]
+mod failure_event_tests;
 mod game_clip_play;
 mod game_clip_upload;
 mod game_services;
