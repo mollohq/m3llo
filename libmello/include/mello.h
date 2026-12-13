@@ -1624,6 +1624,26 @@ typedef enum MelloCameraState {
     MELLO_CAMERA_FAILED = 2, /* it did not open, or it stopped by itself */
 } MelloCameraState;
 
+/** macOS asks the user once whether an app may use the camera. Windows and
+ *  Linux have no such question here: the answer there is always GRANTED. */
+typedef enum MelloCameraPermission {
+    MELLO_CAMERA_PERMISSION_NOT_DETERMINED = 0, /* the user was not asked yet */
+    MELLO_CAMERA_PERMISSION_GRANTED        = 1,
+    MELLO_CAMERA_PERMISSION_DENIED         = 2, /* said no, or a policy forbids it */
+} MelloCameraPermission;
+typedef void (*MelloCameraPermissionCallback)(void* user_data, bool granted);
+
+/** The answer so far. It shows no question. Any thread. GRANTED also
+ *  while MELLO_TEST_CAMERA is set: the test pattern needs no permission. */
+MELLO_API MelloCameraPermission mello_camera_permission_status(void);
+
+/** Shows the question of macOS when the user was not asked yet, and gives
+ *  the answer to `callback` on a thread of the OS. With an answer already
+ *  there, the callback comes at once and no question shows. This is the only
+ *  call of the library that makes the question show: mello_camera_open
+ *  fails without it when the camera is not allowed. */
+MELLO_API void mello_camera_request_permission(MelloCameraPermissionCallback callback, void* user_data);
+
 /** Opens the camera `device_id` (NULL or empty: the first one). A context
  *  has one camera: an open one closes first. It waits until the device is
  *  open, which can take seconds, so never call it on a UI thread.
@@ -1666,7 +1686,7 @@ typedef enum MelloCameraSize {
  *  takes it out. The camera is drawn into each encoded picture, an octagon
  *  at `spot` and `size`; the viewers get one video, as without it. While
  *  the camera is closed or has failed, nothing is drawn and the stream
- *  goes on. Windows hosts only: elsewhere MELLO_ERROR_FAILED. */
+ *  goes on. Windows and macOS hosts: elsewhere MELLO_ERROR_FAILED. */
 MELLO_API MelloResult mello_stream_set_camera(
     MelloStreamHost* host,
     bool             enabled,

@@ -335,6 +335,16 @@ endif()
 # Game clips on macOS (CLIPS.md 15.12a): which capture gives the
 # game's sound only. A manual probe, not a test; ctest does not run it.
 if(APPLE AND NOT IOS)
+    # Facecam cost probe (macOS): the stream host on a made-up game picture
+    # with the camera on and off. Prints frame rate, CPU and RAM. A manual
+    # probe, not a test; ctest does not run it.
+    add_executable(mello_facecam_probe facecam_probe_mac.cpp)
+    target_include_directories(mello_facecam_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    )
+    target_link_libraries(mello_facecam_probe PRIVATE mello)
+
     add_executable(mello_sck_audio_probe mello_sck_audio_probe.mm)
     set_source_files_properties(mello_sck_audio_probe.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc -fmodules")
     target_link_libraries(mello_sck_audio_probe PRIVATE

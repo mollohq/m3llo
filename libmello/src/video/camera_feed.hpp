@@ -132,7 +132,8 @@ public:
 };
 
 /// The detector of this OS, or null when it has none (head following then
-/// keeps the middle of the picture). Windows: face_detector_win.cpp.
+/// keeps the middle of the picture). Windows: face_detector_win.cpp. macOS:
+/// face_detector_mac.mm.
 std::unique_ptr<FaceDetector> create_face_detector();
 
 /// The face tracker: its own thread, `kRateHz` times per second the feed's

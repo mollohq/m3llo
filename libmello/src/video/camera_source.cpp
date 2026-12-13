@@ -50,14 +50,38 @@ TestCamera test_camera_from_env() {
 
 }  // namespace
 
-// The cameras of the OS (camera_mf.cpp on Windows).
-#ifdef _WIN32
+// The cameras of the OS (camera_mf.cpp on Windows, camera_avf.mm on macOS).
+#if defined(_WIN32) || (defined(__APPLE__) && !defined(MELLO_IOS))
 std::vector<CameraDevice> enumerate_platform_cameras();
 std::unique_ptr<CameraSource> create_platform_camera(const std::string& id);
 #else
 static std::vector<CameraDevice> enumerate_platform_cameras() { return {}; }
 static std::unique_ptr<CameraSource> create_platform_camera(const std::string&) { return nullptr; }
 #endif
+
+// The camera question of the OS (camera_avf.mm on macOS).
+#if defined(__APPLE__) && !defined(MELLO_IOS)
+CameraPermission platform_camera_permission();
+void platform_request_camera_permission(std::function<void(bool)> done);
+#else
+static CameraPermission platform_camera_permission() { return CameraPermission::Granted; }
+static void platform_request_camera_permission(std::function<void(bool)> done) {
+    if (done) done(true);
+}
+#endif
+
+CameraPermission camera_permission() {
+    if (test_camera_from_env() != TestCamera::Off) return CameraPermission::Granted;
+    return platform_camera_permission();
+}
+
+void request_camera_permission(std::function<void(bool)> done) {
+    if (test_camera_from_env() != TestCamera::Off) {
+        if (done) done(true);
+        return;
+    }
+    platform_request_camera_permission(std::move(done));
+}
 
 std::shared_ptr<CameraFrame> CameraFramePool::take(uint32_t width, uint32_t height) {
     std::unique_ptr<CameraFrame> frame;

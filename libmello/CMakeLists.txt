@@ -429,6 +429,10 @@ elseif(APPLE)
         src/video/decoder_videotoolbox.mm
         src/video/process_enum_macos.mm
         src/video/window_thumbnail_macos.mm
+        # Facecam: the camera, the draw into the stream picture, the detector.
+        src/video/camera_avf.mm
+        src/video/camera_compose_mac.mm
+        src/video/face_detector_mac.mm
     )
 else()
     list(APPEND MELLO_SOURCES
@@ -595,6 +599,7 @@ elseif(APPLE)
         "-framework ScreenCaptureKit"
         "-framework AppKit"
         "-framework Accelerate"
+        "-framework Vision"
     )
 endif()
 

@@ -1,6 +1,7 @@
 #pragma once
 // The camera of the user: one frame type and one source interface for every
-// backend (Media Foundation on Windows, the test pattern everywhere).
+// backend (Media Foundation on Windows, AVFoundation on macOS, the test
+// pattern everywhere).
 //
 // A camera frame is NV12 in memory. Each consumer uploads it to its own
 // graphics device: the stream host draws it into the stream picture, the
@@ -92,6 +93,23 @@ std::vector<CameraDevice> enumerate_cameras();
 
 /// A source for `id` (empty: the first camera). Null when there is none.
 std::unique_ptr<CameraSource> create_camera_source(const std::string& id);
+
+/// Whether the OS lets this program open a camera. macOS asks the user
+/// once; Windows and Linux have no such question here.
+enum class CameraPermission : uint32_t {
+    NotDetermined = 0,  ///< the user was not asked yet
+    Granted = 1,
+    Denied = 2,
+};
+/// The answer so far. It shows no question. `Granted` where the OS has no
+/// question, and while the test pattern camera stands in for the cameras
+/// (`MELLO_TEST_CAMERA`): the test pattern needs no permission.
+CameraPermission camera_permission();
+/// Makes the OS show its question when the user was not asked yet, and gives
+/// the answer to `done` on a thread of the OS. With an answer already there,
+/// `done` comes at once. Nothing else in this library makes the question
+/// show: a camera that is not allowed does not open.
+void request_camera_permission(std::function<void(bool)> done);
 
 /// The test pattern, a pure function of the frame number, so a test knows
 /// every sample.

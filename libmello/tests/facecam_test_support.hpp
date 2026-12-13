@@ -1,18 +1,25 @@
 #pragma once
-// Shared by the Facecam pipeline test and the Facecam probe (Windows): a
-// capture source the caller controls, and a decode of what the host encoded.
+// Shared by the Facecam pipeline test and the Facecam probes (Windows and
+// macOS): a capture source the caller controls, and a decode of what the
+// host encoded.
 //
-// SyntheticCapture stands in for a game. It delivers BGRA textures as WGC
-// does: at a frame rate while the picture moves, and nothing at all while it
-// stands still. A real capture cannot be made to stand still on demand, and
-// the still picture is the case the camera tick exists for.
+// SyntheticCapture stands in for a game. It delivers BGRA pictures as WGC
+// and ScreenCaptureKit do: at a frame rate while the picture moves, and
+// nothing at all while it stands still. A real capture cannot be made to
+// stand still on demand, and the still picture is the case the camera tick
+// exists for.
+
+#if defined(_WIN32) || defined(__APPLE__)
 
 #ifdef _WIN32
-
 #include <windows.h>
 
 #include <d3d11.h>
 #include <wrl/client.h>
+#else
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreVideo/CoreVideo.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -32,7 +39,9 @@
 
 namespace facecam_test {
 
+#ifdef _WIN32
 using Microsoft::WRL::ComPtr;
+#endif
 using namespace mello::video;
 
 inline uint64_t steady_us() {
@@ -50,6 +59,23 @@ struct SyntheticControl {
     std::atomic<uint64_t> frames{0};
 };
 
+/// The colour of pixel (`x`, `y`) of game picture `i` of `count`: the flat
+/// colour `bgra`, and a band across the middle with a light bar that moves
+/// from picture to picture and a little texture, so the encoder has work.
+/// Above and below the band the picture is flat: a test reads the colour
+/// there.
+inline uint32_t synthetic_pixel(uint32_t x, uint32_t y, uint32_t i, uint32_t count, uint32_t width,
+                                uint32_t height, uint32_t bgra) {
+    const uint32_t bar_x = (width - width / 8) * i / (count - 1);
+    const bool band = y > height * 42 / 100 && y < height * 58 / 100;
+    const bool bar = band && x >= bar_x && x < bar_x + width / 8;
+    const uint32_t noise = band ? ((x * 7 + y * 13 + i * 31) & 0x1F) : 0;
+    if (bar) return 0xFFE0E0E0;
+    if (noise) return (bgra & 0xFF000000) | (((bgra & 0x00FEFEFE) >> 1) + noise * 0x00010101);
+    return bgra;
+}
+
+#ifdef _WIN32
 class SyntheticCapture final : public CaptureSource {
 public:
     /// The game picture: `width` x `height`, the flat colour `bgra`, and a
@@ -68,20 +94,10 @@ public:
         // CPU nothing per frame, so a measurement sees only the pipeline.
         std::vector<uint8_t> pixels(static_cast<size_t>(width_) * height_ * 4);
         for (uint32_t i = 0; i < kPictures; ++i) {
-            const uint32_t bar_x = (width_ - width_ / 8) * i / (kPictures - 1);
             for (uint32_t y = 0; y < height_; ++y) {
                 uint32_t* row = reinterpret_cast<uint32_t*>(pixels.data() + static_cast<size_t>(y) * width_ * 4);
                 for (uint32_t x = 0; x < width_; ++x) {
-                    // A band across the middle holds the bar and a little
-                    // texture, so the encoder has work. Above and below it
-                    // the picture is flat: a test reads the colour there.
-                    const bool band = y > height_ * 42 / 100 && y < height_ * 58 / 100;
-                    const bool bar = band && x >= bar_x && x < bar_x + width_ / 8;
-                    const uint32_t noise = band ? ((x * 7 + y * 13 + i * 31) & 0x1F) : 0;
-                    uint32_t c = colour_;
-                    if (bar) c = 0xFFE0E0E0;
-                    else if (noise) c = (c & 0xFF000000) | (((c & 0x00FEFEFE) >> 1) + noise * 0x00010101);
-                    row[x] = c;
+                    row[x] = synthetic_pixel(x, y, i, kPictures, width_, height_, colour_);
                 }
             }
             D3D11_TEXTURE2D_DESC desc{};
@@ -169,6 +185,125 @@ inline std::shared_ptr<CaptureManager> make_synthetic_manager(uint32_t width, ui
         device, std::make_unique<SyntheticCapture>(width, height, bgra, std::move(control)), desc);
 }
 
+#else  // macOS
+
+/// The same game, as ScreenCaptureKit gives it: BGRA CVPixelBuffers on
+/// IOSurfaces.
+class SyntheticCapture final : public CaptureSource {
+public:
+    SyntheticCapture(uint32_t width, uint32_t height, uint32_t bgra,
+                     std::shared_ptr<SyntheticControl> control)
+        : width_(width), height_(height), colour_(bgra), control_(std::move(control)) {}
+    ~SyntheticCapture() override {
+        stop();
+        for (CVPixelBufferRef& picture : pictures_) {
+            if (picture) CVPixelBufferRelease(picture);
+            picture = nullptr;
+        }
+    }
+
+    bool initialize(const GraphicsDevice&, const CaptureSourceDesc&) override {
+        // A few pictures made once, shown in turn: the source then costs the
+        // CPU nothing per frame, so a measurement sees only the pipeline.
+        const void* keys[] = {kCVPixelBufferIOSurfacePropertiesKey};
+        CFDictionaryRef empty = CFDictionaryCreate(kCFAllocatorDefault, nullptr, nullptr, 0,
+                                                   &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        const void* values[] = {empty};
+        CFDictionaryRef attributes = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 1,
+                                                        &kCFTypeDictionaryKeyCallBacks,
+                                                        &kCFTypeDictionaryValueCallBacks);
+        bool ok = true;
+        for (uint32_t i = 0; i < kPictures && ok; ++i) {
+            ok = CVPixelBufferCreate(kCFAllocatorDefault, width_, height_, kCVPixelFormatType_32BGRA, attributes,
+                                     &pictures_[i]) == kCVReturnSuccess;
+            if (!ok) break;
+            // sRGB, as a screen capture says of its pictures.
+            CVBufferSetAttachment(pictures_[i], kCVImageBufferColorPrimariesKey,
+                                  kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+            CVBufferSetAttachment(pictures_[i], kCVImageBufferTransferFunctionKey,
+                                  kCVImageBufferTransferFunction_sRGB, kCVAttachmentMode_ShouldPropagate);
+            CVPixelBufferLockBaseAddress(pictures_[i], 0);
+            uint8_t* base = static_cast<uint8_t*>(CVPixelBufferGetBaseAddress(pictures_[i]));
+            const size_t stride = CVPixelBufferGetBytesPerRow(pictures_[i]);
+            for (uint32_t y = 0; y < height_; ++y) {
+                uint32_t* row = reinterpret_cast<uint32_t*>(base + static_cast<size_t>(y) * stride);
+                for (uint32_t x = 0; x < width_; ++x) {
+                    row[x] = synthetic_pixel(x, y, i, kPictures, width_, height_, colour_);
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(pictures_[i], 0);
+        }
+        CFRelease(attributes);
+        CFRelease(empty);
+        return ok;
+    }
+
+    bool start(uint32_t target_fps, FrameCallback callback) override {
+        if (running_.exchange(true)) return false;
+        fps_ = target_fps == 0 ? 60 : target_fps;
+        callback_ = std::move(callback);
+        thread_ = std::thread([this] { run(); });
+        return true;
+    }
+
+    void stop() override {
+        if (!running_.exchange(false)) return;
+        if (thread_.joinable()) thread_.join();
+        callback_ = nullptr;
+    }
+
+    uint32_t width() const override { return width_; }
+    uint32_t height() const override { return height_; }
+    const char* backend_name() const override { return "synthetic"; }
+
+private:
+    static constexpr uint32_t kPictures = 8;
+
+    void run() {
+        const uint64_t start = steady_us();
+        uint64_t n = 0;
+        bool first = true;
+        while (running_.load()) {
+            const uint64_t due = start + n * 1'000'000ULL / fps_;
+            const uint64_t now = steady_us();
+            if (due > now) std::this_thread::sleep_for(std::chrono::microseconds(due - now));
+            ++n;
+            const bool poke = control_->poke.exchange(false);
+            if (!first && !poke && !control_->moving.load()) continue;
+            first = false;
+            // A still picture that is poked shows the same picture again.
+            if (control_->moving.load()) picture_ = (picture_ + 1) % kPictures;
+            callback_(pictures_[picture_], steady_us());
+            control_->frames.fetch_add(1);
+        }
+    }
+
+    uint32_t width_;
+    uint32_t height_;
+    uint32_t colour_;
+    std::shared_ptr<SyntheticControl> control_;
+    CVPixelBufferRef pictures_[kPictures] = {};
+    uint32_t picture_ = 0;
+    uint32_t fps_ = 60;
+    FrameCallback callback_;
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+};
+
+/// A capture manager over a SyntheticCapture, for
+/// `VideoPipeline::set_capture_manager_for_test`.
+inline std::shared_ptr<CaptureManager> make_synthetic_manager(uint32_t width, uint32_t height,
+                                                              uint32_t bgra,
+                                                              std::shared_ptr<SyntheticControl> control) {
+    CaptureSourceDesc desc{};
+    desc.mode = CaptureMode::Monitor;
+    desc.monitor_index = 0;
+    return CaptureManager::create_from(
+        GraphicsDevice{}, std::make_unique<SyntheticCapture>(width, height, bgra, std::move(control)), desc);
+}
+
+#endif  // _WIN32 / macOS
+
 struct Packet {
     std::vector<uint8_t> data;
     bool keyframe = false;
@@ -238,12 +373,16 @@ inline Rgba decode_last_picture(VideoPipeline& pipeline, const std::vector<Packe
         out.height = h;
         out.pixels.assign(rgba, rgba + static_cast<size_t>(w) * h * 4);
     };
+#ifdef _WIN32
     // The Media Foundation decoder: a part of Windows, so the picture is
     // the same on every machine. The NVDEC interop does not run in every
     // session (it fails in a remote one), and this is not a decoder test.
     SetEnvironmentVariableA("MELLO_WINDOWS_DECODER", "mf");
     const bool started = pipeline.start_viewer(config, on_frame);
     SetEnvironmentVariableA("MELLO_WINDOWS_DECODER", nullptr);
+#else
+    const bool started = pipeline.start_viewer(config, on_frame);
+#endif
     if (!started) return out;
     for (const Packet& p : group) {
         pipeline.feed_packet(p.data.data(), p.data.size(), p.keyframe);

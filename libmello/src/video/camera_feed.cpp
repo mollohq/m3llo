@@ -12,7 +12,7 @@ namespace {
 constexpr const char* TAG = "video/camera";
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !(defined(__APPLE__) && !defined(MELLO_IOS))
 // No face detector on this OS yet: head following keeps the middle.
 std::unique_ptr<FaceDetector> create_face_detector() {
     return nullptr;

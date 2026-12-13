@@ -1547,6 +1547,28 @@ int mello_camera_list(MelloContext* ctx, MelloDevice* devices, int max_count) {
     }
 }
 
+MelloCameraPermission mello_camera_permission_status(void) {
+    try {
+        switch (mello::video::camera_permission()) {
+            case mello::video::CameraPermission::Granted: return MELLO_CAMERA_PERMISSION_GRANTED;
+            case mello::video::CameraPermission::Denied: return MELLO_CAMERA_PERMISSION_DENIED;
+            default: return MELLO_CAMERA_PERMISSION_NOT_DETERMINED;
+        }
+    } catch (...) {
+        return MELLO_CAMERA_PERMISSION_DENIED;
+    }
+}
+
+void mello_camera_request_permission(MelloCameraPermissionCallback callback, void* user_data) {
+    try {
+        mello::video::request_camera_permission([callback, user_data](bool granted) {
+            if (callback) callback(user_data, granted);
+        });
+    } catch (...) {
+        if (callback) callback(user_data, false);
+    }
+}
+
 MelloResult mello_camera_open(MelloContext* ctx, const char* device_id) {
     if (!ctx) return MELLO_ERROR_INVALID_PARAM;
     try {
@@ -1589,7 +1611,7 @@ MelloResult mello_stream_set_camera(MelloStreamHost* host, bool enabled, MelloCa
         size > MELLO_CAMERA_LARGE) {
         return MELLO_ERROR_INVALID_PARAM;
     }
-#ifdef _WIN32
+#if defined(_WIN32) || (defined(__APPLE__) && !defined(MELLO_IOS))
     try {
         host->video->set_camera_placement({static_cast<mello::video::CameraSpot>(spot),
                                            static_cast<mello::video::CameraSize>(size)});

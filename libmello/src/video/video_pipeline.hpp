@@ -233,7 +233,9 @@ public:
     void set_overload_shedder(OverloadShedder shedder);
 #endif
 
-    // CAMERA (Facecam). Windows hosts only: the other hosts ignore it.
+    // CAMERA (Facecam). Windows and macOS hosts: the other hosts ignore it.
+    // Windows draws the camera in the preprocessor (video_preprocessor.hpp),
+    // macOS on its encode thread (camera_compose_mac.hpp).
     /// The camera to draw into each encoded picture, or null for none. The
     /// feed is shared: the pipeline never opens or closes it. A feed with no
     /// frame (closed, failed) draws nothing, and the stream goes on. Any
@@ -245,9 +247,9 @@ public:
     /// True when a still game picture should be encoded again now, with the
     /// camera of this moment. Pure, for the encode thread and its tests.
     ///
-    /// WGC and DXGI give a frame only when the game picture changes, so a
-    /// menu or a loading screen gives none, and the camera in it would stand
-    /// still. While the capture is quiet (`kCameraQuietUs` with no game
+    /// WGC, DXGI and ScreenCaptureKit give a frame only when the game
+    /// picture changes, so a menu or a loading screen gives none, and the
+    /// camera in it would stand still. While the capture is quiet (`kCameraQuietUs` with no game
     /// frame) and the camera has a frame the last picture does not show, the
     /// encode thread draws the kept game picture again at `kCameraTickFps`,
     /// or at the output rate when that is lower. While game frames come,
@@ -261,7 +263,7 @@ public:
     static constexpr uint64_t kCameraQuietUs = 100'000;
     static constexpr uint32_t kCameraTickFps = 30;
 
-#ifdef _WIN32
+#ifdef MELLO_HOST_MANAGER
     /// Test only: the capture manager of the next `start_host`, in place of
     /// the one `start_host` makes for its source. A test gives a manager
     /// over a source it controls.
@@ -345,6 +347,10 @@ private:
 #else
     std::unique_ptr<CaptureSource>       capture_;
 #endif
+#ifdef MELLO_HOST_MANAGER
+    // Test only (`set_capture_manager_for_test`).
+    std::shared_ptr<CaptureManager>      test_manager_;
+#endif
     std::unique_ptr<Encoder>             encoder_;
     // Every call into encoder_ that can run beside the encode path goes
     // through this: encode, cost tiers, bitrate, framerate, keyframes.
@@ -356,7 +362,6 @@ private:
     // preprocessor's ring. Taken before `eq_mutex_` and `retired_mutex_`,
     // never inside them.
     std::mutex                           preprocess_mutex_;
-    std::shared_ptr<CaptureManager>      test_manager_;
     /// Encode thread: the last game picture again with the camera of now
     /// (or with none, when the camera left). False when there is no kept
     /// picture for the encoder's current size.
@@ -373,6 +378,8 @@ private:
     std::atomic<uint32_t>       camera_size_{static_cast<uint32_t>(CameraSize::Medium)};
     std::atomic<uint64_t>       camera_frames_{0};
     std::atomic<uint64_t>       camera_tick_frames_{0};
+    // macOS: `set_camera` wakes an encode thread that waits for a game frame.
+    std::atomic<bool>           camera_kick_{false};
     std::unique_ptr<ViewerPipeline>      viewer_;
 
     PacketCallback  packet_cb_;
