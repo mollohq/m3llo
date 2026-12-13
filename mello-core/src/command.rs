@@ -583,6 +583,16 @@ pub enum Command {
     },
     /// Load the blocked list again (`blocked_list`). Login loads it too.
     LoadBlocked,
+    /// Load the users the crew banned (`crew_bans`). Owner or admin.
+    LoadCrewBans {
+        crew_id: String,
+    },
+    /// Lift the ban of a user from the crew (`unban_crew_member`). Owner or
+    /// admin. The user can join again.
+    UnbanCrewMember {
+        crew_id: String,
+        user_id: String,
+    },
 
     // --- Voice channels CRUD ---
     CreateVoiceChannel {
@@ -950,6 +960,14 @@ mod tests {
                 "UnblockUser",
             ),
             (r#"{"type":"LoadBlocked"}"#, "LoadBlocked"),
+            (
+                r#"{"type":"LoadCrewBans","data":{"crew_id":"c"}}"#,
+                "LoadCrewBans",
+            ),
+            (
+                r#"{"type":"UnbanCrewMember","data":{"crew_id":"c","user_id":"u"}}"#,
+                "UnbanCrewMember",
+            ),
         ] {
             let cmd: Command = serde_json::from_str(json).expect(json);
             assert!(format!("{cmd:?}").starts_with(want), "{json}");

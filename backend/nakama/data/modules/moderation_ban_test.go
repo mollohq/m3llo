@@ -47,6 +47,15 @@ func (n *banNk) UserGroupsList(ctx context.Context, userID string, limit int, st
 	return out, next, err
 }
 
+// GroupUsersAdd adds the users as members, as Nakama does for users with
+// no row.
+func (n *banNk) GroupUsersAdd(_ context.Context, _, groupID string, userIDs []string) error {
+	for _, id := range userIDs {
+		n.addMemberAs(groupID, id, id, groupStateMember)
+	}
+	return nil
+}
+
 const banCrew = "33333333-3333-3333-3333-333333333333"
 
 // banFixture is an open crew with the owner and the member u2, and an
@@ -124,5 +133,45 @@ func TestABannedUserIsNoMemberInTheCrewState(t *testing.T) {
 	}
 	if len(state.Members) != 2 {
 		t.Fatalf("crew state members = %d, want 2", len(state.Members))
+	}
+}
+
+func TestUnbanLetsTheUserJoinAgain(t *testing.T) {
+	nk, code := banFixture(t)
+	nk.addMemberAs(banCrew, "adm", "Adm", groupStateAdmin)
+	if _, err := KickCrewMemberRPC(ctxWithUser("owner"), testLogger(), nil, nk,
+		`{"crew_id":"`+banCrew+`","user_id":"u2","ban":true}`); err != nil {
+		t.Fatal(err)
+	}
+	// The owner and an admin see the ban. A member does not.
+	out, err := rpcT(t, CrewBansRPC, nk, "adm", `{"crew_id":"`+banCrew+`"}`)
+	if err != nil || out != `{"users":[{"user_id":"u2","display_name":"Kim","avatar_url":""}]}` {
+		t.Fatalf("crew_bans = %s %v", out, err)
+	}
+	nk.addMemberAs(banCrew, "mem", "Mem", groupStateMember)
+	_, err = rpcT(t, CrewBansRPC, nk, "mem", `{"crew_id":"`+banCrew+`"}`)
+	expectToken(t, "a member lists the bans", err, "ADMIN_ONLY", 7)
+	_, err = rpcT(t, UnbanCrewMemberRPC, nk, "mem", `{"crew_id":"`+banCrew+`","user_id":"u2"}`)
+	expectToken(t, "a member unbans", err, "ADMIN_ONLY", 7)
+	_, err = rpcT(t, UnbanCrewMemberRPC, nk, "eve", `{"crew_id":"`+banCrew+`","user_id":"u2"}`)
+	expectToken(t, "a stranger unbans", err, "NOT_A_MEMBER", 7)
+	_, err = rpcT(t, UnbanCrewMemberRPC, nk, "adm", `{"crew_id":"`+banCrew+`","user_id":"mem"}`)
+	expectToken(t, "an unban of a user with no ban", err, "NOT_BANNED", 5)
+
+	if _, err := rpcT(t, UnbanCrewMemberRPC, nk, "adm", `{"crew_id":"`+banCrew+`","user_id":"u2"}`); err != nil {
+		t.Fatal(err)
+	}
+	if banned, _ := crewBanned(context.Background(), nk, banCrew, "u2"); banned {
+		t.Fatal("the ban stays")
+	}
+	if out, _ := rpcT(t, CrewBansRPC, nk, "owner", `{"crew_id":"`+banCrew+`"}`); out != `{"users":[]}` {
+		t.Fatalf("crew_bans after the unban = %s", out)
+	}
+	body, _ := json.Marshal(JoinByInviteCodeRequest{Code: code})
+	if _, err := JoinByInviteCodeRPC(ctxWithUser("u2"), testLogger(), nil, nk, string(body)); err != nil {
+		t.Fatalf("join by code after the unban: %v", err)
+	}
+	if !isCrewMember(context.Background(), nk, banCrew, "u2") {
+		t.Fatal("u2 is no member after the rejoin")
 	}
 }

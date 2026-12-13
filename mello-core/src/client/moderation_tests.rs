@@ -149,6 +149,9 @@ fn answers(name: &str) -> Option<&'static str> {
         "blocked_list" => {
             Some(r#"{"users":[{"user_id":"u-bad","display_name":"bad","avatar_url":""}]}"#)
         }
+        "crew_bans" => {
+            Some(r#"{"users":[{"user_id":"u-ban","display_name":"ban","avatar_url":""}]}"#)
+        }
         "voice_join" => None,
         _ => Some(r#"{"success":true}"#),
     }
@@ -376,4 +379,57 @@ async fn history_leaves_out_a_blocked_sender() {
         .expect("history loads");
     let ids: Vec<&str> = messages.iter().map(|m| m.message_id.as_str()).collect();
     assert_eq!(ids, vec!["m1"]);
+}
+
+/// The ban list loads, and an unban sends the crew and the user.
+#[tokio::test(flavor = "current_thread")]
+async fn an_owner_lists_and_lifts_a_crew_ban() {
+    let (config, seen) = nakama(answers).await;
+    let (mut client, events) = client(config);
+    client
+        .handle_command(Command::LoadCrewBans {
+            crew_id: "crew-1".into(),
+        })
+        .await;
+    client
+        .handle_command(Command::UnbanCrewMember {
+            crew_id: "crew-1".into(),
+            user_id: "u-ban".into(),
+        })
+        .await;
+    match events_of(&events).as_slice() {
+        [Event::CrewBansLoaded { crew_id, users }, Event::CrewMemberUnbanned { user_id, .. }] => {
+            assert_eq!(crew_id, "crew-1");
+            assert_eq!(users.len(), 1);
+            assert_eq!(users[0].user_id, "u-ban");
+            assert_eq!(user_id, "u-ban");
+        }
+        other => panic!("expected CrewBansLoaded and CrewMemberUnbanned, got {other:?}"),
+    }
+    let seen = seen.lock().expect("seen lock");
+    assert_eq!(seen[1].0, "unban_crew_member");
+    assert_eq!(
+        seen[1].1,
+        serde_json::json!({ "crew_id": "crew-1", "user_id": "u-ban" })
+    );
+}
+
+/// A refused unban sends the server token.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_unban_sends_the_server_token() {
+    let (config, _seen) = nakama(|_| None).await;
+    let (mut client, events) = client(config);
+    client
+        .handle_command(Command::UnbanCrewMember {
+            crew_id: "crew-1".into(),
+            user_id: "u-ban".into(),
+        })
+        .await;
+    match events_of(&events).as_slice() {
+        [Event::CrewBanFailed { user_id, code, .. }] => {
+            assert_eq!(user_id, "u-ban");
+            assert_eq!(code, "BAD_REQUEST");
+        }
+        other => panic!("expected CrewBanFailed, got {other:?}"),
+    }
 }

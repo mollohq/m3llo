@@ -91,4 +91,9 @@ var (
 	errReportRateLimited = runtime.NewError("REPORT_RATE_LIMITED", 8)
 	// errUserNotFound is a block of a user id that has no account.
 	errUserNotFound = runtime.NewError("USER_NOT_FOUND", 5)
+	// errAdminOnly is a call that only the owner or an admin of the crew
+	// may make.
+	errAdminOnly = runtime.NewError("ADMIN_ONLY", 7)
+	// errNotBanned is an unban of a user the crew did not ban.
+	errNotBanned = runtime.NewError("NOT_BANNED", 5)
 )
