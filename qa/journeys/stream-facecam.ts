@@ -9,9 +9,10 @@
 // - The camera is the test pattern camera: MELLO_TEST_CAMERA makes it the only
 //   camera of the app, and it draws a face that moves.
 //
-// The camera is drawn into the stream picture on Windows only. On another
-// host the journey still runs the menu, the panel, the preview, the stream
-// and the viewer, and skips the check of the camera in the stream.
+// The camera is drawn into the stream picture on Windows and macOS. On
+// another host the journey still runs the menu, the panel, the preview, the
+// stream and the viewer, and skips the check of the camera in the stream.
+// The test camera needs no camera permission of macOS.
 //
 // Over SSH on Windows the NVIDIA decoder of the viewer does not start. Run
 // it there with MELLO_WINDOWS_DECODER=mf in the shell.
@@ -32,13 +33,14 @@ export default journey({
     const { step, expect } = ctx;
     // Before the apps start: they read it at their start.
     process.env.MELLO_TEST_CAMERA = "1";
-    const draws = process.platform === "win32";
+    const draws = process.platform === "win32" || process.platform === "darwin";
     const { alice, bob, aliceName } = await twoUsersInOneCrew(ctx);
 
     await step("alice plays a game: the bar names it, and Facecam is off", async () => {
       await alice.fakeGame("start", GAME_ID);
       const s = await alice.waitFor("the source pill names the game", (st) => st.facecam.game_name !== "");
       expect(s.facecam.supported, "this build shows Facecam");
+      expect(!s.facecam.need_permission, "the test camera needs no permission");
       expect(!s.facecam.on, "Facecam is off at the app start");
     });
 

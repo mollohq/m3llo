@@ -525,3 +525,124 @@ fn a_stream_key_start_with_facecam_on_says_the_camera_is_on() {
         vec!["You are live. Camera is on".to_string()]
     );
 }
+
+/// macOS, the camera not allowed yet: the switch stays off and opens the
+/// panel, the panel has the Camera row with ALLOW in place of the picture,
+/// and ALLOW is the one thing that asks. With the answer "yes" the row goes
+/// and the switch works.
+#[test]
+fn with_no_camera_permission_the_panel_asks_and_nothing_else_does() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.emit(Event::CameraPermissionChanged { allowed: false });
+    open_stream_menu(&mut h);
+    h.pump();
+    let _ = h.commands();
+    assert!(h.app().global::<FacecamUi>().get_need_permission());
+    assert!(
+        h.controls_labelled("ALLOW").is_empty(),
+        "the menu has no ALLOW: the panel and Settings ask"
+    );
+
+    // The switch: off, the panel opens, and nothing asked for the camera.
+    h.click_label("Facecam");
+    let ui = h.app().global::<FacecamUi>();
+    assert!(!ui.get_on(), "no permission: the switch stays off");
+    assert!(
+        ui.get_panel_open(),
+        "the panel opens: it has the Camera row"
+    );
+    let cmds = h.commands();
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::SetFacecam { on: true })),
+        "{cmds:?}"
+    );
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::RequestCameraPermission)),
+        "the switch never asks: {cmds:?}"
+    );
+    assert_eq!(h.controls_labelled("ALLOW").len(), 1, "the Camera row");
+    assert!(
+        h.controls_labelled("TURN ON").is_empty(),
+        "ALLOW is the step, not TURN ON"
+    );
+
+    // ALLOW asks.
+    h.click_label("ALLOW");
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::RequestCameraPermission)));
+
+    // The user said yes: the row goes, TURN ON is back and works.
+    h.emit(Event::CameraPermissionChanged { allowed: true });
+    assert!(!h.app().global::<FacecamUi>().get_need_permission());
+    assert!(h.controls_labelled("ALLOW").is_empty());
+    h.click_label("TURN ON");
+    assert!(h.app().global::<FacecamUi>().get_on());
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecam { on: true })));
+}
+
+/// The permission goes away while Facecam is on (the user turned m3llo off
+/// in System Settings, or the stream started and the camera was refused):
+/// the switch goes off, so the pill never shows a camera that is not there.
+#[test]
+fn a_camera_that_is_refused_turns_facecam_off() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    let _ = h.commands();
+    assert!(h.app().global::<FacecamUi>().get_on());
+
+    h.emit(Event::CameraPermissionChanged { allowed: false });
+    let ui = h.app().global::<FacecamUi>();
+    assert!(!ui.get_on());
+    assert!(ui.get_need_permission());
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::SetFacecam { on: false })));
+}
+
+/// Settings gets the camera permission with the list of cameras, with
+/// Facecam off too, and its Camera row asks through the same callback as
+/// the panel's. (The row is under the fold of the tab: the harness clicks
+/// only what is on screen, so the callback is invoked here. The row itself
+/// is checked in the render `PreviewAudioCameraNoPermission`.)
+#[test]
+fn settings_gets_the_camera_permission_and_its_row_asks() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+    h.app().set_settings_active_tab(2);
+    h.app().set_settings_open(true);
+    h.pump();
+    assert!(!h.app().global::<FacecamUi>().get_need_permission());
+
+    h.emit(Event::CameraPermissionChanged { allowed: false });
+    assert!(h.app().global::<FacecamUi>().get_need_permission());
+    let cmds = h.commands();
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::RequestCameraPermission)),
+        "opening Settings never asks: {cmds:?}"
+    );
+    h.app().global::<FacecamUi>().invoke_allow_camera();
+    h.pump();
+    assert!(h
+        .commands()
+        .iter()
+        .any(|c| matches!(c, Command::RequestCameraPermission)));
+}

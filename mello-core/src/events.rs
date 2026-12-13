@@ -737,6 +737,13 @@ pub enum Event {
     CameraStatusChanged {
         status: crate::client::facecam::CameraStatus,
     },
+    /// macOS: whether m3llo may use the camera. Sent with each camera
+    /// list, when a camera did not open for this reason, and with the
+    /// answer to `Command::RequestCameraPermission`. Always true on the
+    /// other systems.
+    CameraPermissionChanged {
+        allowed: bool,
+    },
     /// The hosted stream: how many of its encoded pictures had the camera
     /// in them so far (Facecam). Sent once per second while the count
     /// moves. It is the proof that the camera goes out, for diagnostics.

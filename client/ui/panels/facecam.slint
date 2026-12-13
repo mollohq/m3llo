@@ -15,11 +15,16 @@ import { SmallToggle } from "../components/small_toggle.slint";
 //                  the camera panel and Settings
 //    CameraStage   a 16:9 picture with the camera in its place
 //    CameraPanel   SET UP: the preview, the camera, the spot, the size
+//    CameraPermissionRow   macOS: the Camera row with ALLOW, for the panel
+//                  and Settings, while m3llo may not use the camera
 // ============================================================
 
 export global FacecamUi {
-    /// This build can put a camera into a stream (Windows).
+    /// This build can put a camera into a stream (Windows, macOS).
     in-out property <bool> supported: false;
+    /// macOS: m3llo may not use the camera (not asked yet, or refused).
+    /// The panel and Settings show the Camera row with ALLOW.
+    in-out property <bool> need-permission: false;
     /// The Facecam switch. Off at each app start, never saved.
     in-out property <bool> on: false;
     /// The camera device: 0 closed, 1 opening, 2 open, 3 failed.
@@ -66,6 +71,8 @@ export global FacecamUi {
     callback place-changed(/* spot */ int, /* size */ int);
     callback follow-toggled(/* follow */ bool);
     callback device-selected(/* id */ string);
+    /// ALLOW on the Camera row: the only thing that makes macOS ask.
+    callback allow-camera();
 
     /// The camera fault that the row and the pill show.
     public pure function fault() -> bool {
@@ -236,6 +243,90 @@ component PanelRow inherits Rectangle {
     }
 }
 
+/// macOS: m3llo may not use the camera. The row says so and ALLOW asks:
+/// the question of macOS the first time, System Settings after a "no".
+/// Built as the Screen Recording row of GAME CLIPS.
+export component CameraPermissionRow inherits Rectangle {
+    /// The padding left and right of the row.
+    in property <length> inset: 20px;
+
+    HorizontalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: root.inset;
+        padding-right: root.inset;
+        spacing: 24px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            alignment: center;
+
+            Text {
+                font-family: Theme.font-display;
+                text: @tr("Camera");
+                font-size: 15px;
+                font-weight: Theme.weight-display;
+                color: Theme.text-primary;
+                letter-spacing: 0.3px;
+            }
+
+            Text {
+                font-weight: Theme.weight-display;
+                font-family: Theme.font-display;
+                text: @tr("macOS asks before m3llo can use your camera.");
+                font-size: 13px;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: allow-text.preferred-width + 28px;
+                height: 32px;
+                background: transparent;
+                border-width: 1px;
+                border-color: Theme.graphic-light;
+
+                CutButtonShape {
+                    width: parent.width;
+                    height: parent.height;
+                    n: Theme.cut;
+                    fill: Theme.graphic-med;
+                }
+                CutButtonShape {
+                    width: parent.width;
+                    height: parent.height;
+                    n: Theme.cut;
+                    inset: Theme.keyline;
+                    fill: allow-ta.has-hover ? Theme.surface-hover : Theme.surface;
+                }
+
+                allow-text := Text {
+                    text: @tr("ALLOW");
+                    font-family: Theme.font-label;
+                    font-size: 11px;
+                    font-weight: 700;
+                    letter-spacing: 0.5px;
+                    color: Theme.text-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                allow-ta := TouchArea {
+                    accessible-role: button;
+                    accessible-label: @tr("ALLOW");
+                    mouse-cursor: pointer;
+                    clicked => { FacecamUi.allow-camera(); }
+                }
+            }
+        }
+    }
+}
+
 export component CameraPanel inherits Rectangle {
     /// A stand-in for the game picture. The previews set one.
     in property <image> backdrop;
@@ -318,9 +409,22 @@ export component CameraPanel inherits Rectangle {
 
             Rectangle { height: 10px; }
 
-            CameraStage {
+            if !FacecamUi.need-permission: CameraStage {
                 backdrop: root.backdrop;
                 has-backdrop: root.has-backdrop;
+            }
+
+            // macOS: no camera yet. The row asks; the picture comes after.
+            if FacecamUi.need-permission: Rectangle {
+                background: Theme.card-bg-inset;
+                border-width: 1px;
+                border-color: Theme.graphic-light;
+                height: permission-row.preferred-height;
+
+                permission-row := CameraPermissionRow {
+                    width: parent.width;
+                    inset: 14px;
+                }
             }
 
             // The camera, when there is a choice.
@@ -539,8 +643,9 @@ export component CameraPanel inherits Rectangle {
             }
 
             // The same as the switch in the menu. White only while it turns
-            // the camera on: one filled white button per surface.
-            HorizontalLayout {
+            // the camera on: one filled white button per surface. Not there
+            // while the camera is not allowed: ALLOW is the step then.
+            if !FacecamUi.need-permission || FacecamUi.on: HorizontalLayout {
                 padding-top: 14px;
                 alignment: end;
 
@@ -590,6 +695,7 @@ component PreviewFrame inherits Rectangle {
     in property <int> camera-count: 1;
     in property <bool> with-picture: true;
     in property <bool> follow: true;
+    in property <bool> need-permission: false;
 
     width: 700px;
     height: 650px;
@@ -612,6 +718,7 @@ component PreviewFrame inherits Rectangle {
         FacecamUi.has-preview = root.with-picture;
         FacecamUi.preview = @image-url("../previews/fixtures/facecam-sample.png");
         FacecamUi.camera-status = root.with-picture ? 2 : 0;
+        FacecamUi.need-permission = root.need-permission;
     }
 
     CameraPanel {
@@ -638,4 +745,12 @@ export component PreviewPanelOn inherits PreviewFrame {
 /// No picture yet (the camera opens): the place is marked.
 export component PreviewPanelNoPicture inherits PreviewFrame {
     with-picture: false;
+}
+
+/// macOS, the camera not allowed yet: the Camera row with ALLOW.
+export component PreviewPanelNoPermission inherits PreviewFrame {
+    with-picture: false;
+    need-permission: true;
+    camera-count: 2;
+    height: 600px;
 }

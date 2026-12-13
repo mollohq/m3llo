@@ -1191,6 +1191,7 @@ impl Client {
             Command::SetCameraDevice { id } => self.handle_set_camera_device(id),
             Command::SetCameraPreview { open } => self.handle_set_camera_preview(open),
             Command::SetCameraFollowHead { follow } => self.handle_set_camera_follow_head(follow),
+            Command::RequestCameraPermission => self.handle_request_camera_permission(),
             Command::WatchStream {
                 host_id,
                 session_id,

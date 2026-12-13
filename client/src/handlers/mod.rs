@@ -87,6 +87,7 @@ fn dispatch(ctx: &AppContext, event: Event) {
         // Facecam
         Event::CamerasListed { .. }
         | Event::CameraStatusChanged { .. }
+        | Event::CameraPermissionChanged { .. }
         | Event::StreamCameraFrames { .. } => crate::facecam::handle(ctx, event),
 
         // Crew

@@ -19,6 +19,8 @@
     <string>m3llo needs microphone access for voice chat.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>m3llo records the sound of your game for game clips.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>m3llo puts your camera in your stream when you turn Facecam on.</string>
     <key>CFBundleIconFile</key>
     <string>mello.icns</string>
     <key>NSHighResolutionCapable</key>

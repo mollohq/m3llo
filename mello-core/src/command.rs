@@ -455,6 +455,11 @@ pub enum Command {
     SetCameraPreview {
         open: bool,
     },
+    /// macOS: the user pressed ALLOW on the Camera row. Shows the camera
+    /// question of macOS when the user was not asked yet; after a "no" it
+    /// opens the Camera list of System Settings. Nothing else asks.
+    /// Answer: `Event::CameraPermissionChanged`.
+    RequestCameraPermission,
     WatchStream {
         host_id: String,
         #[serde(default)]

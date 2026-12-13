@@ -294,6 +294,9 @@ struct FacecamSnap {
     follow_head: bool,
     /// The pictures of the hosted stream that had the camera in them.
     frames_in_stream: i32,
+    /// macOS: the camera is not allowed for m3llo, and the Camera row with
+    /// ALLOW shows. Never true with the test camera.
+    need_permission: bool,
 }
 
 #[derive(Serialize)]
@@ -1492,6 +1495,7 @@ fn read(app: &MainWindow) -> Snapshot {
                 has_preview: ui.get_has_preview(),
                 follow_head: ui.get_follow_head(),
                 frames_in_stream: ui.get_frames_in_stream(),
+                need_permission: ui.get_need_permission(),
             }
         },
         stream: StreamSnap {

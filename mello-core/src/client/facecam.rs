@@ -12,9 +12,16 @@
 //! reads the preview picture while a preview is open.
 //!
 //! Facecam is off at each app start. Nothing here saves the switch.
+//!
+//! macOS asks the user once whether m3llo may use the camera. The worker
+//! never makes that question show: a camera that is not allowed does not
+//! open, and the UI gets `Event::CameraPermissionChanged`. Only
+//! `Command::RequestCameraPermission` asks (the ALLOW button of the Camera
+//! row), so the question never comes at app start or when a stream starts.
 
 use std::sync::mpsc;
 use std::sync::OnceLock;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -146,6 +153,20 @@ enum Op {
     List,
     /// Head following on or off.
     Follow(bool),
+    /// The user allowed the camera: a camera that is wanted opens now.
+    Allowed,
+}
+
+/// The sender of a worker. The answer to the camera question comes on a
+/// thread of the OS, at any time: it holds this, and finds `None` when the
+/// worker is gone.
+type OpSender = Arc<Mutex<Option<mpsc::Sender<Op>>>>;
+
+/// True when the OS lets m3llo open a camera. Always true on Windows and
+/// Linux, and with the test camera.
+fn camera_allowed() -> bool {
+    let status = unsafe { mello_sys::mello_camera_permission_status() };
+    status == mello_sys::MelloCameraPermission_MELLO_CAMERA_PERMISSION_GRANTED
 }
 
 /// The context pointer for the worker thread. The camera calls of libmello
@@ -155,7 +176,7 @@ struct SendCtx(*mut mello_sys::MelloContext);
 unsafe impl Send for SendCtx {}
 
 pub(crate) struct CameraWorker {
-    tx: Option<mpsc::Sender<Op>>,
+    tx: OpSender,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -169,13 +190,19 @@ impl CameraWorker {
             .map_err(|e| log::error!("[facecam] worker thread did not start: {e}"))
             .ok();
         Self {
-            tx: Some(tx),
+            tx: Arc::new(Mutex::new(Some(tx))),
             thread,
         }
     }
 
     fn send(&self, op: Op) {
-        if let Some(tx) = &self.tx {
+        send_op(&self.tx, op);
+    }
+}
+
+fn send_op(tx: &OpSender, op: Op) {
+    if let Ok(guard) = tx.lock() {
+        if let Some(tx) = guard.as_ref() {
             let _ = tx.send(op);
         }
     }
@@ -184,7 +211,9 @@ impl CameraWorker {
 impl Drop for CameraWorker {
     fn drop(&mut self) {
         // The worker closes the camera and ends when the channel closes.
-        self.tx.take();
+        if let Ok(mut guard) = self.tx.lock() {
+            guard.take();
+        }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -237,6 +266,8 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
     let mut want: Option<String> = None;
     let mut have: Option<String> = None;
     let mut preview = false;
+    // The wanted camera did not open because the OS does not allow it.
+    let mut blocked = false;
     let mut reported = CameraStatus::Closed;
     let mut serial: u64 = 0;
     let mut rgba = vec![0u8; (PREVIEW_SIDE * PREVIEW_SIDE * 4) as usize];
@@ -253,7 +284,7 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
         // second for a preview picture, 4 times for a camera that stopped
         // by itself.
         let first = if have.is_some() {
-            let wait = if preview { 33 } else { 250 };
+            let wait = if preview && !blocked { 33 } else { 250 };
             match rx.recv_timeout(Duration::from_millis(wait)) {
                 Ok(op) => Some(op),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -276,7 +307,19 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
                 }
                 Op::List => list = true,
                 Op::Follow(f) => follow = Some(f),
+                Op::Allowed => {
+                    // The camera that was wanted and not allowed: try again.
+                    if blocked {
+                        have = None;
+                    }
+                }
             }
+        }
+        // The user turned m3llo on in System Settings: the camera that
+        // waits for it opens with no other step.
+        if blocked && camera_allowed() {
+            have = None;
+            let _ = events.send(Event::CameraPermissionChanged { allowed: true });
         }
         // Before an open: a camera that opens starts with the right mode.
         if let Some(follow) = follow {
@@ -290,15 +333,32 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
             let cameras = list_cameras(ctx);
             log::info!("[facecam] {} camera(s) found", cameras.len());
             let _ = events.send(Event::CamerasListed { cameras });
+            // With the list: the Camera row shows before a camera is tried.
+            let _ = events.send(Event::CameraPermissionChanged {
+                allowed: camera_allowed(),
+            });
         }
 
         if want != have {
             if have.is_some() {
-                unsafe { mello_sys::mello_camera_close(ctx) };
+                if !blocked {
+                    unsafe { mello_sys::mello_camera_close(ctx) };
+                }
                 have = None;
                 serial = 0;
             }
+            blocked = false;
             if let Some(device) = want.clone() {
+                if !camera_allowed() {
+                    // Never open here: an open would make macOS ask, and
+                    // this can be the start of a stream.
+                    log::info!("[facecam] the camera is not allowed for m3llo; it stays closed");
+                    blocked = true;
+                    have = Some(device);
+                    let _ = events.send(Event::CameraPermissionChanged { allowed: false });
+                    report(CameraStatus::Failed, &mut reported);
+                    continue;
+                }
                 report(CameraStatus::Opening, &mut reported);
                 let id = std::ffi::CString::new(device.as_str()).unwrap_or_default();
                 let id_ptr = if device.is_empty() {
@@ -317,14 +377,16 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
             }
         }
 
-        let status = if have.is_some() {
+        let status = if blocked {
+            CameraStatus::Failed
+        } else if have.is_some() {
             status_of(unsafe { mello_sys::mello_camera_state(ctx) })
         } else {
             CameraStatus::Closed
         };
         report(status, &mut reported);
 
-        if have.is_some() && preview {
+        if have.is_some() && preview && !blocked {
             let written = unsafe {
                 mello_sys::mello_camera_preview(
                     ctx,
@@ -346,8 +408,56 @@ fn run(ctx: SendCtx, rx: mpsc::Receiver<Op>, events: mpsc::Sender<Event>) {
         }
     }
 
-    if have.is_some() {
+    if have.is_some() && !blocked {
         unsafe { mello_sys::mello_camera_close(ctx) };
+    }
+}
+
+/// `Command::RequestCameraPermission`. Not asked yet: the question of
+/// macOS, and its answer to the UI and to the worker. Said no before:
+/// macOS does not ask twice, so the Camera list of System Settings opens.
+fn request_camera_permission(worker: OpSender, events: mpsc::Sender<Event>) {
+    let status = unsafe { mello_sys::mello_camera_permission_status() };
+    if status == mello_sys::MelloCameraPermission_MELLO_CAMERA_PERMISSION_DENIED {
+        log::info!("[facecam] the camera was refused before: opening System Settings");
+        #[cfg(target_os = "macos")]
+        {
+            let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera";
+            if let Err(e) = std::process::Command::new("/usr/bin/open")
+                .arg(pane)
+                .spawn()
+            {
+                log::warn!("[facecam] cannot open the Camera settings: {e}");
+            }
+        }
+        let _ = events.send(Event::CameraPermissionChanged { allowed: false });
+        return;
+    }
+
+    struct Answer {
+        worker: OpSender,
+        events: mpsc::Sender<Event>,
+    }
+    unsafe extern "C" fn on_answer(user_data: *mut std::ffi::c_void, granted: bool) {
+        let answer = Box::from_raw(user_data as *mut Answer);
+        log::info!(
+            "[facecam] camera permission: {}",
+            if granted { "allowed" } else { "not allowed" }
+        );
+        let _ = answer
+            .events
+            .send(Event::CameraPermissionChanged { allowed: granted });
+        if granted {
+            send_op(&answer.worker, Op::Allowed);
+        }
+    }
+    log::info!("[facecam] asking for the camera");
+    let answer = Box::new(Answer { worker, events });
+    unsafe {
+        mello_sys::mello_camera_request_permission(
+            Some(on_answer),
+            Box::into_raw(answer) as *mut std::ffi::c_void,
+        );
     }
 }
 
@@ -462,6 +572,12 @@ impl super::Client {
 
     pub(super) fn handle_list_cameras(&mut self) {
         self.facecam_worker().send(Op::List);
+    }
+
+    pub(super) fn handle_request_camera_permission(&mut self) {
+        let events = self.event_tx.clone();
+        let worker = self.facecam_worker().tx.clone();
+        request_camera_permission(worker, events);
     }
 }
 

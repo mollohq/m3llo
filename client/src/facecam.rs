@@ -21,11 +21,11 @@ thread_local! {
     static PREVIEW_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
-/// This build can put a camera into a stream: Windows. With the test
-/// camera set (the gates) every platform shows the controls and the
+/// This build can put a camera into a stream: Windows and macOS. With the
+/// test camera set (the gates) every platform shows the controls and the
 /// preview, so the flows run on every machine.
 fn supported() -> bool {
-    cfg!(target_os = "windows")
+    cfg!(any(target_os = "windows", target_os = "macos"))
         || std::env::var_os("MELLO_TEST_CAMERA").is_some_and(|v| !v.is_empty())
 }
 
@@ -209,6 +209,14 @@ pub fn wire(ctx: &AppContext) {
             if on && ui.get_device_name().is_empty() {
                 return;
             }
+            // macOS: the camera is not allowed yet. The switch stays off and
+            // the panel opens: its Camera row has ALLOW.
+            if on && ui.get_need_permission() {
+                log::info!("[facecam] switch on with no camera permission: the panel opens");
+                ui.set_panel_open(true);
+                sync_preview(&app, &cmd);
+                return;
+            }
             log::info!("[facecam] switch {}", if on { "on" } else { "off" });
             ui.set_on(on);
             let _ = cmd.send(Command::SetFacecam { on });
@@ -298,6 +306,15 @@ pub fn wire(ctx: &AppContext) {
             let _ = cmd.send(Command::SetCameraFollowHead { follow });
         });
     }
+    // macOS: ALLOW on the Camera row. The one place that asks for the
+    // camera: never the app start, never the start of a stream.
+    {
+        let cmd = ctx.cmd_tx.clone();
+        ui.on_allow_camera(move || {
+            log::info!("UI: allow the camera for Facecam");
+            let _ = cmd.send(Command::RequestCameraPermission);
+        });
+    }
     // The camera.
     {
         let app_weak = ctx.app.as_weak();
@@ -366,6 +383,22 @@ pub fn handle(ctx: &AppContext, event: Event) {
             ui.set_camera_status(status_code(status));
             if status != CameraStatus::Open {
                 ui.set_has_preview(false);
+            }
+        }
+        Event::CameraPermissionChanged { allowed } => {
+            if ui.get_need_permission() == allowed {
+                log::info!(
+                    "[facecam] camera permission: {}",
+                    if allowed { "allowed" } else { "not allowed" }
+                );
+            }
+            ui.set_need_permission(!allowed);
+            // No permission, no camera in the stream: the switch goes off,
+            // so the pill never says that a camera is on.
+            if !allowed && ui.get_on() {
+                ui.set_on(false);
+                let _ = ctx.cmd_tx.send(Command::SetFacecam { on: false });
+                sync_preview(&ctx.app, &ctx.cmd_tx);
             }
         }
         _ => {}

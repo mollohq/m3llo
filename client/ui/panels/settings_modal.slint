@@ -8,7 +8,7 @@ import { GameIcon } from "../components/game_icon.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
 import { ZoneButton } from "../components/feed_board.slint";
 import { CursorPicker, CursorCatalog } from "../components/cursor_picker.slint";
-import { FacecamUi, CameraStage } from "facecam.slint";
+import { FacecamUi, CameraStage, CameraPermissionRow } from "facecam.slint";
 
 // ─── Reusable: Device Dropdown ─────────────────────────────────────────────
 export component DeviceDropdown inherits Rectangle {
@@ -1506,6 +1506,9 @@ component AudioTab inherits VerticalLayout {
         spacing: 24px;
 
         SectionHeader { title: @tr("CAMERA"); }
+
+        // macOS: m3llo may not use the camera yet. The row asks for it.
+        if FacecamUi.need-permission: CameraPermissionRow { }
 
         HorizontalLayout {
             spacing: 26px;
@@ -4593,6 +4596,21 @@ export component PreviewAudioCameraOff inherits SettingsPreview {
         FacecamUi.cameras = [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
         FacecamUi.device-id = "a";
         FacecamUi.device-name = "HD Pro Webcam C920";
+    }
+}
+// macOS: the camera is not allowed yet.
+export component PreviewAudioCameraNoPermission inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.need-permission = true;
+        FacecamUi.cameras = [
+            { id: "a", name: "FaceTime HD Camera", is-default: true },
+            { id: "b", name: "iPhone Camera", is-default: false },
+        ];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "FaceTime HD Camera";
     }
 }
 export component PreviewGames inherits SettingsPreview { tab: 3; }

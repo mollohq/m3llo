@@ -1697,11 +1697,19 @@ msgid "FEATURED CREWS"
 msgstr ""
 
 #: client/ui/panels/facecam.slint
-msgid "Facecam"
+msgid "Camera"
 msgstr ""
 
 #: client/ui/panels/facecam.slint
-msgid "Camera"
+msgid "macOS asks before m3llo can use your camera."
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "ALLOW"
+msgstr ""
+
+#: client/ui/panels/facecam.slint
+msgid "Facecam"
 msgstr ""
 
 #: client/ui/panels/facecam.slint
@@ -2734,10 +2742,6 @@ msgstr ""
 msgid ""
 "macOS lets m3llo keep your game only with Screen Recording on. Turn on m3llo "
 "in System Settings, Privacy and Security, Screen and System Audio Recording."
-msgstr ""
-
-#: client/ui/panels/settings_modal.slint
-msgid "ALLOW"
 msgstr ""
 
 #: client/ui/panels/settings_modal.slint
