@@ -3233,6 +3233,19 @@ mod tests {
         }
         handle_notification(119, "not json", &tx, &crate::blocked::Blocked::new());
         assert!(rx.try_recv().is_err(), "a bad payload sends nothing");
+
+        let blocked = crate::blocked::Blocked::new();
+        blocked.insert("u1");
+        handle_notification(
+            119,
+            r#"{"crew_id":"c1","channel_id":"ch1","clip_id":"clip_1","clipper_id":"u1","seconds":30}"#,
+            &tx,
+            &blocked,
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "the notice of a blocked clipper is dropped"
+        );
     }
 
     #[test]
