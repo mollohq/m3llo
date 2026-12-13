@@ -27,14 +27,17 @@ type dashboardDailyPoint struct {
 
 // DashboardStats is the admin_dashboard_stats response contract.
 type DashboardStats struct {
-	UsersTotal     int                   `json:"users_total"`
-	UsersNew24h    int                   `json:"users_new_24h"`
-	UsersNew7d     int                   `json:"users_new_7d"`
-	UsersActive24h int                   `json:"users_active_24h"`
-	UsersOnlineNow int                   `json:"users_online_now"`
-	CrewsTotal     int                   `json:"crews_total"`
-	CrewsNew24h    int                   `json:"crews_new_24h"`
-	UsersDaily     []dashboardDailyPoint `json:"users_daily"`
+	UsersTotal     int `json:"users_total"`
+	UsersNew24h    int `json:"users_new_24h"`
+	UsersNew7d     int `json:"users_new_7d"`
+	UsersActive24h int `json:"users_active_24h"`
+	UsersOnlineNow int `json:"users_online_now"`
+	CrewsTotal     int `json:"crews_total"`
+	CrewsNew24h    int `json:"crews_new_24h"`
+	// ReportsOpen is the number of open reports (media_reports with no
+	// status), for the Reports page and the wall.
+	ReportsOpen int                   `json:"reports_open"`
+	UsersDaily  []dashboardDailyPoint `json:"users_daily"`
 }
 
 var (
@@ -108,6 +111,10 @@ func collectDashboardStats(ctx context.Context, db *sql.DB) (*DashboardStats, er
 		FROM groups`,
 	).Scan(&stats.CrewsTotal, &stats.CrewsNew24h)
 	if err != nil {
+		return nil, err
+	}
+
+	if stats.ReportsOpen, err = openReportCount(ctx, db); err != nil {
 		return nil, err
 	}
 

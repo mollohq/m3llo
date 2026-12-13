@@ -153,8 +153,19 @@ func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sq
 	for i := range reports {
 		r := &reports[i]
 		r.CrewName = names[r.CrewID]
-		if r.Kind == mediaReportKindClip {
+		switch r.Kind {
+		case mediaReportKindClip:
 			r.Live = clipShareIsLive(ctx, nk, r.Name)
+			continue
+		case reportKindMessage:
+			r.Live = reportedMessageLive(ctx, r.MediaReport)
+			continue
+		case reportKindCrewClip:
+			r.Live = len(crewClipsWithID(ctx, nk, r.CrewID, r.ClipID)) > 0
+			continue
+		case reportKindUser, reportKindCrew, reportKindBlock:
+			// The person or the crew is there; the operator acts on it.
+			r.Live = true
 			continue
 		}
 		r.Live = mediaLive(profiles[r.CrewID], emoji[r.CrewID], r.MediaReport)
