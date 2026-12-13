@@ -100,12 +100,12 @@ func BeforeJoinGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk 
 	}
 	// Nakama answers a banned user with success and does not add the user.
 	// The hook refuses, so the client shows that the join failed.
-	state, err := callerCrewState(ctx, nk, callerID, in.GetGroupId())
+	banned, err := crewBanned(ctx, nk, in.GetGroupId(), callerID)
 	if err != nil {
-		logger.Error("built-in join: crew state of %s in %s read failed: %v", callerID, in.GetGroupId(), err)
+		logger.Error("built-in join: ban read of %s in %s failed: %v", callerID, in.GetGroupId(), err)
 		return nil, errBuiltinInternal
 	}
-	if state != nil && *state == groupStateBanned {
+	if banned {
 		logger.Info("built-in join refused: caller %s is banned from crew %s", callerID, in.GetGroupId())
 		return nil, errInviteJoinBanned
 	}
