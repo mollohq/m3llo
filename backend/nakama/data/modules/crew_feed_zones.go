@@ -353,7 +353,11 @@ func zoneBoard(in zonesInput) ZoneBoard {
 		b.Recap = &FeedEntry{ID: recapEntryID(recap.WeekStart), Type: "recap", Ts: recap.GeneratedAt, Data: *recap}
 	}
 	today := floorDiv(in.NowMs, dayMs) * dayMs
-	for _, e := range buildDailyRecaps(in.Cards, in.Belts, in.NowMs) {
+	crewSize := 0
+	if in.H2h != nil {
+		crewSize = in.H2h.MemberCount
+	}
+	for _, e := range buildDailyRecaps(in.Cards, in.Belts, in.NowMs, crewSize) {
 		if d, ok := e.Data.(DailyRecapData); ok && d.DayStart == today {
 			e := e
 			b.Today = &e
