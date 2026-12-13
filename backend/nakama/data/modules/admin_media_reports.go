@@ -127,10 +127,14 @@ func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sq
 		reports = append(reports, r)
 	}
 
-	// One read per crew for the name, the banner and the emoji.
+	// One read per crew for the name, the banner and the emoji. A block
+	// report has no crew. Nakama rejects the whole group read when one id is
+	// empty, so the empty id stays out.
 	crewIDs := map[string]bool{}
 	for _, r := range reports {
-		crewIDs[r.CrewID] = true
+		if r.CrewID != "" {
+			crewIDs[r.CrewID] = true
+		}
 	}
 	ids := make([]string, 0, len(crewIDs))
 	for id := range crewIDs {
@@ -138,7 +142,9 @@ func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sq
 	}
 	names := map[string]string{}
 	if len(ids) > 0 {
-		if groups, err := nk.GroupsGetId(ctx, ids); err == nil {
+		if groups, err := nk.GroupsGetId(ctx, ids); err != nil {
+			logger.Warn("admin_media_reports_list: crew names: %v", err)
+		} else {
 			for _, g := range groups {
 				names[g.GetId()] = g.GetName()
 			}

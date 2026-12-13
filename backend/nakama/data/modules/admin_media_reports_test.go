@@ -196,3 +196,28 @@ func TestAdminMediaDismissKeepsTheImage(t *testing.T) {
 		t.Fatalf("an unknown report: %v", err)
 	}
 }
+
+// A block report has no crew. The list still names the crews of the other
+// reports: Nakama rejects the whole group read when one id is empty.
+func TestAdminMediaReportsListNamesTheCrewsBesideABlock(t *testing.T) {
+	nk, _ := modCrewNk(t)
+	reportAs(t, nk, "ida", reportBody("crew", ""))
+	if _, err := writeMediaReport(context.Background(), nk, MediaReport{
+		Kind: reportKindBlock, ReporterID: "ida", TargetUserID: "max", Ts: 1,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	reports := listReportsT(t, nk, `{}`)
+	if len(reports) != 2 {
+		t.Fatalf("reports = %+v", reports)
+	}
+	for _, r := range reports {
+		want := "Brawl Bros"
+		if r.Kind == reportKindBlock {
+			want = ""
+		}
+		if r.CrewName != want || !r.Live {
+			t.Fatalf("report %s: crew name %q live %v, want %q", r.Kind, r.CrewName, r.Live, want)
+		}
+	}
+}
