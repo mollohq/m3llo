@@ -259,6 +259,11 @@ func CreateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 			if targetID == userID || !mates[targetID] {
 				continue
 			}
+			// No invite between users with a block in either direction
+			// (specs/features/MODERATION.md section 3).
+			if blockedEither(ctx, logger, userID, targetID) {
+				continue
+			}
 			if err := nk.NotificationSend(ctx, targetID, "crew_invite", content, 200, "", false); err != nil {
 				logger.Warn("Failed to send invite notification to %s for crew %s: %v", targetID, group.Id, err)
 			}

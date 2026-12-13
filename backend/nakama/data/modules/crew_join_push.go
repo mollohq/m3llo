@@ -136,6 +136,18 @@ func queueCrewJoinPush(ctx context.Context, logger runtime.Logger, nk runtime.Na
 	if !joined || len(ids) < 2 {
 		return
 	}
+	// A member who blocked the joiner, or whom the joiner blocked, gets no
+	// push (specs/features/MODERATION.md section 3).
+	others := make([]string, 0, len(ids)-1)
+	for _, id := range ids {
+		if id != joinerID {
+			others = append(others, id)
+		}
+	}
+	ids = append([]string{joinerID}, withoutBlocked(ctx, logger, joinerID, others)...)
+	if len(ids) < 2 {
+		return
+	}
 	// One batched read gives the joiner's name and the account language of
 	// each member. An empty name shows as "A new member" in each language.
 	names, langs := pushUsers(ctx, nk, ids)

@@ -136,6 +136,9 @@ func deliverMessagePushes(ctx context.Context, logger runtime.Logger, nk runtime
 			candidates = append(candidates, uid)
 		}
 	}
+	// No push between a member and a user they blocked, or who blocked them
+	// (specs/features/MODERATION.md section 3).
+	candidates = withoutBlocked(ctx, logger, senderID, candidates)
 	if len(candidates) == 0 {
 		return
 	}
