@@ -36,11 +36,17 @@ func (n *adminModNk) GroupUpdate(_ context.Context, id, _, name, _, _, _, _ stri
 
 func (n *adminModNk) UsersBanId(_ context.Context, ids []string) error {
 	n.banned = append(n.banned, ids...)
+	for _, id := range ids {
+		n.fakeGuestNk.banned[id] = true
+	}
 	return nil
 }
 
 func (n *adminModNk) UsersUnbanId(_ context.Context, ids []string) error {
 	n.unbanned = append(n.unbanned, ids...)
+	for _, id := range ids {
+		delete(n.fakeGuestNk.banned, id)
+	}
 	return nil
 }
 
@@ -225,5 +231,35 @@ func TestAdminListShowsTheNewKinds(t *testing.T) {
 				t.Fatalf("a person: %+v", r)
 			}
 		}
+	}
+}
+
+// The report list says when the target account is banned now, so the
+// operator page shows Unban only while the ban holds.
+func TestAdminReportsListSaysWhenTheTargetIsBanned(t *testing.T) {
+	nk, _ := newAdminModNk(t)
+	id := reportAs(t, nk, "ida", reportBody("user", `,"target_user_id":"max"`))
+	reportAs(t, nk, "max", reportBody("crew", ""))
+	banned := func() map[string]bool {
+		out := map[string]bool{}
+		for _, r := range listReportsT(t, nk, `{}`) {
+			out[r.Kind] = r.TargetBanned
+		}
+		return out
+	}
+	if got := banned(); got["user"] || got["crew"] {
+		t.Fatalf("before the ban: %v", got)
+	}
+	if _, err := reportAction(t, nk, id, "ban_user"); err != nil {
+		t.Fatal(err)
+	}
+	if got := banned(); !got["user"] || got["crew"] {
+		t.Fatalf("after the ban: %v, want the user report only", got)
+	}
+	if _, err := adminT(t, AdminUnbanUserRPC, nk, `{"user_id":"max","reason":"appeal","actor":"bob"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := banned(); got["user"] {
+		t.Fatalf("after the unban: %v", got)
 	}
 }

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/runtime"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
@@ -35,6 +37,8 @@ type fakeGuestNk struct {
 	failMembers bool
 	// userReads counts the calls of UsersGetId.
 	userReads int
+	// banned holds the accounts with a ban (a disable time in Nakama).
+	banned map[string]bool
 	// memberPage, when above zero, is the size of the first page of
 	// GroupUsersList. A longer list is cut there and gets a cursor.
 	memberPage int
@@ -48,6 +52,7 @@ func newFakeGuestNk() *fakeGuestNk {
 		users:   make(map[string]*api.User),
 		perms:   make(map[string][2]int),
 		reads:   make(map[string]int),
+		banned:  make(map[string]bool),
 	}
 }
 
@@ -146,6 +151,22 @@ func (f *fakeGuestNk) UsersGetId(_ context.Context, ids []string, _ []string) ([
 	for _, id := range ids {
 		if u, ok := f.users[id]; ok {
 			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+// AccountsGetId gives the known users as accounts. A banned account has a
+// disable time, as Nakama gives it.
+func (f *fakeGuestNk) AccountsGetId(_ context.Context, ids []string) ([]*api.Account, error) {
+	var out []*api.Account
+	for _, id := range ids {
+		if u, ok := f.users[id]; ok {
+			a := &api.Account{User: u}
+			if f.banned[id] {
+				a.DisableTime = timestamppb.New(time.Unix(1700000000, 0))
+			}
+			out = append(out, a)
 		}
 	}
 	return out, nil

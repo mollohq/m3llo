@@ -29,11 +29,13 @@ var mediaDelete = func(ctx context.Context, keys []string) error {
 
 // AdminMediaReport is one report in the admin_media_reports_list response.
 // Live says the reported image is still the crew's banner or emoji.
+// TargetBanned says the account of the target user has a ban now.
 type AdminMediaReport struct {
 	ID string `json:"id"`
 	MediaReport
-	CrewName string `json:"crew_name"`
-	Live     bool   `json:"live"`
+	CrewName     string `json:"crew_name"`
+	Live         bool   `json:"live"`
+	TargetBanned bool   `json:"target_banned,omitempty"`
 }
 
 // readMediaReport reads one report and its storage version.
@@ -100,6 +102,35 @@ func mediaLive(p *CrewProfile, e *CrewEmojiDoc, r MediaReport) bool {
 	return false
 }
 
+// bannedAccounts reads the accounts of the target users in one call and
+// returns the ones with a ban. Nakama gives a banned account a disable time.
+// A failed read marks no one.
+func bannedAccounts(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, reports []AdminMediaReport) map[string]bool {
+	seen := map[string]bool{}
+	ids := []string{}
+	for _, r := range reports {
+		if r.TargetUserID != "" && !seen[r.TargetUserID] {
+			seen[r.TargetUserID] = true
+			ids = append(ids, r.TargetUserID)
+		}
+	}
+	banned := map[string]bool{}
+	if len(ids) == 0 {
+		return banned
+	}
+	accounts, err := nk.AccountsGetId(ctx, ids)
+	if err != nil {
+		logger.Warn("admin_media_reports_list: target accounts: %v", err)
+		return banned
+	}
+	for _, a := range accounts {
+		if a.GetDisableTime().GetSeconds() > 0 {
+			banned[a.GetUser().GetId()] = true
+		}
+	}
+	return banned
+}
+
 // AdminMediaReportsListRPC lists the reports, newest first. Request
 // {"status": "open"} lists the open ones only; anything else lists all.
 func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
@@ -156,9 +187,11 @@ func AdminMediaReportsListRPC(ctx context.Context, logger runtime.Logger, db *sq
 		profiles[id], _ = readCrewProfile(ctx, nk, id)
 		emoji[id], _ = readCrewEmoji(ctx, nk, id)
 	}
+	banned := bannedAccounts(ctx, logger, nk, reports)
 	for i := range reports {
 		r := &reports[i]
 		r.CrewName = names[r.CrewID]
+		r.TargetBanned = banned[r.TargetUserID]
 		switch r.Kind {
 		case mediaReportKindClip:
 			r.Live = clipShareIsLive(ctx, nk, r.Name)

@@ -204,7 +204,7 @@ All server to server only (`requireServerCaller`).
 
 | RPC | Request | Answer |
 |---|---|---|
-| `admin_media_reports_list` | `{status?: "open"}` | `{reports}` with every kind. `live` is false for a message or a clip that is gone. For `user`, `crew` and `block` it is true |
+| `admin_media_reports_list` | `{status?: "open"}` | `{reports}` with every kind. `live` is false for a message or a clip that is gone. For `user`, `crew` and `block` it is true. `target_banned` is true while the account of `target_user_id` has a ban, and is left out otherwise. A `block` report has no crew and no `crew_name` |
 | `admin_report_action` | `{report_id, action, reason, actor}` | `{removed, closed}` |
 | `admin_report_evidence` | `{report_id}` | The evidence object: `{"avatar": {format, data}}`. NOT_FOUND (5) when the report has none |
 | `admin_unban_user` | `{user_id, reason, actor}` | `{"success": true}` |
