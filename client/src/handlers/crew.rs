@@ -222,7 +222,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 ctx.app.set_new_crew_has_avatar(false);
             }
         }
-        Event::CrewCreateFailed { reason } => {
+        Event::CrewCreateFailed { reason, .. } => {
             log::warn!("UI: crew creation failed: {}", reason);
         }
         Event::UserSearchResults { users } => {
@@ -536,7 +536,7 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 let _ = ctx.cmd_tx.send(Command::SetActiveCrew { crew_id });
             }
         }
-        Event::CrewUpdateFailed { reason } => {
+        Event::CrewUpdateFailed { reason, .. } => {
             log::error!("[crew] crew update failed: {}", reason);
         }
         Event::CrewDeleted { crew_id } => {

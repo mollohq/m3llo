@@ -17,8 +17,9 @@ type Seen = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
 
 /// A Nakama stand-in. Each RPC answers with the body that `answer` gives
 /// for its name, or 200 with `{}`. An answer of `None` is a 400 with the
-/// token `BAD_REQUEST`.
-async fn nakama(answer: fn(&str) -> Option<&'static str>) -> (Config, Seen) {
+/// token `BAD_REQUEST`. An answer that starts with `!` is a 400 with the
+/// rest as the token. A request that is not an RPC has its path as name.
+pub(super) async fn nakama(answer: fn(&str) -> Option<&'static str>) -> (Config, Seen) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind a local port");
@@ -82,6 +83,11 @@ async fn nakama(answer: fn(&str) -> Option<&'static str>) -> (Config, Seen) {
                     .expect("recorder lock")
                     .push((name.clone(), payload));
                 let (status, out) = match answer(&name) {
+                    Some(token) if token.starts_with('!') => (
+                        "400 Bad Request",
+                        serde_json::json!({ "error": &token[1..], "message": &token[1..], "code": 3 })
+                            .to_string(),
+                    ),
                     Some(payload) => (
                         "200 OK",
                         serde_json::json!({ "payload": payload }).to_string(),
@@ -109,7 +115,7 @@ async fn nakama(answer: fn(&str) -> Option<&'static str>) -> (Config, Seen) {
 }
 
 /// A signed-in client with "crew-1" active.
-fn client(config: Config) -> (Client, std::sync::mpsc::Receiver<Event>) {
+pub(super) fn client(config: Config) -> (Client, std::sync::mpsc::Receiver<Event>) {
     let (event_tx, events) = std::sync::mpsc::channel();
     let voice = VoiceManager::with_test_audio_backend(event_tx.clone());
     let mut client = Client::with_voice(
@@ -131,7 +137,7 @@ fn client(config: Config) -> (Client, std::sync::mpsc::Receiver<Event>) {
 
 /// The events of the client, without the log bundle event that another
 /// test can put in the shared slot (see leave_crew_tests.rs).
-fn events_of(events: &std::sync::mpsc::Receiver<Event>) -> Vec<Event> {
+pub(super) fn events_of(events: &std::sync::mpsc::Receiver<Event>) -> Vec<Event> {
     events
         .try_iter()
         .filter(|e| !matches!(e, Event::LogsRequested { .. }))

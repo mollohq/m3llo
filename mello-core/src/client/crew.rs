@@ -101,6 +101,7 @@ impl super::Client {
                 log::error!("[crew] failed to create crew: {}", e);
                 let _ = self.event_tx.send(Event::CrewCreateFailed {
                     reason: e.to_string(),
+                    code: e.server_token().unwrap_or_default(),
                 });
             }
         }
@@ -567,6 +568,7 @@ impl super::Client {
                 log::error!("[crew] failed to update crew {}: {}", crew_id, e);
                 let _ = self.event_tx.send(Event::CrewUpdateFailed {
                     reason: e.to_string(),
+                    code: e.server_token().unwrap_or_default(),
                 });
             }
         }

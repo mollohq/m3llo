@@ -662,6 +662,7 @@ impl super::Client {
                 let _ = self.event_tx.send(Event::OnboardingFailed {
                     reason: AuthFailure::AccountNotCreated,
                     join_error: None,
+                    code: String::new(),
                 });
                 return;
             }
@@ -677,6 +678,7 @@ impl super::Client {
             let _ = self.event_tx.send(Event::OnboardingFailed {
                 reason: AuthFailure::NotConnected,
                 join_error: None,
+                code: String::new(),
             });
             return;
         }
@@ -769,6 +771,7 @@ impl super::Client {
                 let _ = self.event_tx.send(Event::OnboardingFailed {
                     reason: AuthFailure::CrewNotJoined(error),
                     join_error: Some(error),
+                    code: String::new(),
                 });
                 return;
             }
@@ -795,10 +798,7 @@ impl super::Client {
                 }
                 Err(e) => {
                     log::error!("[onboarding] failed to create crew: {}", e);
-                    let _ = self.event_tx.send(Event::OnboardingFailed {
-                        reason: AuthFailure::CrewNotCreated,
-                        join_error: None,
-                    });
+                    let _ = self.event_tx.send(onboarding_crew_not_created(&e));
                     return;
                 }
             }
@@ -819,6 +819,16 @@ impl super::Client {
         let _ = self
             .event_tx
             .send(Event::OnboardingReady { user: updated_user });
+    }
+}
+
+/// The event of a failed crew create in finalize. It carries the server
+/// token, so the client can tell `PUBLIC_CREW_WORD` from other failures.
+pub(super) fn onboarding_crew_not_created(e: &crate::Error) -> Event {
+    Event::OnboardingFailed {
+        reason: AuthFailure::CrewNotCreated,
+        join_error: None,
+        code: e.server_token().unwrap_or_default(),
     }
 }
 

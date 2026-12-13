@@ -366,6 +366,7 @@ fn retrying_finalize_reuses_the_same_device_id() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -409,6 +410,7 @@ fn the_finalize_guard_releases_after_a_failure() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Failed to create crew".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -450,6 +452,7 @@ fn retrying_finalize_after_failure_preserves_the_crew_avatar() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -3181,6 +3184,7 @@ fn retrying_finalize_with_an_invite_keeps_the_device_id_and_the_code() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
     finalize(&h);
     let second = h.commands();

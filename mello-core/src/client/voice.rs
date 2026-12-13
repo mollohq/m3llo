@@ -1,5 +1,5 @@
 use crate::crew_state::VoiceJoinResponse;
-use crate::events::Event;
+use crate::events::{Event, VoiceChannelAction};
 
 use super::sfu_voice_join::{JoinOutcome, JoinStep, SfuVoiceJoin};
 
@@ -393,9 +393,7 @@ impl super::Client {
             }
             Err(e) => {
                 log::error!("channel_create RPC failed: {}", e);
-                let _ = self.event_tx.send(Event::Error {
-                    message: format!("Failed to create voice channel: {}", e),
-                });
+                self.voice_channel_failed(crew_id, String::new(), VoiceChannelAction::Create, &e);
             }
         }
     }
@@ -416,9 +414,12 @@ impl super::Client {
             }
             Err(e) => {
                 log::error!("channel_rename RPC failed: {}", e);
-                let _ = self.event_tx.send(Event::Error {
-                    message: format!("Failed to rename voice channel: {}", e),
-                });
+                self.voice_channel_failed(
+                    crew_id,
+                    channel_id.to_string(),
+                    VoiceChannelAction::Rename,
+                    &e,
+                );
             }
         }
     }
@@ -455,6 +456,22 @@ impl super::Client {
         }
     }
 
+    fn voice_channel_failed(
+        &self,
+        crew_id: &str,
+        channel_id: String,
+        action: VoiceChannelAction,
+        e: &crate::Error,
+    ) {
+        let _ = self.event_tx.send(Event::VoiceChannelFailed {
+            crew_id: crew_id.to_string(),
+            channel_id,
+            action,
+            code: e.server_token().unwrap_or_default(),
+            reason: e.to_string(),
+        });
+    }
+
     pub(super) async fn handle_delete_voice_channel(&self, crew_id: &str, channel_id: &str) {
         match self.nakama.channel_delete(crew_id, channel_id).await {
             Ok(()) => {
@@ -465,9 +482,12 @@ impl super::Client {
             }
             Err(e) => {
                 log::error!("channel_delete RPC failed: {}", e);
-                let _ = self.event_tx.send(Event::Error {
-                    message: format!("Failed to delete voice channel: {}", e),
-                });
+                self.voice_channel_failed(
+                    crew_id,
+                    channel_id.to_string(),
+                    VoiceChannelAction::Delete,
+                    &e,
+                );
             }
         }
     }
