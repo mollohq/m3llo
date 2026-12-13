@@ -1189,6 +1189,10 @@ type voiceSessionInfo struct {
 	startTime    time.Time
 	participants map[string]string // userID -> username
 	peakCount    int
+	// pairedAt is when the second member joined the session. The quest
+	// hangout (questsMarkHangout) counts its minutes from here, so time one
+	// member sat alone before the others came is not time together.
+	pairedAt time.Time
 }
 
 var (
@@ -1212,6 +1216,9 @@ func voiceSessionOnJoin(channelID, crewID, channelName, userID, username string)
 		voiceSessions[channelID] = sess
 	}
 	sess.participants[userID] = username
+	if len(sess.participants) >= 2 && sess.pairedAt.IsZero() {
+		sess.pairedAt = time.Now()
+	}
 	if len(sess.participants) > sess.peakCount {
 		sess.peakCount = len(sess.participants)
 	}
@@ -1227,6 +1234,16 @@ func voiceSessionParticipantCount(channelID string) int {
 		return 0
 	}
 	return len(sess.participants)
+}
+
+// hangoutMinutes is the time the session had two or more members, from the
+// join of the second member to end. A session that never had two members
+// has none.
+func hangoutMinutes(sess *voiceSessionInfo, end time.Time) int {
+	if sess == nil || sess.pairedAt.IsZero() || end.Before(sess.pairedAt) {
+		return 0
+	}
+	return int(end.Sub(sess.pairedAt).Minutes())
 }
 
 // voiceSessionOnLastLeave returns session info when the last member leaves
