@@ -186,8 +186,17 @@ The match:
 | Chinese or Japanese, 1 character | Only a whole word of the name: these characters are also parts of common words |
 | No letter or digit (an emoji) | Anywhere in the name |
 
-Not checked: chat, the invite name (`set_invite_name` has its own rules),
-emoji names, and a display name that a social sign-in sets.
+A name from a sign-in goes through the list too. A sign-in never fails for
+its name:
+
+| Sign-in | A name with a listed word |
+|---|---|
+| Discord, Twitch, Steam (custom sign-in) | Is not used as the username. Nakama makes a random username |
+| Email | Sets no display name from the address. The member picks one in onboarding |
+| Google link | Nakama takes the Google name for an account with no display name. The after hook replaces a listed name with `Player` |
+
+Apple gives no name. Not checked: chat, the invite name (`set_invite_name`
+has its own rules) and emoji names.
 
 ## 6. The operator
 

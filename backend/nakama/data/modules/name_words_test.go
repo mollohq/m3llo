@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/heroiclabs/nakama-common/api"
+	"github.com/heroiclabs/nakama-common/runtime"
 )
 
 // listedWord returns an entry of the English list that is one word of at
@@ -90,5 +94,59 @@ func TestNamesWithAListedWordAreRefused(t *testing.T) {
 	// A clean name passes.
 	if _, err := crewNameFrom("Night Owls", ""); err != nil {
 		t.Errorf("clean crew name: %v", err)
+	}
+}
+
+// accountNk holds one account for the sign-in name tests.
+type accountNk struct {
+	runtime.NakamaModule
+	user    *api.User
+	updates []string
+}
+
+func (n *accountNk) AccountGetId(context.Context, string) (*api.Account, error) {
+	return &api.Account{User: n.user}, nil
+}
+
+func (n *accountNk) AccountUpdateId(_ context.Context, _ string, _ string, _ map[string]interface{}, displayName, _, _, _, _ string) error {
+	n.updates = append(n.updates, displayName)
+	if displayName != "" {
+		n.user.DisplayName = displayName
+	}
+	return nil
+}
+
+func TestASignInNameWithAListedWordIsNotUsed(t *testing.T) {
+	w := listedWord(t)
+	if got := socialName("xx_" + w); got != "" {
+		t.Errorf("socialName = %q, want empty", got)
+	}
+	if got := socialName("Night Owl"); got != "Night Owl" {
+		t.Errorf("socialName of a clean name = %q", got)
+	}
+
+	// A Google name with a listed word gets the fallback. A clean name and
+	// an empty name stay.
+	for _, c := range []struct{ name, want string }{
+		{"The " + w, socialNameFallback}, {"Ida", "Ida"}, {"", ""},
+	} {
+		nk := &accountNk{user: &api.User{Id: "u1", DisplayName: c.name}}
+		if err := AfterLinkGoogle(ctxWithUser("u1"), testLogger(), nil, nk, &api.AccountGoogle{}); err != nil {
+			t.Fatal(err)
+		}
+		if nk.user.DisplayName != c.want {
+			t.Errorf("google name %q -> %q, want %q", c.name, nk.user.DisplayName, c.want)
+		}
+	}
+
+	// The email sign-in sets no display name from an address with a listed
+	// word, and the sign-in goes on.
+	nk := &accountNk{user: &api.User{Id: "u1"}}
+	in := &api.AuthenticateEmailRequest{Account: &api.AccountEmail{Email: w + "@example.com"}}
+	if err := AfterAuthenticateEmail(ctxWithUser("u1"), testLogger(), nil, nk, &api.Session{}, in); err != nil {
+		t.Fatal(err)
+	}
+	if len(nk.updates) != 1 || nk.updates[0] != "" {
+		t.Fatalf("display name updates = %q, want one with no name", nk.updates)
 	}
 }
