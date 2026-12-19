@@ -1019,8 +1019,9 @@ TEST(CaptureLadder, WindowCaptureRunsFirstAndDuplicationLast) {
 }
 
 // The hook takes the frame inside the game, so exclusive fullscreen does not
-// hide the game from it. It goes first - but only when the caller allows it. A client with no capture
-// policy from the backend never hooks anything (plan 3.6).
+// hide the game from it. It goes first - but only when the caller allows it.
+// A client with no capture policy from the backend never hooks anything
+// (plan 3.6).
 TEST(CaptureLadder, TheHookRunsFirstOnlyWhenTheCallerAllowsIt) {
     auto without = ladder::initial_order(false);
     EXPECT_EQ(std::find(without.begin(), without.end(), LadderStep::Hook), without.end());
