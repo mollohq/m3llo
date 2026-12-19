@@ -53,10 +53,10 @@ Four methods, tried in order by the capture ladder:
 
 | Backend | API | Notes |
 |---------|-----|-------|
-| **Hook** | m3llo game capture hook, inside the game | The game's own back buffer. The only method that sees exclusive fullscreen. Needs permission; see 3.1.1. |
-| **WGC** | `Windows.Graphics.Capture`, `CreateForWindow` | The game window. Cannot see exclusive-fullscreen content. |
+| **Hook** | m3llo game capture hook, inside the game | The game's own back buffer. Exclusive fullscreen does not hide the game from it. Needs permission; see 3.1.1. |
+| **WGC** | `Windows.Graphics.Capture`, `CreateForWindow` | The game window. It captured CS2 in exclusive fullscreen (features/CLIPS.md). |
 | **WGC-Monitor** | `Windows.Graphics.Capture`, `CreateForMonitor` | Fallback when window capture fails. |
-| **DXGI-DDI** | `IDXGIOutputDuplication` | The game window's monitor. Cannot see exclusive-fullscreen content either. Last, for the reason below. |
+| **DXGI-DDI** | `IDXGIOutputDuplication` | The game window's monitor. Cannot see exclusive-fullscreen content. Last, for the reason below. |
 
 Without permission for the hook, the ladder starts at WGC.
 
@@ -126,9 +126,24 @@ The user sees an error only with proof that the game is rendering: the game is
 in exclusive fullscreen, or the capture device is stuck. Host stats then carry
 `cap_failed`, the method history rides in `cap_hist`, and the client sends one
 `StreamError`. Without that proof the stream is quiet, not broken, and the user
-is not told anything. Only the game capture hook (3.1.1) sees an
-exclusive-fullscreen game, so such a game streams only when the hook policy
-allows it.
+is not told anything.
+
+**In exclusive fullscreen, the capture state follows the frames.**
+`SHQueryUserNotificationState` proves that the game is in the foreground and
+draws. It does not prove that a method is blind: WGC window captured CS2 in
+exclusive fullscreen (features/CLIPS.md). The evidence is the frames of a
+method that shows only the game window.
+
+| Active method | Exclusive fullscreen | Capture state |
+|---|---|---|
+| Hook | Yes | `Capturing` |
+| WGC window, the last frame came less than 2 s ago | Yes | `Capturing` |
+| WGC window, no frame for 2 s | Yes | `Failed` |
+| WGC monitor or DXGI | Yes | `Failed`. Their frames show the monitor, not the game. |
+| Any method | No | The usual rules |
+
+The step start counts as a frame. A new method or a mode change thus has 2 s
+before its first frame. mello-core pauses the stream on `Failed`.
 
 **Target exit ends the stream.** Each backend holds the target process object
 through an open handle, so pid reuse cannot confuse it, and reports
@@ -146,8 +161,9 @@ stream never ends on uncertainty.
 
 ### 3.1.1 Game capture hook
 
-The hook is the first ladder step, and the only method that sees an
-exclusive-fullscreen game. It is off unless the caller allows that game.
+The hook is the first ladder step. It takes the frame inside the game, so
+exclusive fullscreen does not hide the game from it. It is off unless the
+caller allows that game.
 
 **How a frame travels.** The hook DLL runs inside the game. For a DXGI game it
 detours `IDXGISwapChain::Present`, `Present1` and `ResizeBuffers`. For a
