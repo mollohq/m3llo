@@ -229,7 +229,8 @@ bool should_report_failure(bool target_in_exclusive_fullscreen) {
 
 CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting_for_the_game,
                                bool captures_while_minimized, bool target_can_present,
-                               bool target_in_exclusive_fullscreen) {
+                               bool target_in_exclusive_fullscreen, bool target_frames_arrive) {
+    (void)target_frames_arrive;
     if (exhausted) return CaptureState::Failed;
     // No capture has started at all: the game was minimized when the stream
     // began, and nothing can capture a minimized window from outside.
@@ -251,6 +252,13 @@ CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting
     if (target_in_exclusive_fullscreen) return CaptureState::Failed;
     if (!target_can_present) return CaptureState::WaitingMinimized;
     return CaptureState::Capturing;
+}
+
+bool delivers_now(uint64_t last_frame_us, uint64_t step_started_us, uint64_t now_us) {
+    (void)last_frame_us;
+    (void)step_started_us;
+    (void)now_us;
+    return true;
 }
 
 bool expects_continuous_frames(LadderStep step) {
@@ -299,6 +307,35 @@ static bool process_in_exclusive_fullscreen(uint32_t pid) {
 }
 
 // --- ProcessCapture ---
+
+void ProcessCapture::set_os_for_test(bool target_can_present, bool target_in_exclusive_fullscreen,
+                                     uint64_t now_us) {
+    test_can_present_.store(target_can_present, std::memory_order_relaxed);
+    test_exclusive_.store(target_in_exclusive_fullscreen, std::memory_order_relaxed);
+    test_now_us_.store(now_us, std::memory_order_relaxed);
+    os_for_test_.store(true, std::memory_order_release);
+}
+
+uint64_t ProcessCapture::now_us() const {
+    if (os_for_test_.load(std::memory_order_acquire)) {
+        return test_now_us_.load(std::memory_order_relaxed);
+    }
+    return ladder_now_us();
+}
+
+bool ProcessCapture::target_can_present_now() const {
+    if (os_for_test_.load(std::memory_order_acquire)) {
+        return test_can_present_.load(std::memory_order_relaxed);
+    }
+    return target_can_present(pid_);
+}
+
+bool ProcessCapture::target_in_exclusive_fullscreen_now() const {
+    if (os_for_test_.load(std::memory_order_acquire)) {
+        return test_exclusive_.load(std::memory_order_relaxed);
+    }
+    return process_in_exclusive_fullscreen(pid_);
+}
 
 /// The hook and WGC window show only the game. WGC monitor and DXGI show the
 /// whole monitor, which the game clip replay never records (CLIPS.md 15.3).
@@ -506,7 +543,7 @@ bool ProcessCapture::activate(size_t index, const char* reason,
         old = std::move(active_);
         active_ = std::move(next);
         step_index_ = index;
-        step_started_us_ = ladder_now_us();
+        step_started_us_ = now_us();
         note_history(std::string(ladder_step_name(step)) + ":" + reason);
     }
     {
@@ -562,7 +599,7 @@ void ProcessCapture::restart_from_best(const char* reason) {
     MELLO_LOG_INFO(TAG, "ladder: %s is still unavailable for pid=%u", ladder_step_name(ladder_[0]),
                    pid_);
     std::lock_guard<std::mutex> lock(swap_mutex_);
-    step_started_us_ = ladder_now_us();
+    step_started_us_ = now_us();
 }
 
 void ProcessCapture::advance(const char* reason) {
@@ -585,7 +622,7 @@ void ProcessCapture::advance(const char* reason) {
     const bool poisoned = device_poisoned_.load(std::memory_order_relaxed);
     const bool exclusive = process_in_exclusive_fullscreen(pid_);
     const bool report = poisoned || ladder::should_report_failure(exclusive);
-    const uint64_t now = ladder_now_us();
+    const uint64_t now = now_us();
 
     if (!pass_failed_.exchange(true, std::memory_order_relaxed)) {
         std::lock_guard<std::mutex> lock(swap_mutex_);
@@ -714,7 +751,7 @@ bool ProcessCapture::start(uint32_t target_fps, FrameCallback callback) {
         std::lock_guard<std::mutex> lock(swap_mutex_);
         step_frames_.store(0, std::memory_order_relaxed);
         if (!active_ || !active_->start(target_fps, delivery_for(token))) return false;
-        step_started_us_ = ladder_now_us();
+        step_started_us_ = now_us();
     }
 
     running_ = true;
@@ -839,7 +876,7 @@ void ProcessCapture::monitor_pass() {
         // is the only thread that polls it for the ladder backends.
         target_liveness_.refresh();
 
-        const uint64_t now = ladder_now_us();
+        const uint64_t now = now_us();
         uint64_t step_frames = 0;
         uint64_t step_started = 0;
         std::string backend;
@@ -986,8 +1023,9 @@ CaptureState ProcessCapture::state() const {
     }
     return ladder::capture_state_for(exhausted_.load(std::memory_order_relaxed), deferred,
                                      waiting_for_the_game, captures_while_minimized,
-                                     target_can_present(pid_),
-                                     process_in_exclusive_fullscreen(pid_));
+                                     target_can_present_now(),
+                                     target_in_exclusive_fullscreen_now(),
+                                     /*target_frames_arrive=*/false);
 }
 
 // --- Choosing what to capture ---

@@ -62,7 +62,14 @@ static constexpr uint64_t kProbationFrames = 3;
 /// every wait, the same way `exhausted` does.
 CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting_for_the_game,
                                bool captures_while_minimized, bool target_can_present,
-                               bool target_in_exclusive_fullscreen);
+                               bool target_in_exclusive_fullscreen, bool target_frames_arrive);
+
+/// How long a window method may be silent while the game is in exclusive
+/// fullscreen before the state says it does not see the game.
+static constexpr uint64_t kFullscreenFrameFreshUs = 2'000'000;
+
+/// True when the active method delivers frames now.
+bool delivers_now(uint64_t last_frame_us, uint64_t step_started_us, uint64_t now_us);
 
 /// True when this method delivers a frame for every change on screen.
 ///
@@ -158,8 +165,20 @@ public:
     bool move_for_test(size_t index, bool keep_old_until_first_frame) {
         return activate(index, "test", keep_old_until_first_frame);
     }
+    /// Tests only. Replaces the OS answers about the game (can it present, is
+    /// it in exclusive fullscreen) and the ladder clock, in microseconds. Call
+    /// before `start()` so the step start uses the same clock; call again to
+    /// move the clock. Any thread.
+    void set_os_for_test(bool target_can_present, bool target_in_exclusive_fullscreen,
+                         uint64_t now_us);
 
 private:
+    // The ladder clock and the OS probes, or the test values when a test set
+    // them (`set_os_for_test`). Any thread.
+    uint64_t now_us() const;
+    bool target_can_present_now() const;
+    bool target_in_exclusive_fullscreen_now() const;
+
     void monitor_thread();
     // The body of monitor_thread, so the thread entry point can contain any
     // exception the capture backends throw.
@@ -229,6 +248,12 @@ private:
     // Tests only (use_steps_for_test).
     StepFactory                      test_factory_;
     uint32_t                         target_fps_ = 60;
+    // Tests only (set_os_for_test). Written on the test thread, read on the
+    // capture thread and the caller of state(). `os_for_test_` is stored last.
+    std::atomic<bool>                os_for_test_{false};
+    std::atomic<bool>                test_can_present_{true};
+    std::atomic<bool>                test_exclusive_{false};
+    std::atomic<uint64_t>            test_now_us_{0};
 
     std::unique_ptr<CaptureSource>   active_;
     // Guards the fields below. Held only for short reads and pointer swaps,
