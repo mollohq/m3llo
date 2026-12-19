@@ -9,6 +9,7 @@
 #include <dxgi.h>
 #include <wrl/client.h>
 #include <shlobj.h>
+#include <algorithm>
 #include <chrono>
 
 using Microsoft::WRL::ComPtr;
@@ -230,7 +231,6 @@ bool should_report_failure(bool target_in_exclusive_fullscreen) {
 CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting_for_the_game,
                                bool captures_while_minimized, bool target_can_present,
                                bool target_in_exclusive_fullscreen, bool target_frames_arrive) {
-    (void)target_frames_arrive;
     if (exhausted) return CaptureState::Failed;
     // No capture has started at all: the game was minimized when the stream
     // began, and nothing can capture a minimized window from outside.
@@ -243,22 +243,24 @@ CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting
     // drawing keeps streaming, and its window state says nothing about what
     // viewers see.
     if (captures_while_minimized) return CaptureState::Capturing;
-    // Exclusive fullscreen owns the scanout: WGC and DXGI cannot see the game,
-    // and whatever the compositor still delivers (desktop, black, a frozen
-    // frame) is not the game. The OS proves the game is drawing, so this is a
-    // failure with proof, and the viewer gets the pause card with the reason.
-    // Windowed and borderless games never report fullscreen here, and the hook
-    // returned above, so neither path regresses.
-    if (target_in_exclusive_fullscreen) return CaptureState::Failed;
+    // Exclusive fullscreen: the OS proves the game is in the foreground and
+    // draws. A method outside the game can still see it: WGC window captured
+    // CS2 there at 57 fps for 65 minutes (CLIPS.md). So the frames decide.
+    // A method that shows only the game window and delivers now sees the
+    // game. Without such frames the viewer sees nothing of a game that draws:
+    // a failure with proof, and the viewer gets the pause card with the
+    // reason. Monitor methods never give that evidence, because their frames
+    // show the monitor. Windowed and borderless games never report fullscreen
+    // here, and the hook returned above, so neither path changes.
+    if (target_in_exclusive_fullscreen && !target_frames_arrive) return CaptureState::Failed;
     if (!target_can_present) return CaptureState::WaitingMinimized;
     return CaptureState::Capturing;
 }
 
 bool delivers_now(uint64_t last_frame_us, uint64_t step_started_us, uint64_t now_us) {
-    (void)last_frame_us;
-    (void)step_started_us;
-    (void)now_us;
-    return true;
+    const uint64_t reference = (std::max)(last_frame_us, step_started_us);
+    if (now_us < reference) return true;
+    return now_us - reference < kFullscreenFrameFreshUs;
 }
 
 bool expects_continuous_frames(LadderStep step) {
@@ -296,7 +298,8 @@ static bool target_can_present(uint32_t pid) {
 
 /// True when the game window is the foreground window and Windows reports an
 /// exclusive-fullscreen Direct3D application. Discord uses the same query to
-/// detect exclusive fullscreen, which no screen-level capture method can see.
+/// detect exclusive fullscreen. It proves that the game draws, not what a
+/// capture method sees: the frames tell that (`ladder::capture_state_for`).
 static bool process_in_exclusive_fullscreen(uint32_t pid) {
     QUERY_USER_NOTIFICATION_STATE state{};
     if (FAILED(SHQueryUserNotificationState(&state))) return false;
@@ -437,6 +440,9 @@ CaptureSource::FrameCallback ProcessCapture::delivery_for(uint64_t token) {
         std::lock_guard<std::mutex> lock(deliver_mutex_);
         if (token != active_token_) return;
         step_frames_.fetch_add(1, std::memory_order_relaxed);
+        // state() reads it: in exclusive fullscreen, fresh frames of the game
+        // window are the evidence that the method sees the game.
+        last_frame_us_.store(now_us(), std::memory_order_relaxed);
         if (exhausted_.load(std::memory_order_relaxed)) {
             exhausted_.store(false, std::memory_order_relaxed);
             MELLO_LOG_INFO(TAG, "ladder: frames arrived for pid=%u, capture recovered", pid_);
@@ -551,6 +557,7 @@ bool ProcessCapture::activate(size_t index, const char* reason,
         active_token_ = token;
         active_shows_target_.store(step_shows_only_target(step), std::memory_order_release);
         step_frames_.store(0, std::memory_order_relaxed);
+        last_frame_us_.store(0, std::memory_order_relaxed);
     }
     swap_occurred_.store(true, std::memory_order_release);
     MELLO_LOG_WARN(TAG, "ladder: pid=%u %s -> %s (%s)", pid_, old_name.c_str(),
@@ -633,7 +640,7 @@ void ProcessCapture::advance(const char* reason) {
                 pid_, active_ ? active_->backend_name() : "none",
                 poisoned
                     ? ". The capture device is stuck in the display driver; restart the stream."
-                    : ". The game is in exclusive fullscreen, which no screen capture method can see.");
+                    : ". The game is in exclusive fullscreen and no capture method delivers it.");
         } else {
             MELLO_LOG_WARN(TAG,
                 "ladder: no method delivered for pid=%u and the game is not in exclusive "
@@ -746,6 +753,7 @@ bool ProcessCapture::start(uint32_t target_fps, FrameCallback callback) {
             active_shows_target_.store(step_shows_only_target(ladder_[step_index_]),
                                        std::memory_order_release);
         }
+        last_frame_us_.store(0, std::memory_order_relaxed);
     }
     {
         std::lock_guard<std::mutex> lock(swap_mutex_);
@@ -1013,6 +1021,7 @@ CaptureState ProcessCapture::state() const {
     bool deferred = false;
     bool waiting_for_the_game = false;
     bool captures_while_minimized = false;
+    uint64_t step_started = 0;
     {
         std::lock_guard<std::mutex> lock(swap_mutex_);
         deferred = deferred_hwnd_ != nullptr;
@@ -1020,12 +1029,18 @@ CaptureState ProcessCapture::state() const {
             waiting_for_the_game = active_->waiting_for_the_game();
             captures_while_minimized = active_->captures_while_minimized();
         }
+        step_started = step_started_us_;
     }
+    // Frames are evidence of the game only from a method that shows only the
+    // game window. A monitor method delivers the desktop as readily.
+    const bool target_frames_arrive =
+        active_shows_target_.load(std::memory_order_acquire) &&
+        ladder::delivers_now(last_frame_us_.load(std::memory_order_relaxed), step_started,
+                             now_us());
     return ladder::capture_state_for(exhausted_.load(std::memory_order_relaxed), deferred,
                                      waiting_for_the_game, captures_while_minimized,
                                      target_can_present_now(),
-                                     target_in_exclusive_fullscreen_now(),
-                                     /*target_frames_arrive=*/false);
+                                     target_in_exclusive_fullscreen_now(), target_frames_arrive);
 }
 
 // --- Choosing what to capture ---
