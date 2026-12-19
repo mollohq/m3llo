@@ -2,10 +2,12 @@
 // The camera on Windows: Media Foundation, a source reader in asynchronous
 // mode.
 //
-// Format. The reader is asked for the camera's own uncompressed format
-// (NV12, then YUY2) at 540 lines or less and about 30 frames per second,
-// and gives NV12. Many webcams give only MJPEG at their larger sizes; that
-// costs a decode on the CPU, so it is the last choice.
+// Format. The reader is asked for an NV12 format, then YUY2, at 540 lines
+// or less and about 30 frames per second, and gives NV12. Windows lists the
+// MJPEG formats of a camera as NV12 too and decodes them in its camera
+// service, not in this process: such a format counts as NV12 here. MJPEG
+// itself costs a decode on the CPU in this process, so it is the last
+// choice.
 //
 // Threads.
 //  - A control thread of the source does every Media Foundation call that
