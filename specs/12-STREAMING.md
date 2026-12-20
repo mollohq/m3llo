@@ -691,6 +691,18 @@ The sink exposes `native_rtp_telemetry()`, `poll_video_feedback()` (PLI/REMB), a
 
 When the RTP video track or control channel closes, send attempts return errors that flow through `video_send_fail_total` telemetry counters.
 
+**Host control through the SFU.** The host sends its state messages on the `control` channel (`SfuSink::send_control`): pause (section 9), idle (section 12), rung (section 8) and cursor (section 10).
+
+| Step | Behaviour |
+|---|---|
+| Live | The SFU sends each binary message of the host to every viewer. |
+| Late viewer | The SFU keeps the last message of each kind. It sends them when the control channel of a viewer opens. |
+| Host resend | The host sends its state again on `member_joined`. That event comes before the control channel of the viewer is open, so the viewer gets the copy of the SFU. |
+| Order | Pause v1, pause v2, rung, idle, cursor shape, cursor. |
+| Limits | The SFU drops a host message over 65552 bytes (the largest cursor message). It drops a message for a viewer whose send buffer is full. |
+
+An SFU without this fan-out drops the messages of the host. Its viewers get no pause card, no idle flag, no rung label and no pointer, and they see the last frame when the host pauses. The contract is in the SFU spec (01-SFU.md, stream host control fan-out).
+
 Stream peers use active ICE-TCP like voice peers: a network that blocks UDP can reach the SFU's passive ICE-TCP port. Stream peers also get the same STUN and TURN servers as the voice peer (`get_ice_servers`, `create_stream_peer`'s `ice_servers`); the probe tools pass none. Spec 10 section 7.6 lists the libjuice limits of that path.
 
 ### 6.2.1 Stream membership
