@@ -375,6 +375,7 @@ if(WIN32)
         src/video/video_pipeline.cpp
         src/video/video_viewer.cpp
         src/video/capture_dxgi.cpp
+        src/video/device_frame_bridge.cpp
         src/video/capture_wgc.cpp
         src/video/capture_manager.cpp
         src/video/capture_process.cpp
