@@ -69,7 +69,7 @@ target_compile_definitions(mello_tests PRIVATE
     MELLO_VOICE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/voice"
     # A short H.264 stream for the game clip mux tests (test_replay_mux.cpp).
     MELLO_REPLAY_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/replay"
-    # H.264 streams for the Media Foundation decoder tests (test_windows_decoders.cpp).
+    # H.264 streams for the Media Foundation decoder tests (test_windows_decoders.cpp test_device_frame_bridge.cpp).
     MELLO_VIDEO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/video"
     # The notification sounds that the client embeds (test_ui_sound_mixer.cpp).
     MELLO_SOUNDS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../mello-core/assets/sounds"
@@ -204,7 +204,7 @@ if(APPLE AND NOT IOS)
 endif()
 if(WIN32 AND NOT IOS)
     target_sources(mello_tests PRIVATE test_capture_reference.cpp test_capture_manager.cpp
-                                       test_windows_decoders.cpp)
+                                       test_windows_decoders.cpp test_device_frame_bridge.cpp)
     set(_oh264_dll "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/openh264/openh264-2.6.0-win64.dll")
     if(EXISTS "${_oh264_dll}")
         add_custom_command(TARGET mello_tests POST_BUILD

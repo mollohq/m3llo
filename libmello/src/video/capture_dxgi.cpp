@@ -15,8 +15,13 @@ static constexpr const char* TAG = "video/capture";
 bool DxgiCapture::initialize(const GraphicsDevice& device, const CaptureSourceDesc& desc) {
     assert(desc.mode == CaptureMode::Monitor);
 
-    device_ = device.d3d11();
-    device_->GetImmediateContext(&context_);
+    // The duplication runs on a device of its own. AcquireNextFrame holds the
+    // lock of its device for the whole wait; on the pipeline's device that made
+    // the encoder wait for the capture (12-STREAMING.md 3.1).
+    if (!bridge_.initialize(device.d3d11())) {
+        return false;
+    }
+    device_ = bridge_.source_device();
     monitor_index_ = desc.monitor_index;
 
     if (!recreate_duplication()) {
@@ -139,6 +144,10 @@ bool DxgiCapture::get_cursor(CursorData& out) {
 static constexpr auto kAccessLostRetryDelay = std::chrono::milliseconds(250);
 // ~10s of retries at the delay above before declaring the output unusable.
 static constexpr int kMaxRebuildAttempts = 40;
+// Accepted frames in a row that did not reach the pipeline's device (about 2 s
+// at 60 fps) before the capture gives up. A stream of nothing with no error
+// is worse than a capture that reports it failed.
+static constexpr int kMaxBridgeFailures = 120;
 
 void DxgiCapture::capture_thread() {
     using clock = std::chrono::steady_clock;
@@ -154,6 +163,7 @@ void DxgiCapture::capture_thread() {
     } exit_signal{exited_};
 
     int  rebuild_failures = 0;
+    int  bridge_failures = 0;
 
     UINT timeout_ms = std::max(1000u / target_fps_ * 2, 34u);
 
@@ -277,7 +287,28 @@ void DxgiCapture::capture_thread() {
 
         ComPtr<ID3D11Texture2D> texture;
         hr = resource.As(&texture);
-        if (SUCCEEDED(hr) && delay_hist_) {
+        // The picture goes to the pipeline's device as one copy. The copy is
+        // queued on this device before the frame goes back, so the frame is
+        // not held while the consumers work.
+        ID3D11Texture2D* const delivered = SUCCEEDED(hr) ? bridge_.publish(texture.Get()) : nullptr;
+        texture.Reset();
+        resource.Reset();
+        duplication_->ReleaseFrame();
+
+        if (!delivered) {
+            if (++bridge_failures > kMaxBridgeFailures) {
+                MELLO_LOG_ERROR(TAG,
+                    "%d frames in a row did not reach the pipeline's device, giving up on monitor %u",
+                    bridge_failures, monitor_index_);
+                failed_ = true;
+                running_ = false;
+                break;
+            }
+            continue;
+        }
+        bridge_failures = 0;
+
+        if (delay_hist_) {
             // LastPresentTime is the QPC time of the present that produced
             // this desktop image.
             LARGE_INTEGER qpc{}, freq{};
@@ -287,12 +318,11 @@ void DxgiCapture::capture_thread() {
                 delay_hist_->record_ms(ms);
             }
         }
-        if (SUCCEEDED(hr) && callback_) {
-            callback_(texture.Get(), now);
+        if (callback_) {
+            callback_(delivered, now);
             ++frame_count;
         }
-
-        duplication_->ReleaseFrame();
+        bridge_.release();
 
         // Periodic capture-rate diagnostic
         auto stat_elapsed = std::chrono::duration_cast<std::chrono::seconds>(now_tp - stat_start);
