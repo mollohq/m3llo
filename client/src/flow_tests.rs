@@ -10546,6 +10546,7 @@ mod name_limits;
 mod push_prefs;
 mod quests;
 mod sealed;
+mod small_window;
 mod testers;
 mod you_strip;
 mod zones;
@@ -11088,6 +11089,12 @@ fn a_sound_group_that_is_off_is_silent() {
 fn the_chat_sound_switch_saves_and_silences_chat() {
     let mut h = Harness::new();
     logged_in_app(&mut h);
+    // A window that shows the dialog at its full height. In the minimum
+    // window the output volume row, which aims the wheel below, is under
+    // the fold of the tab.
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(1440, 900));
     h.app().set_settings_open(true);
     h.pump();
     h.click_label("AUDIO & VIDEO");

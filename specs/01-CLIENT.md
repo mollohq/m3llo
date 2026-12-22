@@ -479,8 +479,10 @@ The web lounge copies the invite link to the clipboard on a download, and the fi
 
 | Behavior | Implementation |
 |----------|----------------|
-| Minimum size | 1024 x 768 |
-| Default size | 1280 x 800 |
+| Minimum size | 1024 x 600. It fits a 1280 x 720 screen with its taskbar and the title bar. Every screen and dialog shows its buttons at this size (`client/src/flow_tests/small_window.rs`) |
+| Default size | 1440 x 900 |
+| First window | It is never larger than the screen. A window that does not fit the work area opens maximized. A window that fits and is partly outside moves inside (`client/src/window_fit.rs`) |
+| Short window | Onboarding step 2 and the new-crew dialog give up spacing as the window gets shorter. A dialog is never taller than the window: its content scrolls |
 | Resizable | Yes |
 | System tray | Yes (minimize to tray) |
 | Close button | Minimize to tray (configurable) |

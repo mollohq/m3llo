@@ -1,4 +1,4 @@
-import { Theme, MelloTextInput } from "../theme.slint";
+import { Theme, MelloTextInput, MelloScrollArea } from "../theme.slint";
 import { CutButtonShape, CutButton } from "../components/cut.slint";
 
 component InputField inherits Rectangle {
@@ -169,267 +169,293 @@ export component SignInPanel inherits Rectangle {
 
     background: Theme.bg-app;
 
-    VerticalLayout {
-        padding-top: 80px;
-        padding-left: 120px;
-        padding-right: 120px;
-        padding-bottom: 40px;
-        spacing: 0px;
+    // The margins and the gaps give up height in a short window, so the
+    // email form shows SIGN IN in the window of a 720px screen (#307). What
+    // still does not fit scrolls: the row that a missing account adds.
+    MelloScrollArea {
+        width: parent.width;
+        height: parent.height;
+        content-height: max(root.height, column.min-height);
 
-        // Back link
-        HorizontalLayout {
-            alignment: start;
-            height: 32px;
+        column := VerticalLayout {
+            width: parent.width;
+            padding-left: 120px;
+            padding-right: 120px;
+            spacing: 0px;
 
+            // Top margin
             Rectangle {
-                width: back-text.preferred-width + 16px;
+                min-height: 24px;
+                preferred-height: 80px;
+                max-height: 80px;
+            }
+
+            // Back link
+            HorizontalLayout {
+                alignment: start;
                 height: 32px;
 
-                back-text := Text {
-                    letter-spacing: Theme.track-label;
-                    font-weight: Theme.weight-label;
-                    text: @tr("Back");
-                    font-family: Theme.font-label;
-                    font-size: 13px;
-                    color: back-touch.has-hover ? Theme.text-secondary : Theme.text-tertiary;
-                    vertical-alignment: center;
-                }
-
-                back-touch := TouchArea {
-                    accessible-role: button;
-                    accessible-label: @tr("Back");
-                    clicked => {
-                        root.back();
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            height: 32px;
-        }
-
-        // Header
-        VerticalLayout {
-            spacing: 8px;
-
-            Text {
-                font-family: Theme.font-display;
-                text: @tr("Sign In");
-                font-size: 48px;
-                font-weight: Theme.weight-display;
-                color: Theme.text-primary;
-                letter-spacing: -1.5px;
-                horizontal-alignment: left;
-            }
-
-            Text {
-                letter-spacing: Theme.track-label;
-                font-weight: Theme.weight-label;
-                text: @tr("Sign in with an existing account.");
-                font-size: 14px;
-                color: Theme.text-secondary;
-                font-family: Theme.font-label;
-                horizontal-alignment: left;
-            }
-        }
-
-        Rectangle {
-            height: 48px;
-        }
-
-        // Auth grid (matches step 3 layout)
-        HorizontalLayout {
-            alignment: center;
-
-            VerticalLayout {
-                width: 576px;
-                spacing: 16px;
-
-                // Row 1: Steam | Twitch
-                HorizontalLayout {
-                    spacing: 16px;
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: "Steam"; // i18n: none (brand name)
-                        icon: @image-url("../icons/brands/steam.svg");
-                        has-icon: true;
-                        clicked => { root.signin-steam(); }
-                    }
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: "Twitch"; // i18n: none (brand name)
-                        icon: @image-url("../icons/brands/twitch.svg");
-                        has-icon: true;
-                        clicked => { root.signin-twitch(); }
-                    }
-                }
-
-                // Row 2: Google | Apple
-                HorizontalLayout {
-                    spacing: 16px;
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: "Google"; // i18n: none (brand name)
-                        icon: @image-url("../icons/brands/google.svg");
-                        has-icon: true;
-                        clicked => { root.signin-google(); }
-                    }
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: "Apple"; // i18n: none (brand name)
-                        icon: @image-url("../icons/brands/apple.svg");
-                        has-icon: true;
-                        clicked => { root.signin-apple(); }
-                    }
-                }
-
-                // Row 3: Discord | Email+password (toggles form)
-                HorizontalLayout {
-                    spacing: 16px;
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: "Discord"; // i18n: none (brand name)
-                        icon: @image-url("../icons/brands/discord.svg");
-                        has-icon: true;
-                        clicked => { root.signin-discord(); }
-                    }
-
-                    AuthButton {
-                        horizontal-stretch: 1;
-                        label: @tr("Email + password");
-                        icon: @image-url("../icons/mail.svg");
-                        has-icon: true;
-                        clicked => { show-email-form = true; }
-                    }
-                }
-
-                // Divider + email form (only when toggled)
-                if show-email-form: HorizontalLayout {
+                Rectangle {
+                    width: back-text.preferred-width + 16px;
                     height: 32px;
-                    spacing: 16px;
-                    alignment: center;
 
-                    Rectangle {
-                        vertical-stretch: 0;
-                        height: 1px;
-                        horizontal-stretch: 1;
-                        background: Theme.graphic-light;
-                        y: parent.height / 2;
-                    }
-
-                    Text {
+                    back-text := Text {
                         letter-spacing: Theme.track-label;
                         font-weight: Theme.weight-label;
-                        text: @tr("or");
+                        text: @tr("Back");
                         font-family: Theme.font-label;
-                        font-size: 12px;
-                        color: Theme.text-tertiary;
+                        font-size: 13px;
+                        color: back-touch.has-hover ? Theme.text-secondary : Theme.text-tertiary;
                         vertical-alignment: center;
                     }
 
-                    Rectangle {
-                        vertical-stretch: 0;
-                        height: 1px;
-                        horizontal-stretch: 1;
-                        background: Theme.graphic-light;
-                        y: parent.height / 2;
+                    back-touch := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("Back");
+                        clicked => {
+                            root.back();
+                        }
                     }
                 }
+            }
 
-                if show-email-form: InputField {
-                    text <=> root.si-email;
-                    placeholder: @tr("Email");
-                }
+            Rectangle {
+                min-height: 12px;
+                preferred-height: 32px;
+                max-height: 32px;
+            }
 
-                if show-email-form: InputField {
-                    text <=> root.si-password;
-                    placeholder: @tr("Password");
-                    is-password: true;
-                }
+            // Header
+            VerticalLayout {
+                spacing: 8px;
 
-                if show-email-form: AccentButton {
-                    label: loading ? @tr("SIGNING IN…") : @tr("SIGN IN");
-                    enabled: !loading;
-                    clicked => {
-                        root.signin-email(root.si-email, root.si-password);
-                    }
-                }
-
-                // A failed sign-in, by email or by a provider. Outside the
-                // email form, so a provider failure shows too.
-                if error != "" && !account-missing: Text {
-                    font-weight: Theme.weight-display;
+                Text {
                     font-family: Theme.font-display;
-                    text: error;
-                    color: Theme.accent;
-                    font-size: 13px;
+                    text: @tr("Sign In");
+                    font-size: 48px;
+                    font-weight: Theme.weight-display;
+                    color: Theme.text-primary;
+                    letter-spacing: -1.5px;
+                    horizontal-alignment: left;
                 }
 
-                if account-missing: HorizontalLayout {
+                Text {
+                    letter-spacing: Theme.track-label;
+                    font-weight: Theme.weight-label;
+                    text: @tr("Sign in with an existing account.");
+                    font-size: 14px;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-label;
+                    horizontal-alignment: left;
+                }
+            }
+
+            Rectangle {
+                min-height: 20px;
+                preferred-height: 48px;
+                max-height: 48px;
+            }
+
+            // Auth grid (matches step 3 layout)
+            HorizontalLayout {
+                alignment: center;
+
+                VerticalLayout {
+                    width: 576px;
                     spacing: 16px;
-                    cross-axis-alignment: center;
 
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 4px;
+                    // Row 1: Steam | Twitch
+                    HorizontalLayout {
+                        spacing: 16px;
 
-                        Text {
-                            font-weight: Theme.weight-display;
-                            font-family: Theme.font-display;
-                            text: error;
-                            color: Theme.accent;
-                            font-size: 15px;
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: "Steam"; // i18n: none (brand name)
+                            icon: @image-url("../icons/brands/steam.svg");
+                            has-icon: true;
+                            clicked => { root.signin-steam(); }
+                        }
+
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: "Twitch"; // i18n: none (brand name)
+                            icon: @image-url("../icons/brands/twitch.svg");
+                            has-icon: true;
+                            clicked => { root.signin-twitch(); }
+                        }
+                    }
+
+                    // Row 2: Google | Apple
+                    HorizontalLayout {
+                        spacing: 16px;
+
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: "Google"; // i18n: none (brand name)
+                            icon: @image-url("../icons/brands/google.svg");
+                            has-icon: true;
+                            clicked => { root.signin-google(); }
+                        }
+
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: "Apple"; // i18n: none (brand name)
+                            icon: @image-url("../icons/brands/apple.svg");
+                            has-icon: true;
+                            clicked => { root.signin-apple(); }
+                        }
+                    }
+
+                    // Row 3: Discord | Email+password (toggles form)
+                    HorizontalLayout {
+                        spacing: 16px;
+
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: "Discord"; // i18n: none (brand name)
+                            icon: @image-url("../icons/brands/discord.svg");
+                            has-icon: true;
+                            clicked => { root.signin-discord(); }
+                        }
+
+                        AuthButton {
+                            horizontal-stretch: 1;
+                            label: @tr("Email + password");
+                            icon: @image-url("../icons/mail.svg");
+                            has-icon: true;
+                            clicked => { show-email-form = true; }
+                        }
+                    }
+
+                    // Divider + email form (only when toggled)
+                    if show-email-form: HorizontalLayout {
+                        height: 32px;
+                        spacing: 16px;
+                        alignment: center;
+
+                        Rectangle {
+                            vertical-stretch: 0;
+                            height: 1px;
+                            horizontal-stretch: 1;
+                            background: Theme.graphic-light;
+                            y: parent.height / 2;
                         }
 
                         Text {
                             letter-spacing: Theme.track-label;
                             font-weight: Theme.weight-label;
+                            text: @tr("or");
                             font-family: Theme.font-label;
-                            text: @tr("Start as a new player to make one.");
-                            color: Theme.text-secondary;
-                            font-size: 13px;
-                        }
-                    }
-
-                    CutButton {
-                        horizontal-stretch: 0;
-                        width: new-player-text.preferred-width + 40px;
-                        height: 44px;
-                        outlined: true;
-                        line-color: new-player-touch.has-hover ? Theme.action : Theme.action-line;
-                        surface-color: Theme.bg-app;
-
-                        new-player-text := Text {
-                            letter-spacing: Theme.track-label;
-                            font-weight: 600;
-                            font-family: Theme.font-label;
-                            text: @tr("Start as a new player");
-                            color: Theme.action;
-                            font-size: 13px;
-                            horizontal-alignment: center;
+                            font-size: 12px;
+                            color: Theme.text-tertiary;
                             vertical-alignment: center;
                         }
 
-                        new-player-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("Start as a new player");
-                            clicked => {
-                                root.start-new-player();
+                        Rectangle {
+                            vertical-stretch: 0;
+                            height: 1px;
+                            horizontal-stretch: 1;
+                            background: Theme.graphic-light;
+                            y: parent.height / 2;
+                        }
+                    }
+
+                    if show-email-form: InputField {
+                        text <=> root.si-email;
+                        placeholder: @tr("Email");
+                    }
+
+                    if show-email-form: InputField {
+                        text <=> root.si-password;
+                        placeholder: @tr("Password");
+                        is-password: true;
+                    }
+
+                    if show-email-form: AccentButton {
+                        label: loading ? @tr("SIGNING IN…") : @tr("SIGN IN");
+                        enabled: !loading;
+                        clicked => {
+                            root.signin-email(root.si-email, root.si-password);
+                        }
+                    }
+
+                    // A failed sign-in, by email or by a provider. Outside the
+                    // email form, so a provider failure shows too.
+                    if error != "" && !account-missing: Text {
+                        font-weight: Theme.weight-display;
+                        font-family: Theme.font-display;
+                        text: error;
+                        color: Theme.accent;
+                        font-size: 13px;
+                    }
+
+                    if account-missing: HorizontalLayout {
+                        spacing: 16px;
+                        cross-axis-alignment: center;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+
+                            Text {
+                                font-weight: Theme.weight-display;
+                                font-family: Theme.font-display;
+                                text: error;
+                                color: Theme.accent;
+                                font-size: 15px;
+                            }
+
+                            Text {
+                                letter-spacing: Theme.track-label;
+                                font-weight: Theme.weight-label;
+                                font-family: Theme.font-label;
+                                text: @tr("Start as a new player to make one.");
+                                color: Theme.text-secondary;
+                                font-size: 13px;
+                            }
+                        }
+
+                        CutButton {
+                            horizontal-stretch: 0;
+                            width: new-player-text.preferred-width + 40px;
+                            height: 44px;
+                            outlined: true;
+                            line-color: new-player-touch.has-hover ? Theme.action : Theme.action-line;
+                            surface-color: Theme.bg-app;
+
+                            new-player-text := Text {
+                                letter-spacing: Theme.track-label;
+                                font-weight: 600;
+                                font-family: Theme.font-label;
+                                text: @tr("Start as a new player");
+                                color: Theme.action;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            new-player-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: @tr("Start as a new player");
+                                clicked => {
+                                    root.start-new-player();
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Rectangle {
-            vertical-stretch: 1;
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            // Bottom margin
+            Rectangle {
+                min-height: 20px;
+                preferred-height: 40px;
+                max-height: 40px;
+            }
         }
     }
 
