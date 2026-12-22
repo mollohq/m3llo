@@ -316,6 +316,17 @@ if(WIN32)
     add_executable(mello_tone_player tone_player.cpp)
     target_compile_definitions(mello_tone_player PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_libraries(mello_tone_player PRIVATE ole32)
+
+    # Whole-screen capture against the encoder (12-STREAMING.md 3.1): a manual
+    # probe that needs a session with a monitor. Not a test; ctest does not
+    # run it.
+    add_executable(mello_screen_capture_wait_probe screen_capture_wait_probe.cpp)
+    target_include_directories(mello_screen_capture_wait_probe PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
+    )
+    target_compile_definitions(mello_screen_capture_wait_probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(mello_screen_capture_wait_probe PRIVATE mello d3d11 dxgi user32 gdi32)
 endif()
 
 # Game clips on macOS (CLIPS.md 15.12a): which capture gives the
