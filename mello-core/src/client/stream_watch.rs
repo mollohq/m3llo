@@ -22,7 +22,6 @@
 //! takes the video from the new peer. `session_ended` or 30 s without a
 //! frame ends the watch with a message.
 
-use std::ptr::NonNull;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -34,17 +33,16 @@ use crate::nakama::WatchStreamResponse;
 use crate::stream::config::Codec;
 use crate::stream::congestion::ViewerCongestionController;
 use crate::stream::StreamMembers;
-use crate::transport::sfu_connection::{MemberInfo, SfuEvent, StreamPeerRole};
+use crate::transport::sfu_connection::{MemberInfo, SfuEvent};
 use crate::transport::SfuConnection;
 
 use super::stream_ffi::{
-    attach_viewer_peer, on_viewer_native_frame, register_pause_callback, unregister_pause_callback,
-    FrameCallbackData, PauseSlot, ViewerState,
+    attach_viewer_peer, on_viewer_native_frame, FrameCallbackData, PauseSlot, ViewerState,
 };
 use super::stream_host_start::refresh_grant;
 use super::stream_link::{LinkAction, LinkObservation, StreamLink, LINK_PING_EVERY_TICKS};
 use super::streaming::{
-    join_stream_session, leave_sfu_bounded, RpcFuture, StreamGrant, StreamTaskMsg,
+    join_stream_session, leave_sfu_bounded, RpcFuture, StreamGrant, StreamJoinRole, StreamTaskMsg,
 };
 use super::FRAME_STATE_PRESENTED;
 
@@ -86,6 +84,8 @@ pub(super) struct WatchJoin {
     pub decoder_ms: Option<u128>,
     pub sfu: Option<(SfuConnection, Vec<MemberInfo>, WatchStreamResponse)>,
     pub sfu_ms: Option<u128>,
+    /// The host's control messages, from the open of the control channel.
+    pub pause_slot: Arc<PauseSlot>,
 }
 
 /// The viewer's link to the SFU after the join.
@@ -291,6 +291,9 @@ impl super::Client {
         let limits = self.stream_join_limits;
         let ice = self.ice_servers.clone();
         let session = session_id.to_string();
+        // A new slot per watch: nothing of an earlier stream is in it.
+        let pause_slot = Arc::new(PauseSlot::new());
+        let role = StreamJoinRole::Viewer(Arc::clone(&pause_slot));
         let task = tokio::spawn(async move {
             let result = async {
                 let body = match tokio::time::timeout(WATCH_RPC_LIMIT, rpc).await {
@@ -309,7 +312,7 @@ impl super::Client {
                     resp.sfu_endpoint.clone().unwrap_or_default(),
                     resp.sfu_token.clone().unwrap_or_default(),
                     session,
-                    StreamPeerRole::Viewer,
+                    role,
                     ctx_addr,
                     ice,
                     limits,
@@ -333,6 +336,7 @@ impl super::Client {
             decoder_ms: None,
             sfu: None,
             sfu_ms: None,
+            pause_slot,
         });
     }
 
@@ -485,16 +489,17 @@ impl super::Client {
         let conn = Arc::new(conn);
         let members = StreamMembers::from_joined(&members);
 
-        // Pause state arrives on the reliable control channel.
-        let pause_slot = Arc::new(PauseSlot::new());
-        let mut pause_cb_data: *mut std::ffi::c_void = std::ptr::null_mut();
-        let mut pause_cb_peer: *mut mello_sys::MelloPeerConnection = std::ptr::null_mut();
+        // The slot has the host's state since the control channel opened.
+        let pause_slot = join.pause_slot;
+        pause_slot.go_live();
+        log::info!(
+            "Stream watch: host state at the attach: paused={} reason={} idle={}",
+            pause_slot.is_paused(),
+            pause_slot.reason().as_str(),
+            pause_slot.is_host_idle()
+        );
         match conn.peer_nonnull() {
             Ok(peer) => {
-                pause_cb_peer = peer.as_ptr();
-                // SAFETY: the peer lives as long as `conn`, which the
-                // ViewerState keeps past the unregister in its drop.
-                pause_cb_data = unsafe { register_pause_callback(peer, &pause_slot) };
                 // SAFETY: `viewer` is live; libmello holds the peer weakly.
                 if !unsafe { attach_viewer_peer(viewer, peer) } {
                     log::error!("SFU viewer: libmello refused the viewer peer");
@@ -555,8 +560,6 @@ impl super::Client {
             pause_slot,
             last_reported_paused: false,
             last_reported_pause_reason: String::new(),
-            _pause_cb_data: pause_cb_data,
-            pause_cb_peer,
             frames_presented: 0,
             stream_tick_count: 0,
             congestion: ViewerCongestionController::new(receive_bitrate_kbps, Codec::H264),
@@ -722,6 +725,15 @@ impl super::Client {
     }
 
     fn start_viewer_rejoin(&mut self) {
+        // The same stream: the new peer writes to the slot of this watch.
+        let Some(pause_slot) = self
+            .viewer_state
+            .as_ref()
+            .map(|vs| Arc::clone(&vs.pause_slot))
+        else {
+            log::warn!("Stream viewer rejoin without a viewer, ignored");
+            return;
+        };
         let ctx = self.voice.mello_ctx() as usize;
         let ice = self.ice_servers.clone();
         let limits = self.stream_join_limits.for_rejoin();
@@ -766,7 +778,7 @@ impl super::Client {
                     grant.endpoint.clone(),
                     grant.token.clone(),
                     session_id,
-                    StreamPeerRole::Viewer,
+                    StreamJoinRole::Viewer(pause_slot),
                     ctx,
                     ice,
                     limits,
@@ -821,8 +833,7 @@ impl super::Client {
             return;
         };
         let conn = Arc::new(conn);
-        // SAFETY: the old connection is still in `vs`, so its peer is alive
-        // for the unregister; the viewer is live for the attach.
+        // SAFETY: the viewer is live for the attach.
         unsafe { move_viewer_to_connection(vs, &conn) };
         let old = vs.sfu_connection.replace(conn);
         // No leave on the old connection: the SFU replaced this user's old
@@ -921,24 +932,17 @@ impl super::Client {
     }
 }
 
-/// Move the viewer's pause callback and libmello's video source to `conn`.
+/// Move libmello's video source to `conn` and stop the control messages of
+/// the old connection. `conn` writes to the slot since its join.
 ///
 /// # Safety
-/// `vs.sfu_connection` (the old connection) must still hold its peer, and
 /// `vs.viewer` must be live.
 unsafe fn move_viewer_to_connection(vs: &mut ViewerState, conn: &Arc<SfuConnection>) {
-    if !vs._pause_cb_data.is_null() {
-        match NonNull::new(vs.pause_cb_peer) {
-            Some(peer) => unregister_pause_callback(peer, vs._pause_cb_data),
-            None => drop(Arc::from_raw(vs._pause_cb_data as *const PauseSlot)),
-        }
-        vs._pause_cb_data = std::ptr::null_mut();
-        vs.pause_cb_peer = std::ptr::null_mut();
+    if let Some(old) = &vs.sfu_connection {
+        old.stop_data_callback();
     }
     match conn.peer_nonnull() {
         Ok(peer) => {
-            vs.pause_cb_peer = peer.as_ptr();
-            vs._pause_cb_data = register_pause_callback(peer, &vs.pause_slot);
             if let Some(viewer) = vs.viewer {
                 if !attach_viewer_peer(viewer, peer) {
                     log::error!("SFU viewer: libmello refused the new viewer peer");

@@ -18,11 +18,13 @@ use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio_tungstenite::tungstenite::Message;
 
-use super::stream_ffi::FrameCallbackData;
+use super::stream_ffi::{FrameCallbackData, PauseSlot};
 use super::stream_host_start::{HostLinkState, HostMsg};
 use super::stream_link::StreamLink;
 use super::stream_watch::ViewerMsg;
-use super::streaming::{join_stream_session, StreamGrant, StreamJoinLimits, StreamTaskMsg};
+use super::streaming::{
+    join_stream_session, StreamGrant, StreamJoinLimits, StreamJoinRole, StreamTaskMsg,
+};
 use super::Client;
 use crate::command::Command;
 use crate::config::Config;
@@ -31,7 +33,7 @@ use crate::stream::controller::Rung;
 use crate::stream::manager::StreamSession;
 use crate::stream::sink_sfu::SfuSink;
 use crate::stream::{cursor, viewer_format};
-use crate::transport::sfu_connection::{SfuEvent, StreamPeerRole};
+use crate::transport::sfu_connection::SfuEvent;
 use crate::voice::VoiceManager;
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -247,6 +249,9 @@ struct MediaStreamSfu {
     /// opens, as mello-sfu sends it. A pong follows on the same ordered
     /// channel: a client that has the pong has the whole state.
     replay: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// Offers received, and whether they get no answer.
+    offers: Arc<std::sync::atomic::AtomicUsize>,
+    ignore_offers: Arc<AtomicBool>,
 }
 
 impl MediaStreamSfu {
@@ -278,6 +283,8 @@ async fn media_stream_sfu() -> MediaStreamSfu {
         drop_all: Arc::new(tokio::sync::Notify::new()),
         leaves: Arc::default(),
         replay: Arc::default(),
+        offers: Arc::default(),
+        ignore_offers: Arc::default(),
     };
     let shared = sfu.clone();
     tokio::spawn(async move {
@@ -341,6 +348,10 @@ async fn serve_stream_connection(socket: tokio::net::TcpStream, sfu: MediaStream
                         }))).await;
                     }
                     Some("offer") => {
+                        sfu.offers.fetch_add(1, Ordering::AcqRel);
+                        if sfu.ignore_offers.load(Ordering::Acquire) {
+                            continue;
+                        }
                         let offer = v["data"]["sdp"].as_str().unwrap_or("").to_string();
                         // The other role answers: a host's offer gets a viewer peer.
                         let host_offer = sfu.joins.lock().expect("joins").last().is_some_and(|j| j.1 == "host");
@@ -469,7 +480,7 @@ async fn live_host(client: &mut Client, sfu: &MediaStreamSfu) -> Arc<SfuSink> {
         sfu.endpoint.clone(),
         "token".into(),
         SESSION.into(),
-        StreamPeerRole::Host,
+        StreamJoinRole::Host,
         0,
         Vec::new(),
         limits(),
@@ -608,7 +619,7 @@ async fn the_stream_goes_live_when_the_capture_and_the_track_are_up() {
         sfu.endpoint.clone(),
         "token".into(),
         SESSION.into(),
-        StreamPeerRole::Host,
+        StreamJoinRole::Host,
         0,
         Vec::new(),
         limits(),
@@ -1287,4 +1298,86 @@ fn the_state_of_a_cancelled_watch_does_not_reach_the_next_one() {
         assert_no_host_state(&client);
         assert!(pause_events(&events).is_empty());
     });
+}
+
+fn viewer_join(
+    sfu: &MediaStreamSfu,
+    slot: &Arc<PauseSlot>,
+    session: Duration,
+) -> impl std::future::Future<Output = Result<crate::transport::SfuConnection, String>> {
+    let join = join_stream_session(
+        sfu.endpoint.clone(),
+        "token".into(),
+        SESSION.into(),
+        StreamJoinRole::Viewer(Arc::clone(slot)),
+        0,
+        Vec::new(),
+        StreamJoinLimits {
+            connect: Duration::from_secs(5),
+            session,
+        },
+    );
+    async move { join.await.map(|(conn, _)| conn) }
+}
+
+/// Wait until the fake SFU has an offer: the peer is made and the callback
+/// is on it.
+async fn wait_for_offer(sfu: &MediaStreamSfu) {
+    let deadline = tokio::time::Instant::now() + LIMIT;
+    while sfu.offers.load(Ordering::Acquire) == 0 {
+        assert!(tokio::time::Instant::now() < deadline, "no offer");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The join owns the slot while it runs. A join that times out or is
+/// cancelled gives it back once: no leak, no second free.
+#[tokio::test]
+async fn a_viewer_join_that_fails_or_is_cancelled_frees_the_slot() {
+    let sfu = media_stream_sfu().await;
+    sfu.ignore_offers.store(true, Ordering::Release);
+    let slot = Arc::new(PauseSlot::new());
+
+    let (result, held) = tokio::join!(
+        viewer_join(&sfu, &slot, Duration::from_millis(1_500)),
+        async {
+            wait_for_offer(&sfu).await;
+            Arc::strong_count(&slot)
+        }
+    );
+    assert!(result.is_err(), "no answer: the join times out");
+    assert_eq!(held, 2, "the peer keeps the slot during the join");
+    assert_eq!(Arc::strong_count(&slot), 1, "the timeout frees the slot");
+
+    sfu.offers.store(0, Ordering::Release);
+    let task = tokio::spawn(viewer_join(&sfu, &slot, LIMIT));
+    wait_for_offer(&sfu).await;
+    assert_eq!(Arc::strong_count(&slot), 2);
+    task.abort();
+    assert!(task.await.is_err_and(|e| e.is_cancelled()));
+    assert_eq!(Arc::strong_count(&slot), 1, "the cancel frees the slot");
+}
+
+/// A joined connection keeps the slot, also after its callback stopped, until
+/// its peer is destroyed. Then it frees the slot.
+#[tokio::test]
+async fn a_viewer_connection_keeps_the_slot_until_its_peer_is_gone() {
+    let sfu = media_stream_sfu().await;
+    let slot = Arc::new(PauseSlot::new());
+    let conn = viewer_join(&sfu, &slot, LIMIT)
+        .await
+        .expect("the viewer joins the fake SFU");
+    assert_eq!(Arc::strong_count(&slot), 2);
+    conn.stop_data_callback();
+    assert_eq!(Arc::strong_count(&slot), 2, "a call can still run");
+
+    drop(conn);
+    let deadline = tokio::time::Instant::now() + LIMIT;
+    while Arc::strong_count(&slot) > 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the teardown frees the slot"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }

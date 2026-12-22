@@ -167,8 +167,52 @@ type WsStream =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 type WsSink = Arc<tokio::sync::Mutex<futures::stream::SplitSink<WsStream, Message>>>;
 
+/// The receiver of a peer's data messages, and the context libmello calls it
+/// with. It lives in the [`PeerHandle`] until the join is done, then in the
+/// [`SfuConnection`], so it goes wherever the peer goes.
+struct PeerDataCallback {
+    /// The peer the callback is registered on. Live while `context` is set.
+    peer: NonNull<mello_sys::MelloPeerConnection>,
+    /// Keeps the pointer that libmello holds valid. `None` after
+    /// [`PeerDataCallback::unregister`].
+    context: Option<Arc<dyn std::any::Any + Send + Sync>>,
+}
+
+impl PeerDataCallback {
+    /// Clear the callback and hand the context back. The caller drops it
+    /// after the peer is destroyed: libmello calls the callback outside its
+    /// lock, so one call can still run now.
+    fn unregister(mut self) -> Option<Arc<dyn std::any::Any + Send + Sync>> {
+        self.clear();
+        self.context.take()
+    }
+
+    fn clear(&self) {
+        if self.context.is_some() {
+            // SAFETY: the peer is live while `context` is set (see `peer`).
+            unsafe {
+                mello_sys::mello_peer_set_data_callback(
+                    self.peer.as_ptr(),
+                    None,
+                    std::ptr::null_mut(),
+                )
+            };
+        }
+    }
+}
+
+impl Drop for PeerDataCallback {
+    /// A join that failed or was cancelled drops the handle here. The peer
+    /// has no remote description yet, so no message and no call can run.
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
 pub struct SfuConnection {
     peer: *mut mello_sys::MelloPeerConnection,
+    /// Taken in `Drop`, before the peer is destroyed.
+    data_cb: Option<PeerDataCallback>,
     _peer_id_c: Option<CString>,
     ice_cb_data: *mut IceCallbackData,
     audio_cb_data: *mut AudioTrackCallbackData,
@@ -509,9 +553,46 @@ pub struct PeerHandle {
     pub(crate) peer: *mut mello_sys::MelloPeerConnection,
     pub(crate) peer_id_c: CString,
     pub(crate) media_role: PeerMediaRole,
+    data_cb: Option<PeerDataCallback>,
 }
 
 unsafe impl Send for PeerHandle {}
+
+impl PeerHandle {
+    /// Receive the peer's data messages from the first one. libmello drops a
+    /// message that comes while no callback is set, and the SFU sends the
+    /// host's state at the moment the control channel opens, so the callback
+    /// must be there before the join.
+    ///
+    /// The handle, and after the join the connection, keeps `context` until
+    /// the callback is unregistered.
+    ///
+    /// # Safety
+    /// `callback` must take its user data as a `*const T`, use it only as a
+    /// shared reference and only during the call. It runs on a
+    /// libdatachannel thread.
+    pub(crate) unsafe fn set_data_callback<T: Send + Sync + 'static>(
+        &mut self,
+        callback: unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, i32, bool),
+        context: Arc<T>,
+    ) {
+        let Some(peer) = NonNull::new(self.peer) else {
+            return;
+        };
+        let raw = Arc::as_ptr(&context) as *mut std::ffi::c_void;
+        // SAFETY: the handle owns a live peer; `raw` stays valid through the
+        // `context` kept below.
+        unsafe { mello_sys::mello_peer_set_data_callback(peer.as_ptr(), Some(callback), raw) };
+        // libmello has the new pointer now. The old registration must not
+        // clear it, so only its context is dropped.
+        if let Some(mut old) = self.data_cb.replace(PeerDataCallback {
+            peer,
+            context: Some(context),
+        }) {
+            old.context = None;
+        }
+    }
+}
 
 /// Send-safe wrapper for raw pointers that need to cross async boundaries.
 struct SendPtr<T>(*mut T);
@@ -553,6 +634,7 @@ impl SfuConnection {
         Ok(PeerHandle {
             peer,
             peer_id_c,
+            data_cb: None,
             media_role: PeerMediaRole::Voice,
         })
     }
@@ -590,6 +672,7 @@ impl SfuConnection {
         Ok(PeerHandle {
             peer,
             peer_id_c,
+            data_cb: None,
             media_role,
         })
     }
@@ -643,6 +726,7 @@ impl SfuConnection {
 
         Ok(Self {
             peer: std::ptr::null_mut(),
+            data_cb: None,
             _peer_id_c: None,
             ice_cb_data: std::ptr::null_mut(),
             audio_cb_data: std::ptr::null_mut(),
@@ -1005,6 +1089,14 @@ impl SfuConnection {
             .ok_or_else(|| StreamError::SfuProtocolError("peer not initialized".into()))
     }
 
+    /// Stop the data callback of the peer. Its context stays until the peer
+    /// is destroyed. For a connection that another one replaces.
+    pub(crate) fn stop_data_callback(&self) {
+        if let Some(cb) = &self.data_cb {
+            cb.clear();
+        }
+    }
+
     /// Poll one queued host-side viewer feedback event.
     pub fn take_video_feedback(&self) -> Result<Option<VideoFeedback>, StreamError> {
         self.require_stream_role(PeerMediaRole::StreamHost, "take_video_feedback")?;
@@ -1204,7 +1296,7 @@ impl SfuConnection {
     async fn join_and_negotiate(
         &mut self,
         join_msg: serde_json::Value,
-        peer_handle: PeerHandle,
+        mut peer_handle: PeerHandle,
     ) -> Result<SessionInfo, StreamError> {
         let join_type = join_msg
             .get("type")
@@ -1471,6 +1563,8 @@ impl SfuConnection {
 
             let offer_ptr = unsafe { mello_sys::mello_peer_create_offer(peer) };
             if offer_ptr.is_null() {
+                // Unregister while the peer is live.
+                drop(peer_handle.data_cb.take());
                 unsafe { mello_sys::mello_peer_destroy(peer) };
                 return Err(StreamError::SfuConnectFailed(
                     "failed to create SDP offer".into(),
@@ -1551,6 +1645,7 @@ impl SfuConnection {
         log::info!("SFU: WebRTC answer applied, waiting for ICE");
         // Store the peer state now that negotiation is complete
         self.peer = peer_handle.peer;
+        self.data_cb = peer_handle.data_cb.take();
         self.audio_send.attach(self.peer);
         self._peer_id_c = Some(peer_handle.peer_id_c);
         self.ice_cb_data = cb_data_wrapped.0;
@@ -1773,6 +1868,8 @@ impl Drop for SfuConnection {
         // must not reach the peer that the teardown below destroys. This
         // waits for a send that runs now on the capture thread.
         self.audio_send.detach();
+        // No data message after this line; the context goes below.
+        let data_context = self.data_cb.take().and_then(PeerDataCallback::unregister);
         use crate::stream::teardown::TeardownPtr;
         let peer = TeardownPtr(std::mem::replace(&mut self.peer, std::ptr::null_mut()));
         let ice_cb = TeardownPtr(std::mem::replace(
@@ -1817,6 +1914,7 @@ impl Drop for SfuConnection {
                     mello_sys::mello_peer_destroy(peer.get());
                 }
                 steps.step("free callback contexts");
+                drop(data_context);
                 if !ice_cb.get().is_null() {
                     drop(Box::from_raw(ice_cb.get()));
                 }
@@ -2549,6 +2647,7 @@ mod tests {
         PeerHandle {
             peer: std::ptr::null_mut(),
             peer_id_c: CString::new("sfu").expect("CString::new failed"),
+            data_cb: None,
             media_role: PeerMediaRole::Voice,
         }
     }
@@ -2557,6 +2656,7 @@ mod tests {
         PeerHandle {
             peer: std::ptr::null_mut(),
             peer_id_c: CString::new("sfu").expect("CString::new failed"),
+            data_cb: None,
             media_role: role,
         }
     }
