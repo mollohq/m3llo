@@ -78,9 +78,11 @@ GraphicsDevice create_d3d11_device();
 
 - NVENC and AMF require the texture they encode to be allocated on the same D3D11 device used to create the encoder session.
 - DXGI Desktop Duplication and WGC produce textures on the device they are initialised with.
-- Cross-device copies require a CPU readback, breaking zero-copy.
+- A texture of one device is not usable on another. A shared texture (a GPU copy into it) is the only way across without a CPU readback.
 
 On a Windows host, the capture manager (§4.8) calls `create_d3d11_device()` once and owns the device. The capture source, the host's preprocessor and the host's encoder all use it. A viewer `VideoPipeline` (§3) makes its own device for its decoder and converter. No other subsystem may create its own D3D11 device.
+
+One exception: the DXGI Desktop Duplication backend (§4.3) duplicates the output on a second device of the same adapter. `AcquireNextFrame` holds the lock of its device while it waits, and on the shared device that stopped the encoder (`12-STREAMING.md` §3.1). The backend still delivers textures of the shared device: `DeviceFrameBridge` copies each picture into a shared texture. Only the capture thread uses the second device.
 
 ```
 MelloStreamHost
@@ -89,6 +91,7 @@ MelloStreamHost
         │
         ├── CaptureManager (shared_ptr; owns the D3D11 device)
         │     └── CaptureSource     ← initialised with &device
+        │           └── DxgiCapture only: DeviceFrameBridge (its own device, one shared texture)
         │
         ├── VideoPreprocessor ← initialised with the manager's device
         └── Encoder           ← initialised with the manager's device
@@ -286,8 +289,8 @@ public:
 private:
     void capture_thread();
 
-    ComPtr<ID3D11Device>           device_;
-    ComPtr<ID3D11DeviceContext>    context_;
+    DeviceFrameBridge              bridge_;       // the duplication's own device, the shared texture
+    ComPtr<ID3D11Device>           device_;       // bridge_.source_device()
     ComPtr<IDXGIOutputDuplication> duplication_;
 
     uint32_t           width_      = 0;
@@ -300,6 +303,26 @@ private:
 
 } // namespace mello::video
 ```
+
+**Its own device:** the duplication runs on `bridge_.source_device()`, a second device on the adapter of the pipeline's device. `AcquireNextFrame` holds the lock of its device for the whole wait, so on the pipeline's device the encoder waited for the capture (`12-STREAMING.md` §3.1, with the numbers). For each accepted frame the capture thread does this:
+
+1. `bridge_.publish(desktop image)`: one `CopyResource` into the shared texture on the duplication's device, inside the source side of the keyed mutex. Then it takes the consumer side.
+2. `ReleaseFrame()`. The copy is queued in front of it.
+3. The frame callback, with the shared texture as a texture of the pipeline's device.
+4. `bridge_.release()`.
+
+```cpp
+// src/video/device_frame_bridge.hpp
+class DeviceFrameBridge {
+public:
+    bool initialize(ID3D11Device* consumer_device);      // makes the source device
+    ID3D11Device* source_device() const;
+    ID3D11Texture2D* publish(ID3D11Texture2D* picture);  // null on failure
+    void release();
+};
+```
+
+A consumer reads the delivered texture only inside the callback, which was the contract before. A new desktop size or format makes a new shared texture. A failed `publish` drops that frame and logs a warning; the next frame tries again. After 120 failed frames in a row the capture stops and reports `failed()`, as after a duplication rebuild that gave up. Tests: `DeviceFrameBridge.*` (`tests/test_device_frame_bridge.cpp`), which need no monitor.
 
 **Display mode change:** duplication is revoked and rebuilt at the new size;
 the preprocessor scales the new desktop into the fixed encode size. The rebuild
@@ -1223,6 +1246,7 @@ libmello/src/video/
 ├── video_pipeline.hpp / .cpp       # Top-level orchestrator
 ├── capture_source.hpp              # Abstract capture interface + factory
 ├── capture_dxgi.hpp / .cpp         # DXGI Desktop Duplication backend
+├── device_frame_bridge.hpp / .cpp  # The duplication's own device and the shared texture to the pipeline's device
 ├── capture_wgc.hpp / .cpp          # Windows Graphics Capture backend
 ├── capture_process.hpp / .cpp      # Process mode: auto-selects + hot-swaps
 ├── process_enum.hpp / .cpp         # Game process enumeration
