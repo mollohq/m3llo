@@ -48,13 +48,6 @@ pub(super) struct ViewerState {
     /// alongside the flag so the card copy follows a reason change that
     /// arrives while already paused (loading behind an alt-tab).
     pub last_reported_pause_reason: String,
-    /// Opaque slot pointer handed to libmello (`Arc::into_raw`). Freed in
-    /// `Drop` via `unregister_pause_callback`.
-    pub _pause_cb_data: *mut std::ffi::c_void,
-    /// Non-owning peer the pause callback is registered on: the shared SFU
-    /// connection's peer (kept alive by our `sfu_connection` Arc through
-    /// `Drop`, so unregister is safe there).
-    pub pause_cb_peer: *mut mello_sys::MelloPeerConnection,
     /// New frames the present thread showed (the frame callbacks ran).
     pub frames_presented: u64,
     pub stream_tick_count: u64,
@@ -180,24 +173,18 @@ unsafe impl Sync for ViewerState {}
 
 impl Drop for ViewerState {
     fn drop(&mut self) {
-        // The viewer's pause callback goes first, on this thread. It touches the
-        // peer: the shared SFU connection outlives this viewer through its own
-        // Arc, so the peer is still valid right here.
-        unsafe {
-            if !self._pause_cb_data.is_null() {
-                if let Some(peer) = NonNull::new(self.pause_cb_peer) {
-                    unregister_pause_callback(peer, self._pause_cb_data);
-                } else {
-                    drop(Arc::from_raw(self._pause_cb_data as *const PauseSlot));
-                }
-                self._pause_cb_data = std::ptr::null_mut();
-            }
-            // After the callback is gone, so no packet in flight comes back:
-            // the next stream must not start with this one's pointer.
-            crate::stream::cursor::reset_viewer_cursor();
-            // stage 9 (streaming-quality): and not with its label.
-            crate::stream::viewer_format::reset_viewer_format();
+        // The control callback stops first. The connection keeps its context:
+        // a leave task or a rejoin attempt can hold a connection longer than
+        // this viewer.
+        if let Some(conn) = &self.sfu_connection {
+            conn.stop_data_callback();
         }
+        // After the close, so no packet in flight comes back: the next stream
+        // must not start with this one's pointer.
+        self.pause_slot.close();
+        crate::stream::cursor::reset_viewer_cursor();
+        // stage 9 (streaming-quality): and not with its label.
+        crate::stream::viewer_format::reset_viewer_format();
 
         // Native viewer stop joins decode threads. It runs on the teardown
         // thread, bounded by its watchdog, never on the command loop. The
@@ -234,6 +221,24 @@ pub(super) struct PauseSlot {
     reason: std::sync::atomic::AtomicU8,
     /// The host's idle keepalive state (`[0x04, 0x04, idle]`).
     host_idle: std::sync::atomic::AtomicU8,
+    /// Where the rung and the pointer of this watch go.
+    picture: std::sync::Mutex<PictureState>,
+}
+
+/// The rung and the pointer live in process-wide slots that the UI reads
+/// (`stream::viewer_format`, `stream::cursor`). Only the watch on screen
+/// writes them: the callback runs from before the join, and a cancelled
+/// watch can still receive while the next one starts.
+enum PictureState {
+    /// The watch is not on screen yet: keep the last state.
+    Joining {
+        rung: Option<crate::stream::controller::Rung>,
+        cursor: Option<crate::stream::cursor::CursorPacket>,
+    },
+    /// The watch is on screen: write through.
+    Live,
+    /// The watch ended: drop.
+    Closed,
 }
 
 impl PauseSlot {
@@ -242,6 +247,66 @@ impl PauseSlot {
             paused: std::sync::atomic::AtomicU8::new(0),
             reason: std::sync::atomic::AtomicU8::new(0),
             host_idle: std::sync::atomic::AtomicU8::new(0),
+            picture: std::sync::Mutex::new(PictureState::Joining {
+                rung: None,
+                cursor: None,
+            }),
+        }
+    }
+
+    /// The watch is on screen: publish the rung and the pointer that came
+    /// during the join, and write through from now on.
+    pub fn go_live(&self) {
+        let mut picture = self.lock_picture();
+        if let PictureState::Joining { rung, cursor } = &mut *picture {
+            if let Some(rung) = rung.take() {
+                crate::stream::viewer_format::apply_viewer_rung_message(
+                    &crate::stream::controller::rung_message(rung),
+                );
+            }
+            if let Some(cursor) = cursor.take() {
+                crate::stream::cursor::apply_viewer_cursor(cursor);
+            }
+            *picture = PictureState::Live;
+        }
+    }
+
+    /// The watch ended. After this returns, no message of it reaches the
+    /// process-wide slots.
+    pub fn close(&self) {
+        *self.lock_picture() = PictureState::Closed;
+    }
+
+    fn lock_picture(&self) -> std::sync::MutexGuard<'_, PictureState> {
+        self.picture.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn on_cursor(&self, mut packet: crate::stream::cursor::CursorPacket) {
+        // The lock is held over the write, so `close` waits for it.
+        match &mut *self.lock_picture() {
+            PictureState::Joining { cursor, .. } => {
+                // A packet without a shape keeps the shape.
+                if packet.shape.is_none() {
+                    packet.shape = cursor.take().and_then(|c| c.shape);
+                }
+                *cursor = Some(packet);
+            }
+            PictureState::Live => crate::stream::cursor::apply_viewer_cursor(packet),
+            PictureState::Closed => {}
+        }
+    }
+
+    fn on_rung_message(&self, bytes: &[u8]) {
+        match &mut *self.lock_picture() {
+            PictureState::Joining { rung, .. } => {
+                if let Some(new) = crate::stream::controller::parse_rung_message(bytes) {
+                    *rung = Some(new);
+                }
+            }
+            PictureState::Live => {
+                crate::stream::viewer_format::apply_viewer_rung_message(bytes);
+            }
+            PictureState::Closed => {}
         }
     }
 
@@ -269,6 +334,10 @@ impl PauseSlot {
 /// hook's pointer) to the viewer pointer the presenter draws
 /// (`stream::cursor`); everything else (stray binary pongs) is ignored fast so
 /// the hot data path never blocks here.
+///
+/// # Safety
+/// `user_data` must be null or point to a [`PauseSlot`] that lives through the
+/// call; `data` must be null or valid for `size` bytes.
 pub(super) unsafe extern "C" fn stream_control_data_callback(
     user_data: *mut std::ffi::c_void,
     data: *const u8,
@@ -279,50 +348,22 @@ pub(super) unsafe extern "C" fn stream_control_data_callback(
         return;
     }
     let bytes = std::slice::from_raw_parts(data, size as usize);
+    let slot = &*(user_data as *const PauseSlot);
     if let Some(idle) = crate::stream::pause::parse_idle_message(bytes) {
-        let slot = &*(user_data as *const PauseSlot);
         slot.host_idle
             .store(u8::from(idle), std::sync::atomic::Ordering::Release);
         return;
     }
     if let Some((paused, reason)) = crate::stream::pause::parse_pause_message_full(bytes) {
-        let slot = &*(user_data as *const PauseSlot);
         slot.paused
             .store(u8::from(paused), std::sync::atomic::Ordering::Release);
         slot.reason
             .store(reason as u8, std::sync::atomic::Ordering::Release);
     } else if let Some(cursor) = crate::stream::cursor::parse_cursor_message(bytes) {
-        crate::stream::cursor::apply_viewer_cursor(cursor);
+        slot.on_cursor(cursor);
     } else {
         // stage 9 (streaming-quality): the rung, for the card's label.
-        crate::stream::viewer_format::apply_viewer_rung_message(bytes);
-    }
-}
-
-/// Register the pause callback on a viewer peer. Returns the opaque slot
-/// pointer the caller must hand to [`unregister_pause_callback`] on teardown.
-///
-/// # Safety
-/// `peer` must be a valid `MelloPeerConnection` that outlives the registration.
-pub(super) unsafe fn register_pause_callback(
-    peer: NonNull<mello_sys::MelloPeerConnection>,
-    slot: &Arc<PauseSlot>,
-) -> *mut std::ffi::c_void {
-    let raw = Arc::into_raw(Arc::clone(slot)) as *mut std::ffi::c_void;
-    mello_sys::mello_peer_set_data_callback(peer.as_ptr(), Some(stream_control_data_callback), raw);
-    raw
-}
-
-/// Clear the callback and free the slot. Safe to call with a null `raw`
-/// (no-op). The peer must still be valid: call it while the shared SFU
-/// connection is alive.
-pub(super) unsafe fn unregister_pause_callback(
-    peer: NonNull<mello_sys::MelloPeerConnection>,
-    raw: *mut std::ffi::c_void,
-) {
-    mello_sys::mello_peer_set_data_callback(peer.as_ptr(), None, std::ptr::null_mut());
-    if !raw.is_null() {
-        drop(Arc::from_raw(raw as *const PauseSlot));
+        slot.on_rung_message(bytes);
     }
 }
 
@@ -751,6 +792,7 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         viewer_format::reset_viewer_format();
         let slot = Arc::new(PauseSlot::new());
+        slot.go_live();
         let raw = Arc::as_ptr(&slot) as *mut std::ffi::c_void;
         let rung = Rung {
             width: 854,
@@ -763,6 +805,64 @@ mod tests {
         assert_eq!(viewer_format::viewer_format().rung, Some(rung));
         assert!(!slot.is_paused());
         viewer_format::reset_viewer_format();
+    }
+
+    /// Only the watch on screen writes the process-wide format and pointer:
+    /// a watch that joins keeps its state, and one that ended drops it.
+    #[test]
+    fn only_a_live_watch_writes_the_format_and_the_pointer() {
+        use crate::stream::controller::{rung_message, Rung};
+        use crate::stream::cursor::{self, encode_cursor_message, CursorPacket, CursorShape};
+        use crate::stream::viewer_format;
+        let _slot = viewer_format::TEST_SLOT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        viewer_format::reset_viewer_format();
+        cursor::reset_viewer_cursor();
+        let slot = PauseSlot::new();
+        let raw = &slot as *const PauseSlot as *mut std::ffi::c_void;
+        let rung = |height| Rung {
+            width: 1280,
+            height,
+            fps: 60,
+        };
+        let deliver = |x: i32, shape: Option<CursorShape>, height: u32| {
+            let pointer = encode_cursor_message(&CursorPacket {
+                x,
+                y: 0,
+                visible: true,
+                shape,
+            });
+            for msg in [&pointer[..], &rung_message(rung(height))[..]] {
+                // SAFETY: the slot and the message outlive the call.
+                unsafe { stream_control_data_callback(raw, msg.as_ptr(), msg.len() as i32, true) };
+            }
+        };
+        let shape = CursorShape {
+            width: 1,
+            height: 1,
+            rgba: vec![0xFF; 4],
+        };
+
+        deliver(1, Some(shape), 480);
+        deliver(2, None, 540);
+        assert_eq!(viewer_format::viewer_format().rung, None, "joining");
+        assert!(!cursor::viewer_cursor().visible, "joining");
+
+        slot.go_live();
+        assert_eq!(viewer_format::viewer_format().rung, Some(rung(540)));
+        assert_eq!(cursor::viewer_cursor().x, 2);
+        assert!(cursor::viewer_cursor().shape.is_some(), "the shape stays");
+        deliver(3, None, 720);
+        assert_eq!(viewer_format::viewer_format().rung, Some(rung(720)));
+        assert_eq!(cursor::viewer_cursor().x, 3);
+
+        slot.close();
+        deliver(4, None, 480);
+        assert_eq!(viewer_format::viewer_format().rung, Some(rung(720)));
+        assert_eq!(cursor::viewer_cursor().x, 3);
+        viewer_format::reset_viewer_format();
+        cursor::reset_viewer_cursor();
     }
 
     /// The 2 fps idle keepalive gives 500 ms present gaps. While the host is
