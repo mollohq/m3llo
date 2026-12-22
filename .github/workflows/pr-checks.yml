@@ -357,6 +357,9 @@ jobs:
       - name: Build C++ tests
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.native == 'true' }}
         run: |
+          # The build dir is kept between runs. One that was configured against
+          # an SDK that an Xcode update removed starts again.
+          ./scripts/ci/drop-stale-sdk-cache.sh "$MELLO_CI_BUILD_DIR"
           cmake -B "$MELLO_CI_BUILD_DIR" -S libmello \
             -DMELLO_BUILD_TESTS=ON \
             -DMELLO_WEBRTC_VIDEO_TIMING=ON \
