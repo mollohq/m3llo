@@ -112,7 +112,10 @@ export { ChatFocus, BeltReveal, RecapSeal, Clock, SealedUi, CrewData, MemberData
 export component MainWindow inherits Window {
     title: "m3llo";
     min-width: 1024px;
-    min-height: 768px;
+    // 600px fits a 1280 x 720 screen with its taskbar and the title bar
+    // (#307). Every screen and dialog must work at this height:
+    // flow_tests/small_window.rs.
+    min-height: 600px;
     preferred-width: 1440px;
     preferred-height: 900px;
     background: Theme.bg-app;
