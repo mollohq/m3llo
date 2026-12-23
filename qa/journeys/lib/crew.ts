@@ -47,12 +47,17 @@ export async function fieldValue(app: App, label: string): Promise<string> {
  * "Invite your crew", in the People zone while the first five have an open
  * seat. Without it the crew menu has "Invite". Both open the same modal, so a
  * copy change touches this one function.
+ *
+ * The modal opens when the new invite code comes back. The wait reads the
+ * state port, not the screen: on the Windows PC a busy UI thread handled the
+ * code 4.8 s after the server sent it, and a 5 s find of "Invite link" lost.
  */
 export async function openInvite(app: App): Promise<void> {
   const labels = (await app.controls()).map((c) => c.label);
   if (labels.includes("Invite your crew")) {
     await app.click("Invite your crew");
-    return;
+  } else {
+    await crewMenu(app, "Invite");
   }
-  await crewMenu(app, "Invite");
+  await app.waitFor("the invite modal open", (s) => s.open_modals.includes("invite_share"), 15_000);
 }
