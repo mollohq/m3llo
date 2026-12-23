@@ -605,3 +605,43 @@ fn the_stream_menu_with_the_facecam_row_stays_inside_a_short_window() {
         }
     }
 }
+
+/// The CAMERA section is the last one of its Settings tab. In a short
+/// window the dialog is shorter, and the wheel still reaches the section.
+#[test]
+fn the_camera_section_of_settings_is_in_reach_in_a_short_window() {
+    for size in [SCREEN_720, window_minimum()] {
+        let mut h = Harness::new();
+        app_with_crew_of(&mut h, 1);
+        h.app()
+            .window()
+            .set_size(slint::PhysicalSize::new(size.0, size.1));
+        h.app().global::<crate::FacecamUi>().set_supported(true);
+        h.emit(Event::CamerasListed {
+            cameras: vec![mello_core::CameraDevice {
+                id: "cam-a".into(),
+                name: "Camera".into(),
+            }],
+        });
+        h.app().set_settings_active_tab(2);
+        h.app().set_settings_open(true);
+        h.pump();
+        wheel_to_the_end(&mut h, size);
+
+        let stage: Vec<_> =
+            ElementHandle::find_by_element_type_name(h.app(), "CameraStage").collect();
+        assert_eq!(stage.len(), 1, "one picture at {size:?}");
+        let follow = h.controls_labelled("Follow my head");
+        assert_eq!(follow.len(), 1, "one switch at {size:?}");
+        // The dialog keeps 24 px to the window edge, and it has a footer.
+        for (name, e) in [("the picture", &stage[0]), ("the switch", &follow[0])] {
+            assert!(
+                e.absolute_position().y >= 24.0 && bottom(e) <= size.1 as f32 - 24.0,
+                "{name} spans {} to {} in a window of {} px",
+                e.absolute_position().y,
+                bottom(e),
+                size.1
+            );
+        }
+    }
+}
