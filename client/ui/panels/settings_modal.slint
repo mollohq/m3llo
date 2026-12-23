@@ -4599,6 +4599,15 @@ export component PreviewAudioCameraOff inherits SettingsPreview {
         FacecamUi.device-name = "HD Pro Webcam C920";
     }
 }
+// No camera on the PC.
+export component PreviewAudioCameraNone inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.cameras = [];
+    }
+}
 // macOS: the camera is not allowed yet.
 export component PreviewAudioCameraNoPermission inherits SettingsPreview {
     tab: 2;
