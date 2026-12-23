@@ -853,12 +853,13 @@ func pushCrewGiftsChanged(ctx context.Context, logger runtime.Logger, nk runtime
 
 const MediaReportsCollection = "media_reports"
 
-// MediaReport is media_reports/{id}: a report of a banner, an emoji or a
-// shared clip (kind clip, clip_share_site.go: Name is the share id), for
-// the takedown in mello-admin.
+// MediaReport is media_reports/{id}: a report of a banner, an emoji, a
+// shared clip (kind clip, clip_share_site.go: Name is the share id), or a
+// report from the apps (kinds user, message, crew_clip, crew and block,
+// moderation_reports.go), for the Reports page of the operator.
 type MediaReport struct {
 	CrewID     string `json:"crew_id"`
-	Kind       string `json:"kind"` // banner | emoji | clip
+	Kind       string `json:"kind"` // banner | emoji | clip | user | message | crew_clip | crew | block
 	Name       string `json:"name,omitempty"`
 	URL        string `json:"url"`
 	ReporterID string `json:"reporter_id,omitempty"`
@@ -869,56 +870,21 @@ type MediaReport struct {
 	Reason string `json:"reason,omitempty"`
 	Actor  string `json:"actor,omitempty"`
 	DoneMs int64  `json:"done_ms,omitempty"`
-}
 
-// ReportCrewMediaRPC records a report. A signed-in user, or the join page
-// through the http key (no user).
-func ReportCrewMediaRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
-	userID, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
-	var req struct {
-		CrewID string `json:"crew_id"`
-		Kind   string `json:"kind"`
-		Name   string `json:"name,omitempty"`
-	}
-	if err := json.Unmarshal([]byte(payload), &req); err != nil || req.CrewID == "" {
-		return "", rpcFail(logger, errBadRequest, "crew_id required")
-	}
-	r := MediaReport{CrewID: req.CrewID, Kind: req.Kind, ReporterID: userID, Ts: time.Now().UnixMilli()}
-	switch req.Kind {
-	case "banner":
-		p, _ := readCrewProfile(ctx, nk, req.CrewID)
-		if p.Banner == nil || p.Banner.Kind != "upload" {
-			return "", errBannerNotFound
-		}
-		r.URL = p.Banner.URL
-	case "emoji":
-		d, _ := readCrewEmoji(ctx, nk, req.CrewID)
-		name := strings.ToLower(req.Name)
-		for _, e := range d.Emoji {
-			if e.Name == name {
-				r.Name, r.URL = e.Name, e.URL
-			}
-		}
-		if r.URL == "" {
-			return "", errEmojiNotFound
-		}
-	default:
-		return "", rpcFail(logger, errBadRequest, "report_crew_media: kind must be banner or emoji, not %q", req.Kind)
-	}
-	id, err := newMediaID()
-	if err != nil {
-		return "", rpcFail(logger, errInternal, "report_crew_media: media id: %v", err)
-	}
-	data, _ := json.Marshal(r)
-	if _, err := nk.StorageWrite(ctx, []*runtime.StorageWrite{{
-		Collection: MediaReportsCollection, Key: id, UserID: SystemUserID,
-		Value: string(data), PermissionRead: 0, PermissionWrite: 0,
-	}}); err != nil {
-		logger.Error("report_crew_media: %v", err)
-		return "", errInternal
-	}
-	logger.Info("media report %s: crew %s %s", id, req.CrewID, req.Kind)
-	return `{"success":true}`, nil
+	// Set by report_content and block_user (moderation_reports.go). An older
+	// report has none of them.
+	ReportReason string   `json:"report_reason,omitempty"` // spam | harassment | sexual | violence | hate | other
+	TargetUserID string   `json:"target_user_id,omitempty"`
+	Target       string   `json:"target,omitempty"` // the dedupe key (reportTarget)
+	MessageID    string   `json:"message_id,omitempty"`
+	ClipID       string   `json:"clip_id,omitempty"`
+	Excerpt      string   `json:"excerpt,omitempty"`
+	Images       []string `json:"images,omitempty"`
+	Note         string   `json:"note,omitempty"`
+	// HasEvidence says media_report_evidence/{id} holds a copy of an avatar.
+	HasEvidence bool `json:"has_evidence,omitempty"`
+	// Action is the admin_report_action that closed the report.
+	Action string `json:"action,omitempty"`
 }
 
 // ReportInviteCopiedRPC marks the first copy of an invite link, for the

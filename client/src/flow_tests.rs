@@ -366,6 +366,7 @@ fn retrying_finalize_reuses_the_same_device_id() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -409,6 +410,7 @@ fn the_finalize_guard_releases_after_a_failure() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Failed to create crew".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -450,6 +452,7 @@ fn retrying_finalize_after_failure_preserves_the_crew_avatar() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
 
     finalize(&h);
@@ -3185,6 +3188,7 @@ fn retrying_finalize_with_an_invite_keeps_the_device_id_and_the_code() {
     h.emit(Event::OnboardingFailed {
         reason: mello_core::events::AuthFailure::Server("Connection failed: timed out".into()),
         join_error: None,
+        code: String::new(),
     });
     finalize(&h);
     let second = h.commands();
@@ -10551,6 +10555,7 @@ mod name_limits;
 mod push_prefs;
 mod quests;
 mod sealed;
+mod small_window;
 mod testers;
 mod you_strip;
 mod zones;
@@ -11093,6 +11098,12 @@ fn a_sound_group_that_is_off_is_silent() {
 fn the_chat_sound_switch_saves_and_silences_chat() {
     let mut h = Harness::new();
     logged_in_app(&mut h);
+    // A window that shows the dialog at its full height. In the minimum
+    // window the output volume row, which aims the wheel below, is under
+    // the fold of the tab.
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(1440, 900));
     h.app().set_settings_open(true);
     h.pump();
     h.click_label("AUDIO & VIDEO");

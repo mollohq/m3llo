@@ -37,7 +37,7 @@ func reportedBanner(t *testing.T) *fakeQuestsNk {
 	if _, err := rpcT(t, SetCrewBannerRPC, nk, "own", `{"crew_id":"gc","kind":"upload","key":"crew-banners/gc/b.jpg"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "ida", `{"crew_id":"gc","kind":"banner"}`); err != nil {
+	if _, err := rpcT(t, ReportContentRPC, nk, "ida", `{"crew_id":"gc","kind":"crew","media":"banner","reason":"sexual"}`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReportCrewMediaRPC(context.Background(), testLogger(), nil, nk, `{"crew_id":"gc","kind":"banner"}`); err != nil {
@@ -154,7 +154,7 @@ func TestAdminMediaTakedownRemovesOneEmoji(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := rpcT(t, ReportCrewMediaRPC, nk, "own", `{"crew_id":"gc","kind":"emoji","name":"ez"}`); err != nil {
+	if _, err := rpcT(t, ReportContentRPC, nk, "own", `{"crew_id":"gc","kind":"crew","media":"emoji","emoji":"ez","reason":"hate"}`); err != nil {
 		t.Fatal(err)
 	}
 	id := listReportsT(t, nk, `{}`)[0].ID
@@ -194,5 +194,30 @@ func TestAdminMediaDismissKeepsTheImage(t *testing.T) {
 	}
 	if _, err := adminT(t, AdminMediaReportDismissRPC, nk, `{"report_id":"nope","reason":"x","actor":"bob"}`); errCode(err) != 5 {
 		t.Fatalf("an unknown report: %v", err)
+	}
+}
+
+// A block report has no crew. The list still names the crews of the other
+// reports: Nakama rejects the whole group read when one id is empty.
+func TestAdminMediaReportsListNamesTheCrewsBesideABlock(t *testing.T) {
+	nk, _ := modCrewNk(t)
+	reportAs(t, nk, "ida", reportBody("crew", ""))
+	if _, err := writeMediaReport(context.Background(), nk, MediaReport{
+		Kind: reportKindBlock, ReporterID: "ida", TargetUserID: "max", Ts: 1,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	reports := listReportsT(t, nk, `{}`)
+	if len(reports) != 2 {
+		t.Fatalf("reports = %+v", reports)
+	}
+	for _, r := range reports {
+		want := "Brawl Bros"
+		if r.Kind == reportKindBlock {
+			want = ""
+		}
+		if r.CrewName != want || !r.Live {
+			t.Fatalf("report %s: crew name %q live %v, want %q", r.Kind, r.CrewName, r.Live, want)
+		}
 	}
 }

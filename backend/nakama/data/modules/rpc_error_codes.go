@@ -80,3 +80,24 @@ var (
 	errRiotRateLimited   = runtime.NewError("RIOT_RATE_LIMITED", 8)
 	errRiotAPIError      = runtime.NewError("RIOT_API_ERROR", 13)
 )
+
+// Moderation (moderation_reports.go, moderation_blocks.go, crews.go).
+var (
+	// errReportTargetNotFound is a report of a person, a message, a clip or
+	// a crew image that the crew does not have.
+	errReportTargetNotFound = runtime.NewError("REPORT_TARGET_NOT_FOUND", 5)
+	// errReportRateLimited is a report over the limit of the reporter.
+	// Code 8 is RESOURCE_EXHAUSTED.
+	errReportRateLimited = runtime.NewError("REPORT_RATE_LIMITED", 8)
+	// errUserNotFound is a block of a user id that has no account.
+	errUserNotFound = runtime.NewError("USER_NOT_FOUND", 5)
+	// errAdminOnly is a call that only the owner or an admin of the crew
+	// may make.
+	errAdminOnly = runtime.NewError("ADMIN_ONLY", 7)
+	// errNotBanned is an unban of a user the crew did not ban.
+	errNotBanned = runtime.NewError("NOT_BANNED", 5)
+	// errPublicCrewWord is a listed word in the name or the description of
+	// an open crew (public_crew_words.go). The client can ask the member to
+	// change the text or to make the crew invite only.
+	errPublicCrewWord = runtime.NewError("PUBLIC_CREW_WORD", 3)
+)

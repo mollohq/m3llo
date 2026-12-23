@@ -156,6 +156,31 @@ func callerCrewState(ctx context.Context, nk runtime.NakamaModule, userID, crewI
 	return nil, nil
 }
 
+// crewBanned reports whether the crew banned the user. Nakama keeps a ban
+// as one row from the crew to the user: the list of the crews of the user
+// (callerCrewState) does not show it, and GroupUsersAdd and the join of an
+// open crew answer success and add nothing. So the banned rows of the crew
+// are read.
+func crewBanned(ctx context.Context, nk runtime.NakamaModule, crewID, userID string) (bool, error) {
+	state := groupStateBanned
+	cursor := ""
+	for {
+		rows, next, err := nk.GroupUsersList(ctx, crewID, 100, &state, cursor)
+		if err != nil {
+			return false, err
+		}
+		for _, m := range rows {
+			if m.GetUser().GetId() == userID && m.GetState().GetValue() == groupStateBanned {
+				return true, nil
+			}
+		}
+		if next == "" || len(rows) == 0 {
+			return false, nil
+		}
+		cursor = next
+	}
+}
+
 // JoinByInviteCodeRPC resolves an invite code to a crew and joins the caller.
 func JoinByInviteCodeRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
 	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
@@ -183,6 +208,18 @@ func JoinByInviteCodeRPC(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	if err != nil {
 		logger.Warn("join_by_invite_code: user %s refused for crew %s: %v", userID, crewID, err)
 		return "", err
+	}
+
+	if !alreadyMember {
+		banned, err := crewBanned(ctx, nk, crewID, userID)
+		if err != nil {
+			logger.Error("join_by_invite_code: ban read failed for user %s crew %s: %v", userID, crewID, err)
+			return "", errInviteJoinFailed
+		}
+		if banned {
+			logger.Warn("join_by_invite_code: user %s refused for crew %s: banned", userID, crewID)
+			return "", errInviteJoinBanned
+		}
 	}
 
 	if alreadyMember {
@@ -351,6 +388,7 @@ func ResolveCrewInviteRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 	if err != nil {
 		members = nil
 	}
+	members = onlyMembers(members)
 	if len(members) > 0 {
 		previews := make([]InviteMemberPreview, 0, len(members))
 		for _, m := range members {

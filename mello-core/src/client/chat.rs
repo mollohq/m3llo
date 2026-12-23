@@ -218,9 +218,10 @@ impl super::Client {
             .chat_react(&crew_id, message_id, emoji, add)
             .await
         {
-            Ok(update) => {
+            Ok(mut update) => {
                 // The notification reaches everyone, this user included; the
                 // answer makes the own chip change at once.
+                self.nakama.blocked().filter_reaction(&mut update);
                 let _ = self.event_tx.send(Event::ChatReactionChanged { update });
             }
             Err(e) => log::warn!("[chat] react on {} failed: {}", message_id, e),
@@ -233,7 +234,10 @@ impl super::Client {
             return;
         }
         match self.nakama.chat_reactions(crew_id, &message_ids).await {
-            Ok(items) => {
+            Ok(mut items) => {
+                for update in &mut items {
+                    self.nakama.blocked().filter_reaction(update);
+                }
                 let _ = self.event_tx.send(Event::ChatReactionsLoaded {
                     crew_id: crew_id.to_string(),
                     items,

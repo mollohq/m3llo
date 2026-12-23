@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -373,7 +374,7 @@ func questsMarkClip(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 // questsMarkSession is called when a game_session event is stored.
 func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string, doneMs int64, data GameSessionData) {
 	ids, names := capNames(data.PlayerIDs, data.PlayerNames)
-	gs := QuestSession{
+	questsMarkSessionStep(ctx, logger, nk, crewID, QuestSession{
 		DoneMs:     doneMs,
 		GameID:     data.GameID,
 		GameName:   data.GameName,
@@ -381,6 +382,62 @@ func questsMarkSession(ctx context.Context, logger runtime.Logger, nk runtime.Na
 		Minutes:    data.DurationMin,
 		UserIDs:    ids,
 		Names:      names,
+	})
+}
+
+// questHangoutMinMinutes and questHangoutMinMembers make a voice hangout
+// count as step 5. A crew where every member has only the phone has no game
+// sessions, so a long hangout is its first session.
+const (
+	questHangoutMinMinutes = 20
+	questHangoutMinMembers = 2
+)
+
+// questsMarkHangout is called when the last member leaves a voice session.
+// A hangout of questHangoutMinMinutes or more with questHangoutMinMembers or
+// more members marks step 5 with empty game fields. ids are the members of
+// the session (no guests). minutes is the time together.
+func questsMarkHangout(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string, doneMs int64, minutes int, ids, names []string) {
+	if minutes < questHangoutMinMinutes || len(ids) < questHangoutMinMembers {
+		return
+	}
+	ids, names = sortedNames(ids, names)
+	ids, names = capNames(ids, names)
+	questsMarkSessionStep(ctx, logger, nk, crewID, QuestSession{
+		DoneMs:  doneMs,
+		Minutes: minutes,
+		UserIDs: ids,
+		Names:   names,
+	})
+}
+
+// sortedNames orders the ids, and the names with them, so the record does
+// not depend on the order of a map.
+func sortedNames(ids, names []string) ([]string, []string) {
+	idx := make([]int, len(ids))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool { return ids[idx[a]] < ids[idx[b]] })
+	outIDs := make([]string, len(ids))
+	outNames := make([]string, len(ids))
+	for i, j := range idx {
+		outIDs[i] = ids[j]
+		if j < len(names) {
+			outNames[i] = names[j]
+		}
+	}
+	return outIDs, outNames
+}
+
+// questsMarkSessionStep marks step 5 with gs, a game session or a hangout,
+// and owes the OG badge to the members at this moment.
+func questsMarkSessionStep(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string, gs QuestSession) {
+	doneMs := gs.DoneMs
+	// Most sessions end after step 5 is done, or in a crew with no record.
+	// Stop before the member list, which reads every page of a big crew.
+	if q, _ := readCrewQuests(ctx, nk, crewID); q == nil || q.Steps.Session != nil {
+		return
 	}
 	// Gift 5, the OG badge: the members at this moment are owed it, in the
 	// same write that marks the step (og_badge.go). Without the member list

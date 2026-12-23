@@ -353,9 +353,13 @@ var serverOnlyRPCs = []string{
 	"admin_media_takedown",
 	"admin_purge_crew",
 	"admin_recent_signups",
+	"admin_report_action",
+	"admin_report_evidence",
 	"admin_scrub_user",
+	"admin_unban_user",
 	"guest_crew_feed",
 	"report_clip_share",
+	"report_crew_media",
 	"report_invite_step",
 	"resolve_clip_share",
 }

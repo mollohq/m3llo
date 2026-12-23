@@ -9,7 +9,7 @@ use super::*;
 fn leaves(h: &mut Harness) -> usize {
     h.commands()
         .into_iter()
-        .filter(|c| matches!(c, Command::LeaveCrew))
+        .filter(|c| matches!(c, Command::LeaveCrew { crew_id } if crew_id == "crew-1"))
         .count()
 }
 

@@ -10,6 +10,8 @@ mod crew;
 mod crew_gifts;
 mod diagnostics;
 pub mod facecam;
+#[cfg(test)]
+mod failure_event_tests;
 mod game_clip_play;
 mod game_clip_upload;
 mod game_services;
@@ -21,6 +23,9 @@ mod looking_to_play;
 pub(crate) mod loop_hold;
 pub mod loop_watchdog;
 mod mic_permission;
+mod moderation;
+#[cfg(test)]
+mod moderation_tests;
 mod presence;
 mod push;
 mod reconnect;
@@ -841,8 +846,8 @@ impl Client {
             Command::SelectCrew { crew_id } => {
                 self.handle_select_crew(&crew_id).await;
             }
-            Command::LeaveCrew => {
-                self.handle_leave_crew().await;
+            Command::LeaveCrew { crew_id } => {
+                self.handle_leave_crew(&crew_id).await;
             }
             Command::SendMessage {
                 content,
@@ -1096,6 +1101,7 @@ impl Client {
                 self.voice.set_output_volume(volume);
             }
             Command::SetPeerVolume { peer_id, volume } => {
+                let volume = self.peer_volume_for(&peer_id, volume);
                 self.voice.set_peer_volume(&peer_id, volume);
             }
             Command::SetInputSensitivity { auto, db } => {
@@ -1231,8 +1237,51 @@ impl Client {
             Command::DeleteCrew { crew_id } => {
                 self.handle_delete_crew(&crew_id).await;
             }
-            Command::KickCrewMember { crew_id, user_id } => {
-                self.handle_kick_crew_member(&crew_id, &user_id).await;
+            Command::KickCrewMember {
+                crew_id,
+                user_id,
+                ban,
+            } => {
+                self.handle_kick_crew_member(&crew_id, &user_id, ban).await;
+            }
+            Command::ReportContent {
+                crew_id,
+                kind,
+                reason,
+                target_user_id,
+                message_id,
+                clip_id,
+                media,
+                emoji,
+                note,
+            } => {
+                self.handle_report_content(moderation::ReportRequest {
+                    crew_id,
+                    kind,
+                    reason,
+                    target_user_id,
+                    message_id,
+                    clip_id,
+                    media,
+                    emoji,
+                    note,
+                })
+                .await;
+            }
+            Command::BlockUser { user_id } => {
+                self.handle_block_user(&user_id).await;
+            }
+            Command::UnblockUser { user_id } => {
+                self.handle_unblock_user(&user_id).await;
+            }
+            Command::LoadBlocked => {
+                self.load_blocked().await;
+            }
+            Command::LoadCrewBans { crew_id } => {
+                self.handle_load_crew_bans(&crew_id).await;
+            }
+            Command::UnbanCrewMember { crew_id, user_id } => {
+                self.handle_unban_crew_member(&crew_id, &user_id).await;
             }
             Command::ChangeCrewRole {
                 crew_id,

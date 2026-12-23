@@ -3688,7 +3688,8 @@ export component SettingsModal inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: min(896px, parent.width - 64px);
-        height: 680px;
+        // Not taller than the window: the content scrolls (#307).
+        height: min(680px, parent.height - 48px);
         background: transparent;
 
         // A modal panel is a card, so it carries the cut and a keyline.

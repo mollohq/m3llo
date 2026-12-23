@@ -181,6 +181,9 @@ func CreateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 		return "", err
 	}
 	req.Name = name
+	if err := checkPublicCrewText(!req.InviteOnly, false, req.Name, "", req.Description, ""); err != nil {
+		return "", err
+	}
 
 	groups, _, err := nk.UserGroupsList(ctx, userID, 100, nil, "")
 	if err != nil {
@@ -259,6 +262,11 @@ func CreateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 			if targetID == userID || !mates[targetID] {
 				continue
 			}
+			// No invite between users with a block in either direction
+			// (specs/features/MODERATION.md section 3).
+			if blockedEither(ctx, logger, userID, targetID) {
+				continue
+			}
 			if err := nk.NotificationSend(ctx, targetID, "crew_invite", content, 200, "", false); err != nil {
 				logger.Warn("Failed to send invite notification to %s for crew %s: %v", targetID, group.Id, err)
 			}
@@ -322,6 +330,18 @@ func UpdateCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 	open := group.GetOpen().GetValue()
 	if req.Open != nil {
 		open = *req.Open
+	}
+	// An open crew has no listed word in its name or its description. An
+	// empty name or description in the request keeps the stored one.
+	newName, newDescription := group.GetName(), group.GetDescription()
+	if name != "" {
+		newName = name
+	}
+	if description != "" {
+		newDescription = description
+	}
+	if err := checkPublicCrewText(open, group.GetOpen().GetValue(), newName, group.GetName(), newDescription, group.GetDescription()); err != nil {
+		return "", err
 	}
 
 	// Store new avatar if provided
@@ -506,6 +526,9 @@ func KickCrewMemberRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 	var req struct {
 		CrewID string `json:"crew_id"`
 		UserID string `json:"user_id"`
+		// Ban also keeps the user out: no rejoin by an invite code or by the
+		// join of an open crew (specs/features/MODERATION.md section 4).
+		Ban bool `json:"ban"`
 	}
 	if err := json.Unmarshal([]byte(payload), &req); err != nil {
 		return "", runtime.NewError("invalid request", 3)
@@ -546,7 +569,14 @@ func KickCrewMemberRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 		return "", runtime.NewError("admins cannot kick other admins", 7)
 	}
 
-	if err := nk.GroupUsersKick(ctx, callerID, req.CrewID, []string{req.UserID}); err != nil {
+	// A ban removes the membership as a kick does and sets the state banned
+	// (4) on the edge, which the joins refuse.
+	if req.Ban {
+		if err := nk.GroupUsersBan(ctx, callerID, req.CrewID, []string{req.UserID}); err != nil {
+			logger.Error("Failed to ban user %s from crew %s: %v", req.UserID, req.CrewID, err)
+			return "", runtime.NewError("failed to kick user", 13)
+		}
+	} else if err := nk.GroupUsersKick(ctx, callerID, req.CrewID, []string{req.UserID}); err != nil {
 		logger.Error("Failed to kick user %s from crew %s: %v", req.UserID, req.CrewID, err)
 		return "", runtime.NewError("failed to kick user", 13)
 	}
@@ -564,7 +594,7 @@ func KickCrewMemberRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 
 	InvalidateCrewState(req.CrewID)
 
-	logger.Info("User %s kicked %s from crew %s", callerID, req.UserID, req.CrewID)
+	logger.Info("User %s kicked %s from crew %s (ban=%v)", callerID, req.UserID, req.CrewID, req.Ban)
 	return `{"success":true}`, nil
 }
 

@@ -51,7 +51,7 @@ func TestDailyRecapsGroupByUTCDay(t *testing.T) {
 		gameAt("g-2d", dailyAt(2, 20), "Valorant", "valorant", 45, "u1", "u3", "u4"),
 		voiceAt("v-3d", dailyAt(3, 12), 99, "u9"),
 	}
-	got := buildDailyRecaps(cards, nil, dailyNow)
+	got := buildDailyRecaps(cards, nil, dailyNow, 5)
 	if len(got) != 3 {
 		t.Fatalf("want 3 days, got %d", len(got))
 	}
@@ -91,14 +91,14 @@ func TestDailyRecapSkipsAnEmptyDay(t *testing.T) {
 		voiceAt("v-today", dailyAt(0, 9), 30, "u1", "u2", "u3"),
 		voiceAt("v-2d", dailyAt(2, 9), 15, "u1", "u2", "u3"),
 	}
-	got := buildDailyRecaps(cards, nil, dailyNow)
+	got := buildDailyRecaps(cards, nil, dailyNow, 5)
 	if len(got) != 2 {
 		t.Fatalf("want 2 entries, got %d", len(got))
 	}
 	if got[0].ID != "daily_20261022" || got[1].ID != "daily_20261020" {
 		t.Fatalf("ids %q %q", got[0].ID, got[1].ID)
 	}
-	if n := len(buildDailyRecaps(nil, nil, dailyNow)); n != 0 {
+	if n := len(buildDailyRecaps(nil, nil, dailyNow, 5)); n != 0 {
 		t.Fatalf("no cards, want no entries, got %d", n)
 	}
 }
@@ -111,7 +111,7 @@ func TestDailyRecapNeedsMinutesOrAClip(t *testing.T) {
 		gameAt("g0", dailyAt(0, 9), "Valorant", "valorant", 0, "u1"),
 		clipAt("c-yday", dailyAt(1, 9), "u2"),
 	}
-	got := buildDailyRecaps(cards, []RecapBeltMoved{belt}, dailyNow)
+	got := buildDailyRecaps(cards, []RecapBeltMoved{belt}, dailyNow, 5)
 	if len(got) != 1 || got[0].ID != "daily_20261021" {
 		t.Fatalf("want only yesterday, got %+v", got)
 	}
@@ -134,7 +134,7 @@ func TestDailyRecapBeltsAreTheDaysAndAreCapped(t *testing.T) {
 		{TitleID: "clipper", MovedAtMs: dailyAt(1, 12)},
 		{TitleID: "mouth", MovedAtMs: dailyAt(5, 12)},
 	}
-	got := buildDailyRecaps(cards, belts, dailyNow)
+	got := buildDailyRecaps(cards, belts, dailyNow, 5)
 	today, yday := dailyData(t, got[0]), dailyData(t, got[1])
 	var titles []string
 	for _, b := range today.BeltsMoved {
@@ -153,7 +153,7 @@ func TestDailyRecapTopGameTiesGoByName(t *testing.T) {
 		gameAt("g1", dailyAt(0, 9), "Valorant", "valorant", 30, "u1", "u2", "u3"),
 		gameAt("g2", dailyAt(0, 10), "Fall Guys", "fall-guys", 30, "u1"),
 	}
-	d := dailyData(t, buildDailyRecaps(cards, nil, dailyNow)[0])
+	d := dailyData(t, buildDailyRecaps(cards, nil, dailyNow, 5)[0])
 	if d.TopGame != "Fall Guys" || d.GameID != "fall-guys" {
 		t.Fatalf("top game %q (%q)", d.TopGame, d.GameID)
 	}
@@ -173,7 +173,7 @@ func TestDailyRecapOnlyWhenItAddsSomething(t *testing.T) {
 		voiceAt("v-2d", dailyAt(2, 9), 40, "u1", "u2"),
 		clipAt("c-2d", dailyAt(2, 10), "u1"),
 	}
-	got := buildDailyRecaps(cards, []RecapBeltMoved{belt}, dailyNow)
+	got := buildDailyRecaps(cards, []RecapBeltMoved{belt}, dailyNow, 5)
 	var ids []string
 	for _, e := range got {
 		ids = append(ids, e.ID)
@@ -183,11 +183,11 @@ func TestDailyRecapOnlyWhenItAddsSomething(t *testing.T) {
 	}
 
 	three := []feedCard{voiceAt("v3", dailyAt(0, 9), 30, "u1", "u2", "u3")}
-	if n := len(buildDailyRecaps(three, nil, dailyNow)); n != 1 {
+	if n := len(buildDailyRecaps(three, nil, dailyNow, 5)); n != 1 {
 		t.Fatalf("three members, want an entry, got %d", n)
 	}
 	one := []feedCard{voiceAt("v1", dailyAt(0, 9), 30, "u1")}
-	if n := len(buildDailyRecaps(one, nil, dailyNow)); n != 0 {
+	if n := len(buildDailyRecaps(one, nil, dailyNow, 5)); n != 0 {
 		t.Fatalf("one member, want no entry, got %d", n)
 	}
 }
@@ -206,7 +206,7 @@ func TestDailyRecapListsTheDaysSessionsNewestFirstAndCapped(t *testing.T) {
 		// Not reportable: no minutes. Not listed.
 		voiceAt("v0", dailyAt(1, 9), 0, "u1", "u2"),
 	}
-	got := buildDailyRecaps(cards, nil, dailyNow)
+	got := buildDailyRecaps(cards, nil, dailyNow, 5)
 	if len(got) != 1 {
 		t.Fatalf("want 1 day, got %d", len(got))
 	}
@@ -234,5 +234,45 @@ func TestDailyRecapListsTheDaysSessionsNewestFirstAndCapped(t *testing.T) {
 	}
 	if d.SessionCount != 5 {
 		t.Fatalf("session count %d counts every reportable session, the list is capped", d.SessionCount)
+	}
+}
+
+// A crew of two can never have three members active. For it a voice session
+// of 30 minutes or more adds to the day. A crew of three or more keeps the
+// rule above.
+func TestDailyRecapCrewOfTwoCountsALongVoiceSession(t *testing.T) {
+	long := []feedCard{voiceAt("v", dailyAt(0, 9), 30, "u1", "u2")}
+	if n := len(buildDailyRecaps(long, nil, dailyNow, 2)); n != 1 {
+		t.Fatalf("crew of two, 30 minutes of voice: want an entry, got %d", n)
+	}
+	short := []feedCard{voiceAt("v", dailyAt(0, 9), 29, "u1", "u2")}
+	if n := len(buildDailyRecaps(short, nil, dailyNow, 2)); n != 0 {
+		t.Fatalf("crew of two, 29 minutes of voice: want no entry, got %d", n)
+	}
+	// Two short sessions do not add up to a long one.
+	two := []feedCard{
+		voiceAt("v1", dailyAt(0, 9), 20, "u1", "u2"),
+		voiceAt("v2", dailyAt(0, 12), 20, "u1", "u2"),
+	}
+	if n := len(buildDailyRecaps(two, nil, dailyNow, 2)); n != 0 {
+		t.Fatalf("crew of two, two 20 minute sessions: want no entry, got %d", n)
+	}
+	// A long game session is not a voice session.
+	game := []feedCard{gameAt("g", dailyAt(0, 9), "Valorant", "valorant", 90, "u1", "u2")}
+	if n := len(buildDailyRecaps(game, nil, dailyNow, 2)); n != 0 {
+		t.Fatalf("crew of two, a game session only: want no entry, got %d", n)
+	}
+}
+
+func TestDailyRecapCrewOfThreeIgnoresALongVoiceSession(t *testing.T) {
+	cards := []feedCard{voiceAt("v", dailyAt(0, 9), 120, "u1", "u2")}
+	for _, size := range []int{3, 5, 12} {
+		if n := len(buildDailyRecaps(cards, nil, dailyNow, size)); n != 0 {
+			t.Fatalf("crew of %d, two members for 120 minutes: want no entry, got %d", size, n)
+		}
+	}
+	// A crew size that is not known keeps the rule of three or more.
+	if n := len(buildDailyRecaps(cards, nil, dailyNow, 0)); n != 0 {
+		t.Fatalf("crew size not known: want no entry, got %d", n)
 	}
 }

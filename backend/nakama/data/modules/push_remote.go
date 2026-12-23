@@ -463,14 +463,16 @@ func queueMentionPushes(logger runtime.Logger, nk runtime.NakamaModule, senderID
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), pushFanoutTimeout)
 		defer cancel()
-		deliverMentionPushes(ctx, logger, nk, senderName, crewID, messageID, body, targets)
+		deliverMentionPushes(ctx, logger, nk, senderID, senderName, crewID, messageID, body, targets)
 	}()
 }
 
-func deliverMentionPushes(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, senderName, crewID, messageID, body string, targets []string) {
+func deliverMentionPushes(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, senderID, senderName, crewID, messageID, body string, targets []string) {
 	members := crewMemberSet(ctx, nk, crewID)
 	var now, later []string
-	for _, uid := range targets {
+	// A member who blocked the sender, or whom the sender blocked, gets no
+	// push (specs/features/MODERATION.md section 3).
+	for _, uid := range withoutBlocked(ctx, logger, senderID, targets) {
 		if !members[uid] {
 			continue // the client's mention list is not trusted
 		}

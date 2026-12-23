@@ -508,6 +508,25 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("report_crew_media", ReportCrewMediaRPC); err != nil {
 		return err
 	}
+	// Moderation (specs/features/MODERATION.md).
+	if err := initializer.RegisterRpc("report_content", ReportContentRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("block_user", BlockUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("unblock_user", UnblockUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("blocked_list", BlockedListRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("crew_bans", CrewBansRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("unban_crew_member", UnbanCrewMemberRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("report_invite_copied", ReportInviteCopiedRPC); err != nil {
 		return err
 	}
@@ -521,6 +540,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_media_report_dismiss", AdminMediaReportDismissRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_report_action", AdminReportActionRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_report_evidence", AdminReportEvidenceRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_unban_user", AdminUnbanUserRPC); err != nil {
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_media_orphans", AdminMediaOrphansRPC); err != nil {
@@ -573,6 +601,7 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	go StartSnapshotBackfillJob(ctx, nk, logger)
 	go StartLedgerReconcile(ctx, nk, logger)
 	go StartLedgerDeletionJob(ctx, nk, logger)
+	go StartReportSweep(ctx, nk, logger)
 	// The one-time OG badge backfill, in the background (og_backfill.go).
 	go StartOgBackfill(ctx, nk, logger)
 	go StartJoinRequestSweep(ctx, nk, logger)

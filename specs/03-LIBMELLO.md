@@ -56,6 +56,7 @@ libmello/
 │   │   ├── hook_policy.hpp/cpp     # Run-time checks before any injection
 │   │   ├── capture_wgc.hpp/cpp     # Windows.Graphics.Capture
 │   │   ├── capture_dxgi.hpp/cpp    # Desktop Duplication API
+│   │   ├── device_frame_bridge.hpp/cpp # The duplication's own D3D11 device, shared texture to the pipeline's
 │   │   ├── process_enum.hpp/cpp    # Processes, windows, monitors
 │   │   ├── encoder.hpp             # Abstract encoder interface
 │   │   ├── encoder_nvenc.hpp/cpp   # NVIDIA NVENC

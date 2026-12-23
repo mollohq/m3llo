@@ -92,6 +92,7 @@ mod stream_popout;
 pub mod testkit;
 mod updater;
 mod voice_state;
+mod window_fit;
 
 pub const APP_NAME: &str = "m3llo";
 
@@ -829,6 +830,7 @@ fn run_app() -> Result<(), Box<dyn std::error::Error>> {
 
     ctx.app.show()?;
     log::info!("[startup] window shown");
+    window_fit::apply_at_start(&ctx.app);
     cursor::apply_at_start(&ctx.app, &ctx.settings.borrow().cursor);
     if let Some(perf_rx) = perf_event_rx {
         // Resolve the device id here, on the app's own Settings instance. The

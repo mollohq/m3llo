@@ -2,6 +2,7 @@
 #include "capture_source.hpp"
 
 #ifdef _WIN32
+#include "device_frame_bridge.hpp"
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #include <thread>
@@ -45,8 +46,10 @@ private:
     /// from the capture thread rather than only at init.
     bool recreate_duplication();
 
+    // The duplication's own device (bridge_.source_device()), not the
+    // pipeline's. The bridge gives each picture to the pipeline's device.
+    DeviceFrameBridge              bridge_;
     ComPtr<ID3D11Device>           device_;
-    ComPtr<ID3D11DeviceContext>    context_;
     ComPtr<IDXGIOutputDuplication> duplication_;
 
     uint32_t           monitor_index_ = 0;

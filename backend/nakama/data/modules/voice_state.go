@@ -816,6 +816,11 @@ func voiceLeaveInternal(ctx context.Context, logger runtime.Logger, nk runtime.N
 			if err := AppendCrewEvent(ctx, nk, sess.crewID, event); err != nil {
 				logger.Warn("Failed to write voice_session event for crew %s: %v", sess.crewID, err)
 			}
+			// Quest step 5 for a crew with no PC: a long hangout counts as the
+			// first session. The quest record does not depend on the event, so
+			// a failed append does not stop it.
+			questsMarkHangout(ctx, logger, nk, sess.crewID, leftAt.UnixMilli(),
+				hangoutMinutes(sess, leftAt), participantIDs, participantNames)
 		}
 	}
 

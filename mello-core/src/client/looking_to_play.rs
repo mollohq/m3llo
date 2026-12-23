@@ -86,12 +86,13 @@ impl super::Client {
                     crew_id: crew_id.to_string(),
                     groups: reply.recent_picks,
                 });
-                if reply.asks.is_empty() {
+                let asks = self.nakama.blocked().filter_asks(reply.asks);
+                if asks.is_empty() {
                     return;
                 }
                 let _ = self.event_tx.send(Event::LookingToPlayLoaded {
                     crew_id: crew_id.to_string(),
-                    asks: reply.asks,
+                    asks,
                 });
             }
             Err(e) => log::warn!("[looking-to-play] asks for {} failed: {}", crew_id, e),

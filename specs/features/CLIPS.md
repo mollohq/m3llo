@@ -100,7 +100,8 @@ Voice written to temp files as Opus packets, in two streams. 60 seconds of both 
   - the crew mix (all voices, stream game audio), from the render thread, with the time it plays (render time plus output latency) and m3llo's volume in the Windows volume mixer;
   - the local mic after the echo canceller, from the capture thread, with its capture time.
 - A writer thread encodes each queue every 20 ms as 20 ms Opus frames (48 kHz mono, 64 kbps) into a ring file of fixed 256-byte slots: a 2-byte length, the 8-byte time of the frame, the volume as a 16-bit fraction, then the packet. 60 s is 3000 slots, 768 KB per stream.
-- The ring files (`voice_ring_*`, `voice_mic_*`) are in the `mello_clips` folder of the OS temp folder. They are opened delete on close (Windows) or unlinked after open (macOS), so a crash leaves no file.
+- The ring files (`voice_ring_*`, `voice_mic_*`) are in the `mello_clips` folder of the OS temp folder. They are opened delete on close (Windows) or unlinked after open (macOS, iOS, Linux), so a crash leaves no file.
+- iOS runs the same buffer. The RemoteIO capture callback and the RemoteIO render source feed `AudioPipeline`, which writes both streams as on the desktop. The folder is the temp folder of the app.
 - A write error turns the buffer off.
 
 On clip capture: the buffer encodes what is still in the queues, reads the last 30 seconds of slots of both streams, decodes them, and mixes them at their own times (the Opus lookahead taken out) into a WAV. The clip flow muxes that into an MP4 container. A game clip (F8) reads the same window with `read_window`, and the mux applies the mixer volume to the crew mix (section 15.4).
@@ -175,6 +176,7 @@ Clip metadata sent to backend via RPC: post_clip
     ▼
 Backend stores metadata in crew event ledger
 Pushes notification to crew: "ostkatt clipped that"
+A voice clip also tells the others in the voice room (section 5.1)
 Clip card appears in chat and crew feed
     │
     ▼
@@ -187,6 +189,18 @@ Clip is now playable by all crew members, not just the clipper
 
 The clip button sits in the bottom bar alongside mic, deafen, and settings. Scissors icon in clip amber (#F59E0B) with a tinted background. Always visible when in a voice session. Not visible when not in voice. All clip-related UI uses amber/gold (#F59E0B) to visually differentiate clips from the rest of the app's accent color.
 
+### 5.1 The Clip Notice in the Room
+
+A voice clip keeps every voice in the room. The others in the room must know when someone clips.
+
+- `post_clip` of a voice clip sends notification 119 (`voice_clipped`) to the members who are in the clipper's voice room of the crew now. The clipper and browser guests get none. A game clip sends none.
+- Rate limit: one notice for each clipper in each room in 60 seconds. A clip in that time sends nothing. A clip with nobody else in the room does not take the limit.
+- Payload: `crew_id`, `channel_id`, `clip_id`, `clipper_id`, `clipper_name`, `seconds` (the clip length, rounded to whole seconds).
+- mello-core turns it into `Event::VoiceClipped { notice }` (`VoiceClipNotice`, the same fields).
+- The client shows a small corner toast: "b0bben clipped the last 30 seconds". It never covers or dims the window.
+- iOS shows the toast. The desktop logs the event; its toast is a later change.
+- Tests: `clip_notice_test.go` (who gets it, the rate limit, a game clip, no room) and `notification_119_is_a_voice_clipped_event` in mello-core.
+
 ---
 
 ## 6. Clip Storage & Retention
@@ -198,9 +212,9 @@ Every clip is saved to disk immediately on the clipper's machine. Always free, a
 The capture pipeline writes a 16-bit PCM WAV to the OS temp directory, then encodes it to MP4/AAC-LC (64 kbps) in the background before upload. Platform encoders:
 
 - **Windows:** Media Foundation (`IMFSinkWriter` / `IMFSourceReader`)
-- **macOS:** AudioToolbox (`ExtAudioFile` API)
+- **macOS and iOS:** AudioToolbox (`ExtAudioFile` API, `clip_encoder_audiotoolbox.cpp`). The iOS lib builds the same file.
 
-A 30-second voice clip encodes to ~240 KB MP4. Encoding takes <200 ms on any modern CPU.
+A 30-second voice clip encodes to ~240 KB of audio. The AudioToolbox writer adds a `free` box of about 60 KB to the file. `ClipEncoderTest` (libmello ctest, macOS) encodes a tone, checks the bit rate from the `mdat` box, and decodes it back. Encoding takes <200 ms on any modern CPU.
 
 ### 6.2 Cloud (S3-Compatible — Cloudflare R2)
 

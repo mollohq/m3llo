@@ -98,6 +98,27 @@ func BeforeJoinGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk 
 		logger.Info("built-in join refused: crew %s is invite only, caller=%s", in.GetGroupId(), callerID)
 		return nil, errBuiltinInviteOnly
 	}
+	// Nakama answers a banned user with success and does not add the user.
+	// The hook refuses, so the client shows that the join failed.
+	banned, err := crewBanned(ctx, nk, in.GetGroupId(), callerID)
+	if err != nil {
+		logger.Error("built-in join: ban read of %s in %s failed: %v", callerID, in.GetGroupId(), err)
+		return nil, errBuiltinInternal
+	}
+	if banned {
+		logger.Info("built-in join refused: caller %s is banned from crew %s", callerID, in.GetGroupId())
+		return nil, errInviteJoinBanned
+	}
+	return in, nil
+}
+
+// BeforeCreateGroup runs before the built-in create. An open crew gets the
+// word check of create_crew (public_crew_words.go).
+func BeforeCreateGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.CreateGroupRequest) (*api.CreateGroupRequest, error) {
+	if err := checkPublicCrewText(in.GetOpen(), false, in.GetName(), "", in.GetDescription(), ""); err != nil {
+		logger.Info("built-in create refused: an open crew with a listed word, caller=%s", builtinCaller(ctx))
+		return nil, err
+	}
 	return in, nil
 }
 
@@ -397,6 +418,7 @@ func refuseBuiltinRt(message string) func(context.Context, runtime.Logger, *sql.
 func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 	steps := []func() error{
 		// The calls that a client makes, each with its rule.
+		func() error { return initializer.RegisterBeforeCreateGroup(BeforeCreateGroup) },
 		func() error { return initializer.RegisterBeforeJoinGroup(BeforeJoinGroup) },
 		func() error { return initializer.RegisterBeforeLeaveGroup(BeforeLeaveGroup) },
 		func() error { return initializer.RegisterBeforeListGroupUsers(BeforeListGroupUsers) },

@@ -94,6 +94,10 @@ fn main() {
         // the actual OS (e.g. macOS 15).
         env::set_var("MACOSX_DEPLOYMENT_TARGET", "15.0");
         cmake_cfg.define("CMAKE_OSX_DEPLOYMENT_TARGET", "15.0");
+
+        // The cmake crate configures in OUT_DIR/build.
+        let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+        drop_cmake_build_of_missing_sdk(&out_dir.join("build"));
     }
 
     let dst = cmake_cfg.build();
@@ -443,6 +447,48 @@ fn run_bindgen(manifest_dir: &str) {
     bindings
         .write_to_file(out_path.join("bindings.rs"))
         .expect("Failed to write bindings");
+}
+
+/// Remove the CMake build directory when the macOS SDK it was configured
+/// against is gone.
+///
+/// An Xcode update removes the versioned SDK folder (MacOSX27.2.sdk went with
+/// Xcode 27.3). The CMake cache keeps that path in CMAKE_OSX_SYSROOT, CMake
+/// then ignores the value, and every C file fails with "'stdlib.h' file not
+/// found". The build directory lives in the cargo target dir, which a
+/// developer and a CI runner keep between builds, so it stays broken until it
+/// is deleted. scripts/ci/drop-stale-sdk-cache.sh is the same rule for the
+/// build directories that cargo does not own.
+fn drop_cmake_build_of_missing_sdk(build_dir: &Path) {
+    let Ok(cache) = std::fs::read_to_string(build_dir.join("CMakeCache.txt")) else {
+        return;
+    };
+    let Some(sysroot) = cmake_cache_sysroot(&cache) else {
+        return;
+    };
+    // An SDK name (iphoneos) is not a path, and there is nothing to check.
+    if !Path::new(sysroot).is_absolute() || Path::new(sysroot).is_dir() {
+        return;
+    }
+    println!(
+        "cargo:warning=libmello was configured against {sysroot}, which is gone: its CMake build starts again"
+    );
+    if let Err(e) = std::fs::remove_dir_all(build_dir) {
+        println!(
+            "cargo:warning=could not remove {}: {e}",
+            build_dir.display()
+        );
+    }
+}
+
+/// The value of CMAKE_OSX_SYSROOT in the text of a CMakeCache.txt, when it has one.
+fn cmake_cache_sysroot(cache: &str) -> Option<&str> {
+    cache
+        .lines()
+        .find_map(|line| line.strip_prefix("CMAKE_OSX_SYSROOT:"))
+        .and_then(|rest| rest.split_once('='))
+        .map(|(_, value)| value.trim())
+        .filter(|value| !value.is_empty())
 }
 
 /// Cross-compile libmello for iOS (device `aarch64-apple-ios` or simulator

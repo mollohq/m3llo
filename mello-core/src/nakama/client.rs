@@ -57,6 +57,8 @@ pub struct NakamaClient {
     /// when we reconnect or force-disconnect so old sockets don't linger (which
     /// would otherwise duplicate stream broadcasts and stomp `ws_connected`).
     ws_tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// The blocked users, shared with the WS reader task.
+    blocked: crate::blocked::Blocked,
 }
 
 impl NakamaClient {
@@ -83,6 +85,7 @@ impl NakamaClient {
             member_names,
             ws_connected: Arc::new(AtomicBool::new(false)),
             ws_tasks: Vec::new(),
+            blocked: crate::blocked::Blocked::new(),
         }
     }
 
@@ -567,6 +570,7 @@ impl NakamaClient {
             event_tx,
             shared,
             self.member_names.clone(),
+            self.blocked.clone(),
             connected,
         ));
         self.ws_tasks = vec![writer, reader];
@@ -2092,9 +2096,77 @@ impl NakamaClient {
         Ok(())
     }
 
-    pub async fn kick_crew_member(&self, crew_id: &str, user_id: &str) -> Result<()> {
-        let payload = serde_json::json!({ "crew_id": crew_id, "user_id": user_id });
+    /// `kick_crew_member`. With `ban` the user cannot join the crew again.
+    pub async fn kick_crew_member(&self, crew_id: &str, user_id: &str, ban: bool) -> Result<()> {
+        let mut payload = serde_json::json!({ "crew_id": crew_id, "user_id": user_id });
+        if ban {
+            payload["ban"] = serde_json::Value::Bool(true);
+        }
         self.rpc("kick_crew_member", &payload).await?;
+        Ok(())
+    }
+
+    // --- Moderation (specs/features/MODERATION.md) ---
+
+    /// The blocked users of the signed-in user. Readers of chat, feed and
+    /// voice share this set.
+    pub fn blocked(&self) -> &crate::blocked::Blocked {
+        &self.blocked
+    }
+
+    /// `report_content`. `payload` is the request as the server reads it.
+    pub async fn report_content(&self, payload: &serde_json::Value) -> Result<()> {
+        self.rpc("report_content", payload).await?;
+        Ok(())
+    }
+
+    /// `block_user`.
+    pub async fn block_user(&self, user_id: &str) -> Result<()> {
+        self.rpc("block_user", &serde_json::json!({ "user_id": user_id }))
+            .await?;
+        Ok(())
+    }
+
+    /// `unblock_user`.
+    pub async fn unblock_user(&self, user_id: &str) -> Result<()> {
+        self.rpc("unblock_user", &serde_json::json!({ "user_id": user_id }))
+            .await?;
+        Ok(())
+    }
+
+    /// `blocked_list`: the users the signed-in user blocked.
+    pub async fn blocked_list(&self) -> Result<Vec<crate::blocked::BlockedUser>> {
+        #[derive(serde::Deserialize)]
+        struct Reply {
+            #[serde(default)]
+            users: Vec<crate::blocked::BlockedUser>,
+        }
+        let resp = self.rpc("blocked_list", &serde_json::json!({})).await?;
+        let reply: Reply = serde_json::from_str(&resp)?;
+        Ok(reply.users)
+    }
+
+    /// `crew_bans`: the users the crew banned. Owner or admin.
+    pub async fn crew_bans(&self, crew_id: &str) -> Result<Vec<crate::blocked::BlockedUser>> {
+        #[derive(serde::Deserialize)]
+        struct Reply {
+            #[serde(default)]
+            users: Vec<crate::blocked::BlockedUser>,
+        }
+        let resp = self
+            .rpc("crew_bans", &serde_json::json!({ "crew_id": crew_id }))
+            .await?;
+        let reply: Reply = serde_json::from_str(&resp)?;
+        Ok(reply.users)
+    }
+
+    /// `unban_crew_member`. Owner or admin.
+    pub async fn unban_crew_member(&self, crew_id: &str, user_id: &str) -> Result<()> {
+        self.rpc(
+            "unban_crew_member",
+            &serde_json::json!({ "crew_id": crew_id, "user_id": user_id }),
+        )
+        .await?;
         Ok(())
     }
 
@@ -2290,6 +2362,7 @@ impl NakamaClient {
         self.member_names.ensure(&mentioned_user_ids(&list)).await;
         let names = self.member_names.read().await;
         let (messages, stats) = parse_channel_messages_with_stats(list, &names);
+        let messages = self.blocked.filter_messages(messages);
         log::info!(
             "channel {} message list: {} raw, {} parsed ({} signals, {} unparseable, limit={}, paging={})",
             channel_id,
@@ -2413,7 +2486,8 @@ impl NakamaClient {
         self.member_names.ensure(&mentioned_user_ids(&list)).await;
         let names = self.member_names.read().await;
         let (messages, stats) = parse_channel_messages_with_stats(list, &names);
-        Ok((messages, next_cursor, stats))
+        // A blocked sender's messages are not shown, in no page of history.
+        Ok((self.blocked.filter_messages(messages), next_cursor, stats))
     }
 
     // --- Crew members ---
@@ -2641,6 +2715,7 @@ async fn ws_reader_task(
     event_tx: std::sync::mpsc::Sender<Event>,
     shared: Arc<RwLock<WsShared>>,
     member_names: MemberNames,
+    blocked: crate::blocked::Blocked,
     connected: Arc<AtomicBool>,
 ) {
     loop {
@@ -2660,7 +2735,7 @@ async fn ws_reader_task(
         };
         match msg {
             Ok(Message::Text(text)) => {
-                handle_ws_message(&text, &event_tx, &shared, &member_names).await;
+                handle_ws_message(&text, &event_tx, &shared, &member_names, &blocked).await;
             }
             Ok(Message::Close(_)) => {
                 log::info!("WebSocket closed by server");
@@ -2684,6 +2759,7 @@ async fn handle_ws_message(
     event_tx: &std::sync::mpsc::Sender<Event>,
     shared: &Arc<RwLock<WsShared>>,
     member_names: &MemberNames,
+    blocked: &crate::blocked::Blocked,
 ) {
     let envelope: WsEnvelope = match serde_json::from_str(text) {
         Ok(e) => e,
@@ -2733,6 +2809,12 @@ async fn handle_ws_message(
         };
 
         let sender_id = msg.sender_id.unwrap_or_default();
+        // A blocked sender's new and edited messages are not shown. A delete
+        // passes above: it removes nothing that was shown.
+        if blocked.contains(&sender_id) {
+            log::debug!("[chat] dropped a message of a blocked user");
+            return;
+        }
         // The message carries the random username, not the display name (#84).
         let sender_name = member_names
             .resolve(&sender_id, msg.username.as_deref().unwrap_or_default())
@@ -2836,7 +2918,7 @@ async fn handle_ws_message(
             for notif in notifications {
                 let code = notif.code.unwrap_or(0);
                 let content = notif.content.as_deref().unwrap_or("{}");
-                handle_notification(code, content, event_tx);
+                handle_notification(code, content, event_tx, blocked);
             }
         }
     }
@@ -2874,7 +2956,12 @@ fn voice_update_is_stale(crew_id: &str, seq: u64) -> bool {
     false
 }
 
-fn handle_notification(code: i32, content: &str, event_tx: &std::sync::mpsc::Sender<Event>) {
+fn handle_notification(
+    code: i32,
+    content: &str,
+    event_tx: &std::sync::mpsc::Sender<Event>,
+    blocked: &crate::blocked::Blocked,
+) {
     use crate::crew_state;
 
     log::debug!("Nakama notification code={} len={}", code, content.len());
@@ -2945,6 +3032,10 @@ fn handle_notification(code: i32, content: &str, event_tx: &std::sync::mpsc::Sen
         // 118 = one Looking to play ask changed
         118 => match serde_json::from_str::<crate::looking_to_play::AskNotification>(content) {
             Ok(n) => {
+                if blocked.contains(&n.ask.asker_id) {
+                    log::debug!("[looking-to-play] dropped an ask of a blocked user");
+                    return;
+                }
                 let _ = event_tx.send(Event::LookingToPlayUpdated {
                     ask: n.ask,
                     notify: n.notify,
@@ -2952,9 +3043,22 @@ fn handle_notification(code: i32, content: &str, event_tx: &std::sync::mpsc::Sen
             }
             Err(e) => log::warn!("Failed to parse looking_to_play notification: {}", e),
         },
+        // 119 = a member posted a voice clip of this user's voice room
+        119 => match serde_json::from_str::<crew_state::VoiceClipNotice>(content) {
+            Ok(notice) => {
+                // A blocked clipper's notice is not shown, as for an ask.
+                if blocked.contains(&notice.clipper_id) {
+                    log::debug!("[clips] dropped a clip notice of a blocked user");
+                } else {
+                    let _ = event_tx.send(Event::VoiceClipped { notice });
+                }
+            }
+            Err(e) => log::warn!("Failed to parse voice_clipped notification: {}", e),
+        },
         // 117 = one message's reactions
         117 => match serde_json::from_str::<crew_state::ReactionUpdate>(content) {
-            Ok(update) => {
+            Ok(mut update) => {
+                blocked.filter_reaction(&mut update);
                 let _ = event_tx.send(Event::ChatReactionChanged { update });
             }
             Err(e) => log::warn!("Failed to parse chat_reaction notification: {}", e),
@@ -2971,7 +3075,7 @@ fn handle_notification(code: i32, content: &str, event_tx: &std::sync::mpsc::Sen
             Ok(update) => {
                 let _ = event_tx.send(Event::MessagePreviewUpdated {
                     crew_id: update.crew_id,
-                    messages: update.messages,
+                    messages: blocked.filter_previews(update.messages),
                 });
             }
             Err(e) => log::warn!("Failed to parse message_preview notification: {}", e),
@@ -3029,12 +3133,13 @@ mod tests {
             116,
             r#"{"type":"feed_changed","crew_id":"c1","reason":"clip"}"#,
             &tx,
+            &crate::blocked::Blocked::new(),
         );
         match rx.try_recv() {
             Ok(Event::FeedChanged { crew_id }) => assert_eq!(crew_id, "c1"),
             other => panic!("expected FeedChanged, got {:?}", other.is_ok()),
         }
-        handle_notification(116, "not json", &tx);
+        handle_notification(116, "not json", &tx, &crate::blocked::Blocked::new());
         assert!(rx.try_recv().is_err(), "a bad payload sends nothing");
     }
 
@@ -3048,7 +3153,7 @@ mod tests {
             (format!(r#"{{{ASK},"notify":false}}"#), false),
             (format!(r#"{{{ASK}}}"#), false),
         ] {
-            handle_notification(118, &content, &tx);
+            handle_notification(118, &content, &tx, &crate::blocked::Blocked::new());
             match rx.try_recv() {
                 Ok(Event::LookingToPlayUpdated { ask, notify }) => {
                     assert_eq!(ask.ask_id, "a1");
@@ -3058,6 +3163,108 @@ mod tests {
                 other => panic!("expected LookingToPlayUpdated, got {:?}", other.is_ok()),
             }
         }
+    }
+
+    /// A blocked asker's ask, a blocked user's reaction and a blocked
+    /// sender's preview do not reach the UI from a notification.
+    #[test]
+    fn notifications_leave_out_a_blocked_user() {
+        let blocked = crate::blocked::Blocked::new();
+        blocked.insert("u1");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ask = r#"{"ask_id":"a1","crew_id":"c1","message_id":"m1","asker_id":"u1",
+            "asked":["u2"],"opened_at":1,"state":"open","answers":{},"notify":true}"#;
+        handle_notification(118, ask, &tx, &blocked);
+        assert!(
+            rx.try_recv().is_err(),
+            "the ask of a blocked asker is dropped"
+        );
+
+        handle_notification(
+            117,
+            r#"{"crew_id":"c1","message_id":"m1","reactions":{"fire":["u1"],"lol":["u1","u3"]}}"#,
+            &tx,
+            &blocked,
+        );
+        match rx.try_recv() {
+            Ok(Event::ChatReactionChanged { update }) => {
+                assert_eq!(update.reactions.len(), 1);
+                assert_eq!(update.reactions["lol"], vec!["u3"]);
+            }
+            other => panic!("expected ChatReactionChanged, got {:?}", other.is_ok()),
+        }
+
+        handle_notification(
+            115,
+            r#"{"crew_id":"c1","messages":[{"user_id":"u1","username":"a","preview":"x"},
+                {"user_id":"u3","username":"b","preview":"y"}]}"#,
+            &tx,
+            &blocked,
+        );
+        match rx.try_recv() {
+            Ok(Event::MessagePreviewUpdated { messages, .. }) => {
+                assert_eq!(messages.len(), 1);
+                assert_eq!(messages[0].user_id.as_deref(), Some("u3"));
+            }
+            other => panic!("expected MessagePreviewUpdated, got {:?}", other.is_ok()),
+        }
+    }
+
+    #[test]
+    fn notification_119_is_a_voice_clipped_event() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        // The payload the server sends (clip_notice.go).
+        handle_notification(
+            119,
+            r#"{"crew_id":"c1","channel_id":"ch1","clip_id":"clip_1","clipper_id":"u1","clipper_name":"b0bben","seconds":30}"#,
+            &tx,
+            &crate::blocked::Blocked::new(),
+        );
+        match rx.try_recv() {
+            Ok(Event::VoiceClipped { notice }) => {
+                assert_eq!(notice.crew_id, "c1");
+                assert_eq!(notice.channel_id, "ch1");
+                assert_eq!(notice.clip_id, "clip_1");
+                assert_eq!(notice.clipper_id, "u1");
+                assert_eq!(notice.clipper_name, "b0bben");
+                assert_eq!(notice.seconds, 30);
+            }
+            other => panic!("expected VoiceClipped, got {:?}", other.is_ok()),
+        }
+        handle_notification(119, "not json", &tx, &crate::blocked::Blocked::new());
+        assert!(rx.try_recv().is_err(), "a bad payload sends nothing");
+
+        let blocked = crate::blocked::Blocked::new();
+        blocked.insert("u1");
+        handle_notification(
+            119,
+            r#"{"crew_id":"c1","channel_id":"ch1","clip_id":"clip_1","clipper_id":"u1","seconds":30}"#,
+            &tx,
+            &blocked,
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "the notice of a blocked clipper is dropped"
+        );
+    }
+
+    #[test]
+    fn voice_clipped_event_json_for_ios() {
+        // iOS decodes the event JSON of the FFI: {"type", "data"}.
+        let event = Event::VoiceClipped {
+            notice: crate::crew_state::VoiceClipNotice {
+                crew_id: "c1".into(),
+                channel_id: "ch1".into(),
+                clip_id: "clip_1".into(),
+                clipper_id: "u1".into(),
+                clipper_name: "b0bben".into(),
+                seconds: 30,
+            },
+        };
+        let json: serde_json::Value = serde_json::to_value(&event).expect("serialize");
+        assert_eq!(json["type"], "VoiceClipped");
+        assert_eq!(json["data"]["notice"]["clipper_name"], "b0bben");
+        assert_eq!(json["data"]["notice"]["seconds"], 30);
     }
 
     fn make_api_msg(content: &str, sender_id: &str, username: &str) -> ApiChannelMessage {
@@ -3361,6 +3568,7 @@ mod tests {
         event_tx: std::sync::mpsc::Sender<Event>,
         event_rx: std::sync::mpsc::Receiver<Event>,
         shared: Arc<RwLock<WsShared>>,
+        blocked: crate::blocked::Blocked,
     }
 
     impl WsHarness {
@@ -3374,6 +3582,7 @@ mod tests {
                 event_tx,
                 event_rx,
                 shared: Arc::new(RwLock::new(WsShared::default())),
+                blocked: crate::blocked::Blocked::new(),
             }
         }
 
@@ -3383,6 +3592,7 @@ mod tests {
                 &self.event_tx,
                 &self.shared,
                 &self.names,
+                &self.blocked,
             )
             .await;
             self.event_rx.try_iter().collect()
@@ -3425,6 +3635,23 @@ mod tests {
             [Event::MessageReceived { message }] => message.sender_name.clone(),
             other => panic!("expected one MessageReceived, got {other:?}"),
         }
+    }
+
+    /// A blocked sender's live message and its edit do not reach the UI. A
+    /// message of another member does.
+    #[tokio::test]
+    async fn a_blocked_senders_live_message_is_dropped() {
+        let h = WsHarness::new();
+        h.blocked.insert("u-bad");
+        assert!(h.receive(chat_frame("m1", "u-bad", "bad")).await.is_empty());
+        let mut edit = chat_frame("m1", "u-bad", "bad");
+        edit["channel_message"]["code"] = serde_json::json!(1);
+        assert!(h.receive(edit).await.is_empty(), "an edit is dropped too");
+        let events = h.receive(chat_frame("m2", "u-bob", "bob")).await;
+        assert_eq!(sender_name(&events), "bob-display");
+        h.blocked.remove("u-bad");
+        let events = h.receive(chat_frame("m3", "u-bad", "bad")).await;
+        assert_eq!(events.len(), 1, "after an unblock the messages show again");
     }
 
     #[tokio::test]

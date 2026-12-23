@@ -79,6 +79,12 @@ ignores its timeout. That wedged thread also leaves the shared D3D11 device
 unusable, so every later capture attempt on that device blocks. The ladder marks
 the device poisoned and stops using it.
 
+Since 2026-12-22 the duplication has a D3D11 device of its own (see "Desktop
+duplication has a D3D11 device of its own" below). A thread that waits in
+`AcquireNextFrame` holds the lock of that device, not of the pipeline's device.
+The hang was not measured again with this change, so the poison rule stays as
+it is.
+
 **A method fails only on evidence.** The evidence is:
 
 | Evidence | Applies to | Rule |
@@ -252,6 +258,67 @@ immediate context is not thread safe by itself, and without
 views with `E_INVALIDARG` while another thread is inside a copy. Measured on
 2026-09-16 against a Direct3D 9 game: capture ran at 50 fps and every frame
 failed to convert. `create_d3d11_device` turns it on for every backend.
+
+**Desktop duplication has a D3D11 device of its own.**
+`IDXGIOutputDuplication::AcquireNextFrame` holds the lock of its device for the
+whole wait for the next desktop image. That lock is the `ID3D11Multithread`
+lock of the paragraph above. The capture thread is inside the call for nearly
+all of each second. On the pipeline's device every encoder call then waits for
+the capture, and the lock is not fair: on a still screen the encode thread
+loses it many times in a row. A whole-screen stream ran at 24 to 51 fps on a
+moving screen and near 1 fps on a still one, and the encoder gave up its cost
+tiers in the first seconds. A window source (WGC) did not have the fault.
+
+Measured on 2026-12-22 with `mello_screen_capture_wait_probe` (RTX 3080 Ti,
+3440x1440 at 144 Hz, 1728x720 at 60 fps, NVENC). One thread waits in
+`AcquireNextFrame`; a second thread uses the encoder's device:
+
+| What the second thread does | Duplication on the shared device | Duplication on its own device |
+|---|---|---|
+| `ID3D11Multithread::Enter()`, capture wait 34 ms | mean 20 ms, max 78 ms | not run |
+| `ID3D11Multithread::Enter()`, capture wait 500 ms | mean 56 ms, max 500 ms | max 0.01 ms |
+| NVENC encode call, still screen | 79 ms, 12 calls per second | 3.4 ms, 59 calls per second |
+| NVENC encode call, moving screen | 68 ms, 15 calls per second | 3.7 ms, 59 calls per second |
+
+The `Enter()` rows have no encoder in the process, so the lock belongs to D3D11
+and DXGI, not to NVENC. With the protection off and the shared device, the
+encode call took 4.0 ms on a still screen. That is the same wait with one fact
+changed. It is no fix: the context is then not thread safe. On a moving screen
+that probe case stopped responding and Windows recorded a GPU engine timeout,
+so the case is no longer in the probe.
+
+`DxgiCapture` makes a second device on the adapter of the pipeline's device and
+duplicates the output on it. `DeviceFrameBridge` (`device_frame_bridge.hpp`)
+copies each accepted picture into a shared texture
+(`D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`) and gives it to the consumers as a
+texture of the pipeline's device. The keyed mutex puts the copy in front of the
+read. The capture thread holds it for the consumer side during the callback,
+so a consumer reads the texture only inside the callback, as before. The frame
+goes back to the duplication before the consumers run. The cost is one GPU copy
+of the desktop for each accepted frame (at most the stream rate) and one more
+device.
+
+The stream host (`VideoPipeline`), before and after, same probe, 10 s each:
+
+| Screen | Before | After |
+|---|---|---|
+| Moving (a window that repaints at every refresh) | 48 and 51 fps, cost tier 2, 81 to 105 queue drops, capture to packet 49 ms (p50) | 58.5 and 58.7 fps, cost tier 0, no queue drop, capture to packet 11 ms (p50), 13 ms (p95) |
+| Still (a black window over the monitor) | 1.6 keepalive pictures per second, encode call 112 ms | 1.9 keepalive pictures per second, encode call 6.6 ms |
+| Window source (WGC, 1280x720, three runs each) | 50 fps, cost tier 0, encode call 5.5 to 6.7 ms | 50 fps, cost tier 0, encode call 6.3 to 6.7 ms |
+
+The client (e2e build with the change, local Nakama and SFU, a viewer on the
+same PC with NVDEC) on the whole screen: 58 fps with no viewer and 60 fps with
+the viewer (the viewer presented 60 fps) on a moving screen, cost tier 0 for
+the whole stream, one queue drop in 100 s. In the probe the process used 14 MB
+more private memory with the second device and the shared texture (3440x1440).
+
+Rejected: `AcquireNextFrame` with timeout 0 and a 1 ms sleep outside the call.
+It frees the encoder (4.4 ms), but the sleep lasts one timer tick, 15.6 ms when
+no part of the process asked for a finer timer. The picture then reached the
+capture 5 to 10 ms late (p50), against 0.04 ms with the wait inside the call.
+
+Not tested: AMF and QSV. The lab has no AMD or Intel GPU. They use the same
+device, so the same wait is expected there; the probe measures it on any GPU.
 
 **Direct3D 9 shares textures when it can.** The hook checks the game's device
 each time it builds its capture resources: on the first present, and after a
@@ -1774,6 +1841,7 @@ DComp presenter diagnostics:
 | `scripts/run-stream-viewer.ps1` | Launch viewer probe; `-NativeMetrics` for headless soak |
 | `scripts/coalesce_stream_timeline.py` | Merges host + viewer + SFU logs into a single timeline. Reads the host tick line with `video_open` (and the older `media_open`) |
 | `tools/stream-gate` (`scripts/stream-gate.sh`) | The streaming quality gate: the reference clip (`MELLO_CAPTURE_REFERENCE`) through the real host, an impairment shim, the real SFU in test mode and the real viewer, on seven profiles; VMAF, PSNR, SSIM, delivery, glass-to-glass and wire metrics against the frozen baseline (`benchmarks/baselines/stream/`). CPU lane (OpenH264, `MELLO_SOFT_ENCODER=1`, `MELLO_SOFT_DECODER=1`) and hardware lane. `TESTING.md` "Streaming quality gate" |
+| `mello_screen_capture_wait_probe` (`libmello/tests/screen_capture_wait_probe.cpp`) | Whole-screen capture against the encoder (§3.1). `--case pipeline` runs the real stream host on a monitor and exits 1 when the stream misses its budget (frame rate, mean encode time, cost tier); `--motion` makes the screen move, `--still` covers it with a black window and checks the keepalive pictures, `--source window` streams a window. `--case lock` and `--case encode` time the device lock and the encoder calls while a thread waits in `AcquireNextFrame`. It needs a session with a monitor (not SSH), so ctest does not run it |
 | `mello-sfu/tools/stream-soak` | SFU relay soak: a Pion host sends the real H.264 fixture (the gate's 720p60 clip, 2 s, FU-A) to N viewers; `--sim-drop-pct` and `--sim-jitter-ms` impair the host leg |
 
 ---
@@ -1812,6 +1880,7 @@ DComp presenter diagnostics:
 | CrewFeed (Flickable viewport source) | `client/ui/panels/crew_feed.slint` |
 | **C++ video pipeline** | `libmello/src/video/video_pipeline.cpp` |
 | DXGI capture | `libmello/src/video/capture_dxgi.cpp` |
+| The duplication's device and the shared texture | `libmello/src/video/device_frame_bridge.cpp` |
 | WGC capture | `libmello/src/video/capture_wgc.cpp` |
 | Process capture + hot-swap | `libmello/src/video/capture_process.cpp` |
 | GPU preprocessor | `libmello/src/video/video_preprocessor.cpp` |

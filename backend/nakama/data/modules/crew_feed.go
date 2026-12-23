@@ -507,7 +507,8 @@ func decodeCardData[T any](raw interface{}) (T, bool) {
 //   - session-preview: needs at least one snapshot.
 //   - recent-games: needs a tile with minutes or with a member who has it.
 //   - daily-recap: needs minutes or a clip, and a clip, a belt move or three
-//     active members (dailyRecapHasContent).
+//     active members (dailyRecapHasContent). A crew of two also counts a
+//     voice session of 30 minutes or more, in buildDailyRecaps.
 //
 // Every other type is its own content (a clip, a join, a lock). A payload that
 // is absent or cannot be decoded cannot be judged, so the card is kept.
@@ -528,8 +529,11 @@ func cardHasContent(feedType, backendType string, data interface{}) bool {
 		}
 		return false
 	case "daily-recap":
+		// The payload does not hold the crew size, so this check keeps the
+		// rule of a crew of three or more. buildDailyRecaps applies the full
+		// rule when it makes the entry.
 		d, ok := decodeCardData[DailyRecapData](data)
-		return !ok || dailyRecapHasContent(d)
+		return !ok || dailyRecapHasContent(d, false)
 	case "recent-games":
 		d, ok := decodeCardData[RecentGamesData](data)
 		if !ok {
@@ -703,7 +707,7 @@ func crewLibraryDocs(ctx context.Context, nk runtime.NakamaModule, crewID string
 		return nil
 	}
 	ids := make([]string, 0, len(members))
-	for _, m := range members {
+	for _, m := range onlyMembers(members) {
 		if id := m.GetUser().GetId(); id != "" {
 			ids = append(ids, id)
 		}

@@ -1,8 +1,13 @@
-import { Theme, MelloTextInput, TextRules } from "../theme.slint";
+import { Theme, MelloTextInput, MelloScrollArea, TextRules } from "../theme.slint";
 import { CutShape, CutButtonShape, CutButton, CutMask } from "../components/cut.slint";
 import { SearchUserData } from "../types.slint";
 
 export component NewCrewModal inherits Rectangle {
+    // 0 in a window of 620px height or less, 1 from 716px up. The form
+    // gives up spacing in between, so all of it shows in the window of a
+    // 720px screen (#307). Below that the form scrolls.
+    property <float> roomy: max(0, min(1, (root.height - 620px) / 96px));
+    property <length> form-gap: 12px + 12px * roomy;
     in property <image> avatar-preview;
     in property <bool> has-avatar: false;
     in property <[SearchUserData]> search-results: [];
@@ -46,7 +51,8 @@ export component NewCrewModal inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: min(520px, parent.width - 64px);
-        height: self.preferred-height;
+        // Not taller than the window (#307).
+        height: min(self.preferred-height, parent.height - 48px);
         background: transparent;
 
         // A modal panel is a card, so it carries the cut and a keyline.
@@ -229,98 +235,132 @@ export component NewCrewModal inherits Rectangle {
             }
 
             // ─── Body (creation form) ────────────────────────────
-            if !created: VerticalLayout {
-                padding: 24px;
-                spacing: 24px;
+            // The form scrolls when the window is too short for all of it
+            // (#307). The header and the buttons stay in view.
+            if !created: MelloScrollArea {
+                preferred-height: form.preferred-height;
+                min-height: 0px;
+                content-height: form.preferred-height;
 
-                // --- Avatar upload ---
-                HorizontalLayout {
-                    spacing: 20px;
-                    height: 80px;
+                form := VerticalLayout {
+                    width: parent.width;
+                    padding: 24px;
+                    padding-top: root.form-gap;
+                    padding-bottom: root.form-gap;
+                    spacing: root.form-gap;
 
-                    Rectangle {
-                        width: 80px;
+                    // --- Avatar upload ---
+                    HorizontalLayout {
+                        spacing: 20px;
                         height: 80px;
-                        background: transparent;
 
-                        // A crew is a thing, so it wears the two-corner tile.
-                        CutButtonShape {
-                            width: parent.width;
-                            height: parent.height;
-                            n: 14px;
-                            fill: avatar-touch.has-hover ? Theme.action-line : Theme.graphic-med;
-                        }
-                        CutButtonShape {
-                            width: parent.width;
-                            height: parent.height;
-                            n: 14px;
-                            inset: root.has-avatar ? 0px : 2px;
-                            fill: Theme.bg-app;
-                        }
+                        Rectangle {
+                            width: 80px;
+                            height: 80px;
+                            background: transparent;
 
-                        if has-avatar: Rectangle {
-                            width: parent.width;
-                            height: parent.height;
-                            clip: true;
-
-                            Image {
-                                source: avatar-preview;
-                                width: parent.width;
-                                height: parent.height;
-                                image-fit: cover;
-                            }
-                            // the image is clipped to a rectangle, so the two
-                            // corners are painted back
-                            CutMask {
+                            // A crew is a thing, so it wears the two-corner tile.
+                            CutButtonShape {
                                 width: parent.width;
                                 height: parent.height;
                                 n: 14px;
-                                corner: "tl";
-                                fill: Theme.surface;
+                                fill: avatar-touch.has-hover ? Theme.action-line : Theme.graphic-med;
                             }
-                            CutMask {
+                            CutButtonShape {
                                 width: parent.width;
                                 height: parent.height;
                                 n: 14px;
-                                corner: "br";
-                                fill: Theme.surface;
+                                inset: root.has-avatar ? 0px : 2px;
+                                fill: Theme.bg-app;
+                            }
+
+                            if has-avatar: Rectangle {
+                                width: parent.width;
+                                height: parent.height;
+                                clip: true;
+
+                                Image {
+                                    source: avatar-preview;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    image-fit: cover;
+                                }
+                                // the image is clipped to a rectangle, so the two
+                                // corners are painted back
+                                CutMask {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    n: 14px;
+                                    corner: "tl";
+                                    fill: Theme.surface;
+                                }
+                                CutMask {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    n: 14px;
+                                    corner: "br";
+                                    fill: Theme.surface;
+                                }
+                            }
+
+                            if !has-avatar: Image {
+                                source: @image-url("../icons/upload.svg");
+                                width: 20px;
+                                height: 20px;
+                                colorize: Theme.text-tertiary;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2 - 8px;
+                            }
+
+                            if !has-avatar: Text {
+                                letter-spacing: Theme.track-label;
+                                font-weight: Theme.weight-label;
+                                text: @tr("UPLOAD");
+                                font-family: Theme.font-label;
+                                font-size: 9px;
+                                color: Theme.text-tertiary;
+                                horizontal-alignment: center;
+                                y: (parent.height - self.preferred-height) / 2 + 14px;
+                            }
+
+                            avatar-touch := TouchArea {
+                                accessible-role: button;
+                                accessible-label: @tr("Upload crew avatar");
+                                mouse-cursor: pointer;
+                                clicked => { avatar-pick-requested(); }
                             }
                         }
 
-                        if !has-avatar: Image {
-                            source: @image-url("../icons/upload.svg");
-                            width: 20px;
-                            height: 20px;
-                            colorize: Theme.text-tertiary;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2 - 8px;
-                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
 
-                        if !has-avatar: Text {
-                            letter-spacing: Theme.track-label;
-                            font-weight: Theme.weight-label;
-                            text: @tr("UPLOAD");
-                            font-family: Theme.font-label;
-                            font-size: 9px;
-                            color: Theme.text-tertiary;
-                            horizontal-alignment: center;
-                            y: (parent.height - self.preferred-height) / 2 + 14px;
-                        }
+                            Text {
+                                text: @tr("CREW IDENTIFIER");
+                                font-family: Theme.font-sans;
+                                font-size: 11px;
+                                font-weight: Theme.weight-display;
+                                letter-spacing: 1.3px;
+                                color: Theme.text-secondary;
+                            }
 
-                        avatar-touch := TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("Upload crew avatar");
-                            mouse-cursor: pointer;
-                            clicked => { avatar-pick-requested(); }
+                            Text {
+                                letter-spacing: Theme.track-label;
+                                font-weight: Theme.weight-label;
+                                text: @tr("JPG, PNG or GIF. Max 20MB.");
+                                font-family: Theme.font-label;
+                                font-size: 12px;
+                                color: Theme.text-tertiary;
+                            }
                         }
                     }
 
+                    // --- Crew name ---
                     VerticalLayout {
-                        alignment: center;
-                        spacing: 6px;
+                        spacing: 8px;
 
                         Text {
-                            text: @tr("CREW IDENTIFIER");
+                            text: @tr("CREW NAME");
                             font-family: Theme.font-sans;
                             font-size: 11px;
                             font-weight: Theme.weight-display;
@@ -328,343 +368,320 @@ export component NewCrewModal inherits Rectangle {
                             color: Theme.text-secondary;
                         }
 
-                        Text {
-                            letter-spacing: Theme.track-label;
-                            font-weight: Theme.weight-label;
-                            text: @tr("JPG, PNG or GIF. Max 20MB.");
-                            font-family: Theme.font-label;
-                            font-size: 12px;
-                            color: Theme.text-tertiary;
+                        Rectangle {
+                            height: 44px;
+                            background: Theme.bg-app;
+                            border-width: 1px;
+                            border-color: name-input.has-focus ? Theme.accent : Theme.graphic-light;
+
+                            name-input := MelloTextInput {
+                                accessible-label: @tr("CREW NAME");
+                                x: 16px;
+                                width: parent.width - 32px;
+                                height: parent.height;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                                edited => {
+                                    let fitted = TextRules.keep(self.text, TextRules.crew-name-max);
+                                    if fitted != self.text {
+                                        self.text = fitted;
+                                    }
+                                    crew-name-text = self.text;
+                                }
+                            }
+
+                            if crew-name-text == "": Text {
+                                font-weight: Theme.weight-display;
+                                x: 16px;
+                                color: Theme.text-tertiary;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                                text: @tr("e.g. Shadow Syndicate");
+                            }
                         }
                     }
-                }
 
-                // --- Crew name ---
-                VerticalLayout {
-                    spacing: 8px;
+                    // --- Description ---
+                    VerticalLayout {
+                        spacing: 8px;
 
-                    Text {
-                        text: @tr("CREW NAME");
-                        font-family: Theme.font-sans;
-                        font-size: 11px;
-                        font-weight: Theme.weight-display;
-                        letter-spacing: 1.3px;
-                        color: Theme.text-secondary;
+                        Text {
+                            text: @tr("DESCRIPTION");
+                            font-family: Theme.font-sans;
+                            font-size: 11px;
+                            font-weight: Theme.weight-display;
+                            letter-spacing: 1.3px;
+                            color: Theme.text-secondary;
+                        }
+
+                        Rectangle {
+                            height: 48px + 32px * root.roomy;
+                            background: Theme.bg-app;
+                            border-width: 1px;
+                            border-color: desc-input.has-focus ? Theme.accent : Theme.graphic-light;
+
+                            desc-input := MelloTextInput {
+                                accessible-label: @tr("DESCRIPTION");
+                                x: 16px;
+                                y: 12px;
+                                width: parent.width - 32px;
+                                height: parent.height - 24px;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                color: Theme.text-primary;
+                                wrap: word-wrap;
+                                edited => { crew-desc-text = self.text; }
+                            }
+
+                            if crew-desc-text == "": Text {
+                                font-weight: Theme.weight-display;
+                                x: 16px;
+                                y: 12px;
+                                color: Theme.text-tertiary;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                text: @tr("Define your crew's primary objective...");
+                            }
+                        }
                     }
 
-                    Rectangle {
-                        height: 44px;
-                        background: Theme.bg-app;
-                        border-width: 1px;
-                        border-color: name-input.has-focus ? Theme.accent : Theme.graphic-light;
+                    // --- Invite members (disabled during onboarding) ---
+                    if onboarding-mode: VerticalLayout {
+                        spacing: 8px;
 
-                        name-input := MelloTextInput {
-                            accessible-label: @tr("CREW NAME");
-                            x: 16px;
-                            width: parent.width - 32px;
-                            height: parent.height;
+                        Text {
+                            text: @tr("INVITE MEMBERS");
                             font-family: Theme.font-sans;
-                            font-size: 14px;
-                            color: Theme.text-primary;
-                            vertical-alignment: center;
-                            edited => {
-                                let fitted = TextRules.keep(self.text, TextRules.crew-name-max);
-                                if fitted != self.text {
-                                    self.text = fitted;
+                            font-size: 11px;
+                            font-weight: Theme.weight-display;
+                            letter-spacing: 1.3px;
+                            color: Theme.text-tertiary;
+                        }
+
+                        Rectangle {
+                            height: 44px;
+                            background: Theme.bg-app;
+                            border-radius: Theme.r-inner;
+                            border-width: 1px;
+                            border-color: Theme.graphic-light;
+
+                            Text {
+                                font-weight: Theme.weight-display;
+                                x: 16px;
+                                color: Theme.text-tertiary;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                font-italic: true;
+                                vertical-alignment: center;
+                                text: @tr("Available after setup");
+                            }
+                        }
+                    }
+
+                    // --- Invite members (active) ---
+                    if !onboarding-mode: VerticalLayout {
+                        spacing: 8px;
+
+                        Text {
+                            text: @tr("INVITE MEMBERS");
+                            font-family: Theme.font-sans;
+                            font-size: 11px;
+                            font-weight: Theme.weight-display;
+                            letter-spacing: 1.3px;
+                            color: Theme.text-secondary;
+                        }
+
+                        // Invited user chips
+                        if invited-users.length > 0: HorizontalLayout {
+                            spacing: 6px;
+                            height: 28px;
+
+                            for user[idx] in invited-users: Rectangle {
+                                width: chip-name.preferred-width + 32px;
+                                height: 28px;
+                                border-radius: 14px;
+                                background: Theme.bg-app;
+                                border-width: 1px;
+                                border-color: Theme.graphic-light;
+
+                                chip-name := Text {
+                                    font-weight: Theme.weight-sentence;
+                                    text: user.display-name;
+                                    font-family: Theme.font-sans;
+                                    font-size: 12px;
+                                    color: Theme.text-primary;
+                                    x: 10px;
+                                    vertical-alignment: center;
                                 }
-                                crew-name-text = self.text;
+
+                                Image {
+                                    source: @image-url("../icons/x.svg");
+                                    width: 12px;
+                                    height: 12px;
+                                    colorize: Theme.text-secondary;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+
+                                chip-remove := TouchArea {
+                                    accessible-role: button;
+                                    accessible-label: @tr("Remove {}", user.display-name);
+                                    mouse-cursor: pointer;
+                                    clicked => { uninvite-user(user.id); }
+                                }
                             }
                         }
 
-                        if crew-name-text == "": Text {
-                            font-weight: Theme.weight-display;
-                            x: 16px;
-                            color: Theme.text-tertiary;
-                            font-family: Theme.font-sans;
-                            font-size: 14px;
-                            vertical-alignment: center;
-                            text: @tr("e.g. Shadow Syndicate");
-                        }
-                    }
-                }
+                        Rectangle {
+                            height: 44px;
+                            background: Theme.bg-app;
+                            border-width: 1px;
+                            border-color: invite-input.has-focus ? Theme.accent : Theme.graphic-light;
 
-                // --- Description ---
-                VerticalLayout {
-                    spacing: 8px;
+                            invite-input := MelloTextInput {
+                                accessible-label: @tr("INVITE MEMBERS");
+                                x: 16px;
+                                width: parent.width - 32px;
+                                height: parent.height;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                color: Theme.text-primary;
+                                vertical-alignment: center;
+                                edited => {
+                                    search-users(self.text);
+                                }
+                            }
 
-                    Text {
-                        text: @tr("DESCRIPTION");
-                        font-family: Theme.font-sans;
-                        font-size: 11px;
-                        font-weight: Theme.weight-display;
-                        letter-spacing: 1.3px;
-                        color: Theme.text-secondary;
-                    }
-
-                    Rectangle {
-                        height: 80px;
-                        background: Theme.bg-app;
-                        border-width: 1px;
-                        border-color: desc-input.has-focus ? Theme.accent : Theme.graphic-light;
-
-                        desc-input := MelloTextInput {
-                            accessible-label: @tr("DESCRIPTION");
-                            x: 16px;
-                            y: 12px;
-                            width: parent.width - 32px;
-                            height: parent.height - 24px;
-                            font-family: Theme.font-sans;
-                            font-size: 14px;
-                            color: Theme.text-primary;
-                            wrap: word-wrap;
-                            edited => { crew-desc-text = self.text; }
+                            if invite-input.text == "": Text {
+                                font-weight: Theme.weight-display;
+                                x: 16px;
+                                color: Theme.text-tertiary;
+                                font-family: Theme.font-sans;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                                text: @tr("Search by display name...");
+                            }
                         }
 
-                        if crew-desc-text == "": Text {
-                            font-weight: Theme.weight-display;
-                            x: 16px;
-                            y: 12px;
-                            color: Theme.text-tertiary;
-                            font-family: Theme.font-sans;
-                            font-size: 14px;
-                            text: @tr("Define your crew's primary objective...");
+                        if invite-input.text != "" && search-results.length > 0: Rectangle {
+                            height: min(search-results.length * 40px, 160px);
+                            background: Theme.bg-app;
+                            border-radius: Theme.r-inner;
+                            border-width: 1px;
+                            border-color: Theme.graphic-light;
+                            clip: true;
+
+                            VerticalLayout {
+                                for result[idx] in search-results: Rectangle {
+                                    height: 40px;
+                                    background: result-touch.has-hover ? Theme.surface-hover : transparent;
+
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            font-weight: Theme.weight-display;
+                                            text: result.display-name;
+                                            font-family: Theme.font-sans;
+                                            font-size: 13px;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        if result.is-friend: Text {
+                                            font-weight: Theme.weight-label;
+                                            text: @tr("FRIEND");
+                                            font-family: Theme.font-label;
+                                            font-size: 9px;
+                                            letter-spacing: 1px;
+                                            color: Theme.accent;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    result-touch := TouchArea {
+                                        accessible-role: button;
+                                        accessible-label: result.display-name;
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            invite-user(result.id);
+                                            invite-input.text = "";
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                // --- Invite members (disabled during onboarding) ---
-                if onboarding-mode: VerticalLayout {
-                    spacing: 8px;
-
-                    Text {
-                        text: @tr("INVITE MEMBERS");
-                        font-family: Theme.font-sans;
-                        font-size: 11px;
-                        font-weight: Theme.weight-display;
-                        letter-spacing: 1.3px;
-                        color: Theme.text-tertiary;
-                    }
-
-                    Rectangle {
-                        height: 44px;
-                        background: Theme.bg-app;
-                        border-radius: Theme.r-inner;
-                        border-width: 1px;
-                        border-color: Theme.graphic-light;
+                    // --- Visibility ---
+                    VerticalLayout {
+                        spacing: 8px;
 
                         Text {
-                            font-weight: Theme.weight-display;
-                            x: 16px;
-                            color: Theme.text-tertiary;
+                            text: @tr("VISIBILITY");
                             font-family: Theme.font-sans;
-                            font-size: 14px;
-                            font-italic: true;
-                            vertical-alignment: center;
-                            text: @tr("Available after setup");
+                            font-size: 11px;
+                            font-weight: Theme.weight-display;
+                            letter-spacing: 1.3px;
+                            color: Theme.text-secondary;
                         }
-                    }
-                }
 
-                // --- Invite members (active) ---
-                if !onboarding-mode: VerticalLayout {
-                    spacing: 8px;
-
-                    Text {
-                        text: @tr("INVITE MEMBERS");
-                        font-family: Theme.font-sans;
-                        font-size: 11px;
-                        font-weight: Theme.weight-display;
-                        letter-spacing: 1.3px;
-                        color: Theme.text-secondary;
-                    }
-
-                    // Invited user chips
-                    if invited-users.length > 0: HorizontalLayout {
-                        spacing: 6px;
-                        height: 28px;
-
-                        for user[idx] in invited-users: Rectangle {
-                            width: chip-name.preferred-width + 32px;
-                            height: 28px;
-                            border-radius: 14px;
+                        Rectangle {
+                            height: 40px;
                             background: Theme.bg-app;
                             border-width: 1px;
                             border-color: Theme.graphic-light;
 
-                            chip-name := Text {
-                                font-weight: Theme.weight-sentence;
-                                text: user.display-name;
-                                font-family: Theme.font-sans;
-                                font-size: 12px;
-                                color: Theme.text-primary;
-                                x: 10px;
-                                vertical-alignment: center;
-                            }
+                            HorizontalLayout {
+                                padding: 4px;
 
-                            Image {
-                                source: @image-url("../icons/x.svg");
-                                width: 12px;
-                                height: 12px;
-                                colorize: Theme.text-secondary;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                            }
-
-                            chip-remove := TouchArea {
-                                accessible-role: button;
-                                accessible-label: @tr("Remove {}", user.display-name);
-                                mouse-cursor: pointer;
-                                clicked => { uninvite-user(user.id); }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        height: 44px;
-                        background: Theme.bg-app;
-                        border-width: 1px;
-                        border-color: invite-input.has-focus ? Theme.accent : Theme.graphic-light;
-
-                        invite-input := MelloTextInput {
-                            accessible-label: @tr("INVITE MEMBERS");
-                            x: 16px;
-                            width: parent.width - 32px;
-                            height: parent.height;
-                            font-family: Theme.font-sans;
-                            font-size: 14px;
-                            color: Theme.text-primary;
-                            vertical-alignment: center;
-                            edited => {
-                                search-users(self.text);
-                            }
-                        }
-
-                        if invite-input.text == "": Text {
-                            font-weight: Theme.weight-display;
-                            x: 16px;
-                            color: Theme.text-tertiary;
-                            font-family: Theme.font-sans;
-                            font-size: 14px;
-                            vertical-alignment: center;
-                            text: @tr("Search by display name...");
-                        }
-                    }
-
-                    if invite-input.text != "" && search-results.length > 0: Rectangle {
-                        height: min(search-results.length * 40px, 160px);
-                        background: Theme.bg-app;
-                        border-radius: Theme.r-inner;
-                        border-width: 1px;
-                        border-color: Theme.graphic-light;
-                        clip: true;
-
-                        VerticalLayout {
-                            for result[idx] in search-results: Rectangle {
-                                height: 40px;
-                                background: result-touch.has-hover ? Theme.surface-hover : transparent;
-
-                                HorizontalLayout {
-                                    padding-left: 16px;
-                                    padding-right: 16px;
-                                    spacing: 8px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: is-private ? Theme.graphic-light : transparent;
 
                                     Text {
-                                        font-weight: Theme.weight-display;
-                                        text: result.display-name;
+                                        text: @tr("Private");
                                         font-family: Theme.font-sans;
-                                        font-size: 13px;
-                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        color: is-private ? Theme.text-primary : Theme.text-secondary;
+                                        horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
 
-                                    if result.is-friend: Text {
-                                        font-weight: Theme.weight-label;
-                                        text: @tr("FRIEND");
-                                        font-family: Theme.font-label;
-                                        font-size: 9px;
-                                        letter-spacing: 1px;
-                                        color: Theme.accent;
+                                    TouchArea {
+                                        accessible-role: button;
+                                        accessible-label: @tr("Private");
+                                        mouse-cursor: pointer;
+                                        clicked => { is-private = true; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: !is-private ? Theme.graphic-light : transparent;
+
+                                    Text {
+                                        text: @tr("Public");
+                                        font-family: Theme.font-sans;
+                                        font-size: 12px;
+                                        font-weight: 500;
+                                        color: !is-private ? Theme.text-primary : Theme.text-secondary;
+                                        horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
-                                }
 
-                                result-touch := TouchArea {
-                                    accessible-role: button;
-                                    accessible-label: result.display-name;
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        invite-user(result.id);
-                                        invite-input.text = "";
+                                    TouchArea {
+                                        accessible-role: button;
+                                        accessible-label: @tr("Public");
+                                        mouse-cursor: pointer;
+                                        clicked => { is-private = false; }
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // --- Visibility ---
-                VerticalLayout {
-                    spacing: 8px;
-
-                    Text {
-                        text: @tr("VISIBILITY");
-                        font-family: Theme.font-sans;
-                        font-size: 11px;
-                        font-weight: Theme.weight-display;
-                        letter-spacing: 1.3px;
-                        color: Theme.text-secondary;
-                    }
-
-                    Rectangle {
-                        height: 40px;
-                        background: Theme.bg-app;
-                        border-width: 1px;
-                        border-color: Theme.graphic-light;
-
-                        HorizontalLayout {
-                            padding: 4px;
-
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                background: is-private ? Theme.graphic-light : transparent;
-
-                                Text {
-                                    text: @tr("Private");
-                                    font-family: Theme.font-sans;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                    color: is-private ? Theme.text-primary : Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-
-                                TouchArea {
-                                    accessible-role: button;
-                                    accessible-label: @tr("Private");
-                                    mouse-cursor: pointer;
-                                    clicked => { is-private = true; }
-                                }
-                            }
-
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                background: !is-private ? Theme.graphic-light : transparent;
-
-                                Text {
-                                    text: @tr("Public");
-                                    font-family: Theme.font-sans;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                    color: !is-private ? Theme.text-primary : Theme.text-secondary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-
-                                TouchArea {
-                                    accessible-role: button;
-                                    accessible-label: @tr("Public");
-                                    mouse-cursor: pointer;
-                                    clicked => { is-private = false; }
                                 }
                             }
                         }

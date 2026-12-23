@@ -209,6 +209,7 @@ fn dispatch(ctx: &AppContext, event: Event) {
         | Event::ClipCaptured { .. }
         | Event::ClipCaptureFailed { .. }
         | Event::ClipPosted { .. }
+        | Event::VoiceClipped { .. }
         | Event::ClipUploaded { .. }
         | Event::ClipPlaybackStarted { .. }
         | Event::ClipPlaybackProgress { .. }
@@ -308,6 +309,24 @@ fn dispatch(ctx: &AppContext, event: Event) {
             ctx.app.set_diag_status(status.into());
         }
         Event::StatsUpdated { .. } => {}
+        // Report and block have no desktop UI yet. The core filters chat,
+        // feed and voice on its own (specs/features/MODERATION.md).
+        Event::ContentReported { .. }
+        | Event::ReportFailed { .. }
+        | Event::BlockedLoaded { .. }
+        | Event::BlockChanged { .. }
+        | Event::BlockFailed { .. }
+        | Event::CrewBansLoaded { .. }
+        | Event::CrewMemberUnbanned { .. }
+        | Event::CrewBanFailed { .. } => {}
+        // The desktop has no UI for these yet. It logs them, as it logged
+        // the generic `Error` that they replace.
+        Event::ProfileUpdateFailed { reason, .. } => {
+            log::error!("UI: profile save failed: {}", reason);
+        }
+        Event::VoiceChannelFailed { action, reason, .. } => {
+            log::error!("UI: voice channel {:?} failed: {}", action, reason);
+        }
         Event::Error { message } => {
             log::error!("UI: error: {}", message);
         }

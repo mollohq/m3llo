@@ -1378,6 +1378,7 @@ Event::VoiceSfuDisconnected { crew_id, reason }  // SFU voice connection lost; t
 Event::VoiceChannelCreated { crew_id, channel: VoiceChannelState }
 Event::VoiceChannelRenamed { crew_id, channel_id, name }
 Event::VoiceChannelDeleted { crew_id, channel_id }
+Event::VoiceChannelFailed { crew_id, channel_id, action, code, reason }  // create, rename or delete failed
 Event::MessagePreviewUpdated { crew_id, messages: Vec<MessagePreview> }
 ```
 

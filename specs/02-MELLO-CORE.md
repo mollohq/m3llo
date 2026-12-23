@@ -119,7 +119,19 @@ app.set_crews(...)
 | Voice | `VoiceConnected`, `VoiceMemberJoined`, `VoiceActivity`, `VoiceSfuDisconnected`, `MicPermissionChanged` |
 | Streaming | `StreamStarting`, `StreamStarted`, `StreamReconnecting { role }`, `StreamResumed { role }`, `StreamEnded { crew_id, role, reason }`, `StreamFailed { role, reason }`, `StreamFrame` (stage 6 states: specs/12-STREAMING.md §11) |
 | State | `CrewStateUpdate`, `SidebarUpdate`, `VoiceChannelsUpdated` |
-| Errors | `Error { message }`, `CrewCreateFailed` |
+| Errors | `Error { message }`, `CrewCreateFailed { reason, code }`, `CrewUpdateFailed { reason, code }`, `ProfileUpdateFailed { code, reason }`, `VoiceChannelFailed { crew_id, channel_id, action, code, reason }` |
+
+A failure event carries the server token in `code`, such as `PUBLIC_CREW_WORD`.
+`code` is empty when the server gave no token. `reason` is the error text, for
+the log. A client picks its text from `code` and does not read `reason`.
+
+| Event | When |
+|---|---|
+| `CrewCreateFailed` | `CreateCrew` failed |
+| `CrewUpdateFailed` | `UpdateCrew` failed |
+| `OnboardingFailed { reason, join_error?, code? }` | `FinalizeOnboarding` failed. `code` is set when the crew create failed with a token. It is left out of the JSON otherwise |
+| `ProfileUpdateFailed` | `UpdateProfile` failed: the avatar write or the account update. A failed avatar write stops the save, and the account does not change |
+| `VoiceChannelFailed` | `CreateVoiceChannel`, `RenameVoiceChannel` or `DeleteVoiceChannel` failed. `action` is `create`, `rename` or `delete`. `channel_id` is empty for a create. These failures do not send `Error` |
 
 ---
 
@@ -140,6 +152,8 @@ app.set_crews(...)
 | `discover_crews` | No (http_key) | Paginated list of public crews (cursor-based) |
 | `get_crew_avatar` | No (http_key fallback) | Read crew avatar base64 from storage |
 | `search_users` | Yes | Search users by display name, friends listed first |
+| `report_content` | Yes | Report a person, a message, a clip or the crew (features/MODERATION.md) |
+| `block_user`, `unblock_user`, `blocked_list` | Yes | Block and unblock a user, load the blocked list at sign-in (features/MODERATION.md) |
 | `join_by_invite_code` | Yes | Look up invite code, join the associated crew |
 | `get_ice_servers` | Yes | Return STUN/TURN server config with time-limited credentials |
 | `start_stream` | Yes | Announce stream start to crew members |
@@ -174,10 +188,10 @@ DiscoverCrews ──▶ browse public crews (paginated, bento grid)
       LeaveCrew ──▶ unsubscribe, leave group
 ```
 
-**Leave crew:** `LeaveCrew` ends the membership of the user in the active crew.
+**Leave crew:** `LeaveCrew { crew_id }` ends the membership of the user in `crew_id`. The crew does not need to be the active crew.
 
 1. Core calls `POST /v2/group/{id}/leave`. The leave hooks of the server are in spec 04 section 7 and spec 16 section 10.1. `AfterLeaveCrew` takes the user out of the voice room and writes the `member_left` event. Core sends no `voice_leave` for a leave.
-2. The server takes the leave. Core closes the SFU connection, the call and the chat channel, clears the active crew and sends `CrewLeft { crew_id }`.
+2. The server takes the leave. For the active crew, core closes the SFU connection, the call and the chat channel, and clears the active crew. For another crew, core changes nothing else: a call is always in the active crew. Then core sends `CrewLeft { crew_id }`.
 3. The server refuses the leave, or does not answer. Core changes nothing and sends `CrewLeaveFailed { crew_id, reason }`. The user stays in the crew and in the call.
 
 What the server does with a leave (spec 16 section 10.1):

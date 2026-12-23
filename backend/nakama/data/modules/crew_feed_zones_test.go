@@ -346,3 +346,20 @@ func TestFeedConfigWriteNeedsAnActorAndARange(t *testing.T) {
 		t.Errorf("a good write: actor %q err %v", actor, err)
 	}
 }
+
+// The board's Today uses the crew size: a crew of two gets a day with one long
+// voice session, a crew of three does not (dailyRecapLongVoice).
+func TestZonesTodayForACrewOfTwoWithALongVoiceSession(t *testing.T) {
+	voice := feedCard{id: "v", feedType: "session", backendType: "voice_session", ts: zonesNow - 60_000,
+		data: VoiceSessionData{DurationMin: 45, ParticipantIDs: []string{"u1", "u2"}}}
+	in := zInput()
+	in.H2h = zCrew(2)
+	in.Cards = []feedCard{voice}
+	if z := buildFeedZones(in); z.Board.Today == nil {
+		t.Fatal("crew of two with 45 minutes of voice today: want Today")
+	}
+	in.H2h = zCrew(3)
+	if z := buildFeedZones(in); z.Board.Today != nil {
+		t.Fatalf("crew of three with two members in voice: want no Today, got %+v", z.Board.Today)
+	}
+}

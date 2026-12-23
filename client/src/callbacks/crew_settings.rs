@@ -297,6 +297,7 @@ pub fn wire(ctx: &AppContext) {
             let _ = cmd.send(Command::KickCrewMember {
                 crew_id,
                 user_id: user_id.to_string(),
+                ban: false,
             });
         });
     }
@@ -315,8 +316,17 @@ pub fn wire(ctx: &AppContext) {
     // --- Context menu: leave crew ---
     {
         let cmd = ctx.cmd_tx.clone();
+        let app_weak = ctx.app.as_weak();
         ctx.app.on_crew_context_leave(move || {
-            let _ = cmd.send(Command::LeaveCrew);
+            // The crew menu is the menu of the active crew card.
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let crew_id = app.get_active_crew_id().to_string();
+            if crew_id.is_empty() {
+                return;
+            }
+            let _ = cmd.send(Command::LeaveCrew { crew_id });
         });
     }
 }
