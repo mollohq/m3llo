@@ -1,4 +1,4 @@
-import { Theme } from "../theme.slint";
+import { Theme, MelloScrollArea } from "../theme.slint";
 import { CutShape, CutButtonShape, OctShape } from "../components/cut.slint";
 import { AudioDeviceData } from "../types.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
@@ -337,7 +337,8 @@ export component CameraPanel inherits Rectangle {
     height: 100%;
     background: transparent;
 
-    property <bool> devices-open: false;
+    /// The list of cameras is open. The previews set it.
+    in-out property <bool> devices-open: false;
 
     // Click anywhere else to dismiss.
     TouchArea {
@@ -350,7 +351,10 @@ export component CameraPanel inherits Rectangle {
         // sits directly above the control bar, where the menu was
         y: parent.height - Theme.control-bar-height - self.height - 10px;
         width: 400px;
-        height: body.preferred-height;
+        // Not taller than the room above the control bar. In a short window
+        // the picture gives up height first, then the open list of cameras
+        // scrolls (flow_tests/small_window.rs).
+        height: min(body.preferred-height, parent.height - Theme.control-bar-height - 18px);
         background: transparent;
 
         CutShape {
@@ -409,9 +413,21 @@ export component CameraPanel inherits Rectangle {
 
             Rectangle { height: 10px; }
 
-            if !FacecamUi.need-permission: CameraStage {
-                backdrop: root.backdrop;
-                has-backdrop: root.has-backdrop;
+            // The picture: the full width in a window with room for it,
+            // and 16:9 in the middle when the panel is shorter.
+            if !FacecamUi.need-permission: Rectangle {
+                min-height: 54px;
+                preferred-height: (panel.width - 32px) * 9 / 16;
+                max-height: (panel.width - 32px) * 9 / 16;
+                vertical-stretch: 1;
+
+                CameraStage {
+                    x: (parent.width - self.width) / 2;
+                    width: self.height * 16 / 9;
+                    height: parent.height;
+                    backdrop: root.backdrop;
+                    has-backdrop: root.has-backdrop;
+                }
             }
 
             // macOS: no camera yet. The row asks; the picture comes after.
@@ -471,45 +487,55 @@ export component CameraPanel inherits Rectangle {
                     }
                 }
 
-                if root.devices-open: VerticalLayout {
-                    for camera in FacecamUi.cameras: Rectangle {
-                        height: 34px;
-                        background: item-ta.has-hover ? Theme.surface-hover : Theme.bg-app;
-                        border-width: 1px;
-                        border-color: Theme.graphic-light;
+                // One row is always in view. More rows than the panel has
+                // room for scroll.
+                if root.devices-open: MelloScrollArea {
+                    min-height: 34px;
+                    preferred-height: self.content-height;
+                    max-height: self.content-height;
+                    vertical-stretch: 0;
+                    content-height: FacecamUi.cameras.length * 34px;
 
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 12px;
-                            spacing: 10px;
-                            cross-axis-alignment: center;
+                    VerticalLayout {
+                        for camera in FacecamUi.cameras: Rectangle {
+                            height: 34px;
+                            background: item-ta.has-hover ? Theme.surface-hover : Theme.bg-app;
+                            border-width: 1px;
+                            border-color: Theme.graphic-light;
 
-                            Text {
-                                text: camera.name;
-                                font-family: Theme.font-body;
-                                font-size: 13px;
-                                font-weight: Theme.weight-sentence;
-                                color: Theme.text-primary;
-                                horizontal-stretch: 1;
-                                vertical-alignment: center;
-                                overflow: elide;
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 12px;
+                                spacing: 10px;
+                                cross-axis-alignment: center;
+
+                                Text {
+                                    text: camera.name;
+                                    font-family: Theme.font-body;
+                                    font-size: 13px;
+                                    font-weight: Theme.weight-sentence;
+                                    color: Theme.text-primary;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+
+                                if camera.name == FacecamUi.device-name: Image {
+                                    source: @image-url("../icons/checkmark.svg");
+                                    width: 10px;
+                                    height: 10px;
+                                    colorize: Theme.text-primary;
+                                }
                             }
 
-                            if camera.name == FacecamUi.device-name: Image {
-                                source: @image-url("../icons/checkmark.svg");
-                                width: 10px;
-                                height: 10px;
-                                colorize: Theme.text-primary;
-                            }
-                        }
-
-                        item-ta := TouchArea {
-                            accessible-role: button;
-                            accessible-label: camera.name;
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.devices-open = false;
-                                FacecamUi.device-selected(camera.id);
+                            item-ta := TouchArea {
+                                accessible-role: button;
+                                accessible-label: camera.name;
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.devices-open = false;
+                                    FacecamUi.device-selected(camera.id);
+                                }
                             }
                         }
                     }
@@ -696,6 +722,7 @@ component PreviewFrame inherits Rectangle {
     in property <bool> with-picture: true;
     in property <bool> follow: true;
     in property <bool> need-permission: false;
+    in property <bool> list-open: false;
 
     width: 700px;
     height: 650px;
@@ -726,6 +753,7 @@ component PreviewFrame inherits Rectangle {
         height: parent.height;
         backdrop: @image-url("../previews/fixtures/stream-sample-1.png");
         has-backdrop: true;
+        devices-open: root.list-open;
     }
 }
 
@@ -752,5 +780,31 @@ export component PreviewPanelNoPermission inherits PreviewFrame {
     with-picture: false;
     need-permission: true;
     camera-count: 2;
+    height: 600px;
+}
+
+/// The list of cameras, open.
+export component PreviewPanelCameras inherits PreviewFrame {
+    on: true;
+    camera-count: 2;
+    list-open: true;
+    height: 780px;
+}
+
+/// The shortest window (main.slint, min-height): the picture gives up
+/// height, and the panel stays under the top edge.
+export component PreviewPanelShort inherits PreviewFrame {
+    on: true;
+    spot: 4;
+    size: 2;
+    camera-count: 2;
+    height: 600px;
+}
+
+/// The shortest window with the list of cameras open.
+export component PreviewPanelShortCameras inherits PreviewFrame {
+    on: true;
+    camera-count: 2;
+    list-open: true;
     height: 600px;
 }

@@ -422,3 +422,186 @@ fn the_sign_in_panel_in_a_tall_window_keeps_its_layout() {
     assert_eq!(h.controls_labelled("Steam")[0].absolute_position().y, 277.0);
     assert_eq!(bottom(&h.controls_labelled("SIGN IN")[0]), 729.0);
 }
+
+/// The camera panel of Facecam, open in a window of this size, with this
+/// many cameras. The panel opens from SET UP in the STREAM menu.
+fn camera_panel(size: (u32, u32), cameras: usize) -> Harness {
+    let mut h = Harness::new();
+    app_with_crew_of(&mut h, 1);
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(size.0, size.1));
+    h.app().global::<crate::FacecamUi>().set_supported(true);
+    h.emit(Event::CamerasListed {
+        cameras: (0..cameras)
+            .map(|i| mello_core::CameraDevice {
+                id: format!("cam-{i}"),
+                name: format!("Camera {i}"),
+            })
+            .collect(),
+    });
+    h.click_label("Stream options");
+    h.click_label("SET UP");
+    assert!(h.app().global::<crate::FacecamUi>().get_panel_open());
+    h
+}
+
+/// The height of the control bar (`Theme.control-bar-height`). The camera
+/// panel and the STREAM menu sit above it.
+const CONTROL_BAR: f32 = 81.0;
+
+/// The title of the camera panel and the controls that every state of it
+/// has. Each is inside the window and above the control bar.
+fn assert_camera_panel_is_in_view(h: &Harness, size: (u32, u32), what: &str) {
+    let floor = size.1 as f32 - CONTROL_BAR;
+    let titles: Vec<_> = ElementHandle::find_by_accessible_label(h.app(), "Facecam").collect();
+    assert!(!titles.is_empty(), "the panel has its title ({what})");
+    for title in &titles {
+        assert!(
+            title.absolute_position().y >= 0.0,
+            "the title starts at {} in a window of {} px ({what})",
+            title.absolute_position().y,
+            size.1
+        );
+    }
+    for label in [
+        "Top left",
+        "Bottom right",
+        "Small",
+        "Follow my head",
+        "TURN ON",
+    ] {
+        let controls = h.controls_labelled(label);
+        assert_eq!(controls.len(), 1, "one {label} ({what})");
+        assert!(
+            controls[0].absolute_position().y >= 0.0 && bottom(&controls[0]) <= floor,
+            "{label} spans {} to {}, the room is 0 to {floor} ({what})",
+            controls[0].absolute_position().y,
+            bottom(&controls[0])
+        );
+    }
+}
+
+/// ★ Regression: the camera panel was as tall as its content, 585 px with
+/// two cameras, and it stands 10 px above the control bar. The window of a
+/// 720 px screen has 550 px for it, so the title was above the window edge.
+#[test]
+fn the_camera_panel_stays_inside_a_short_window() {
+    for size in [SCREEN_720, window_minimum()] {
+        for cameras in [1, 2, 5] {
+            let what = format!("{size:?}, {cameras} cameras");
+            let h = camera_panel(size, cameras);
+            assert_camera_panel_is_in_view(&h, size, &what);
+
+            // The picture is what gives up height. It stays 16:9.
+            let stage: Vec<_> =
+                ElementHandle::find_by_element_type_name(h.app(), "CameraStage").collect();
+            assert_eq!(stage.len(), 1, "one picture ({what})");
+            let (w, hgt) = (stage[0].size().width, stage[0].size().height);
+            assert!(hgt >= 54.0, "the picture is {hgt} px high ({what})");
+            assert!(
+                (w / hgt - 16.0 / 9.0).abs() < 0.02,
+                "the picture is {w} x {hgt} ({what})"
+            );
+        }
+    }
+}
+
+/// The open list of cameras makes the panel taller. It must not push the
+/// title out of a short window, and the first camera stays in view.
+#[test]
+fn the_open_camera_list_stays_inside_a_short_window() {
+    for size in [SCREEN_720, window_minimum()] {
+        for cameras in [2, 5] {
+            let what = format!("{size:?}, {cameras} cameras, the list open");
+            let mut h = camera_panel(size, cameras);
+            h.click_label("Camera");
+            assert_camera_panel_is_in_view(&h, size, &what);
+
+            // "Camera 0" is the field (a text) and its row in the list.
+            let rows = h.controls_labelled("Camera 0");
+            assert_eq!(rows.len(), 1, "one row for the first camera ({what})");
+            assert!(
+                rows[0].absolute_position().y >= 0.0
+                    && bottom(&rows[0]) <= h.controls_labelled("Top left")[0].absolute_position().y,
+                "the first camera spans {} to {} ({what})",
+                rows[0].absolute_position().y,
+                bottom(&rows[0])
+            );
+        }
+    }
+
+    // Two cameras fit without the wheel, also at the window minimum.
+    for size in [SCREEN_720, window_minimum()] {
+        let mut h = camera_panel(size, 2);
+        h.click_label("Camera");
+        let last = &h.controls_labelled("Camera 1")[0];
+        assert!(
+            bottom(last) <= h.controls_labelled("Top left")[0].absolute_position().y,
+            "the second camera ends at {}, the Spot row starts at {} ({size:?})",
+            bottom(last),
+            h.controls_labelled("Top left")[0].absolute_position().y
+        );
+    }
+}
+
+/// A window with room keeps the layout of the camera panel: the picture has
+/// the full width of the panel, and the list is as long as its cameras.
+#[test]
+fn the_camera_panel_in_a_tall_window_keeps_its_layout() {
+    let mut h = camera_panel((1440, 900), 5);
+    let stage = ElementHandle::find_by_element_type_name(h.app(), "CameraStage")
+        .next()
+        .expect("the picture");
+    assert_eq!(stage.size().width, 368.0);
+    assert_eq!(stage.size().height, 207.0);
+
+    h.click_label("Camera");
+    let stage = ElementHandle::find_by_element_type_name(h.app(), "CameraStage")
+        .next()
+        .expect("the picture");
+    assert_eq!(stage.size().height, 207.0, "the list takes nothing from it");
+    let first = &h.controls_labelled("Camera 0")[0];
+    let last = &h.controls_labelled("Camera 4")[0];
+    assert_eq!(bottom(last) - first.absolute_position().y, 5.0 * 34.0);
+}
+
+/// The STREAM menu with the Facecam row stands on the control bar too. With
+/// a game and a camera it has all its rows.
+#[test]
+fn the_stream_menu_with_the_facecam_row_stays_inside_a_short_window() {
+    let size = window_minimum();
+    let mut h = Harness::new();
+    app_with_crew_of(&mut h, 1);
+    h.app()
+        .window()
+        .set_size(slint::PhysicalSize::new(size.0, size.1));
+    h.app().global::<crate::FacecamUi>().set_supported(true);
+    h.emit(Event::CamerasListed {
+        cameras: vec![mello_core::CameraDevice {
+            id: "cam-a".into(),
+            name: "Camera".into(),
+        }],
+    });
+    h.emit(game_detected("game-a", "Night Stones", now_ms() - 60_000));
+    h.click_label("Stream options");
+
+    let menu = ElementHandle::find_by_element_type_name(h.app(), "StreamSourceMenu")
+        .next()
+        .expect("the menu is open");
+    assert_eq!(menu.size().height, size.1 as f32);
+    for label in ["Pick a window", "Whole screen", "SET UP", "Facecam"] {
+        let controls = h.controls_labelled(label);
+        assert!(!controls.is_empty(), "the menu has {label}");
+        for control in &controls {
+            assert!(
+                control.absolute_position().y >= 0.0
+                    && bottom(control) <= size.1 as f32 - CONTROL_BAR,
+                "{label} spans {} to {} in a window of {} px",
+                control.absolute_position().y,
+                bottom(control),
+                size.1
+            );
+        }
+    }
+}
