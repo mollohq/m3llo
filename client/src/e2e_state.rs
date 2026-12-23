@@ -297,6 +297,8 @@ struct FacecamSnap {
     /// macOS: the camera is not allowed for m3llo, and the Camera row with
     /// ALLOW shows. Never true with the test camera.
     need_permission: bool,
+    /// The camera test of the CAMERA section of Settings runs.
+    settings_test: bool,
 }
 
 #[derive(Serialize)]
@@ -1496,6 +1498,7 @@ fn read(app: &MainWindow) -> Snapshot {
                 follow_head: ui.get_follow_head(),
                 frames_in_stream: ui.get_frames_in_stream(),
                 need_permission: ui.get_need_permission(),
+                settings_test: ui.get_settings_test(),
             }
         },
         stream: StreamSnap {

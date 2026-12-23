@@ -61,16 +61,61 @@ pub(crate) fn camera_in_use<'a>(
 }
 
 /// A preview shows the camera: the camera panel, and the CAMERA section of
-/// Settings while Facecam is on. Settings alone never opens a camera.
-pub(crate) fn preview_wanted(panel_open: bool, settings_visible: bool, on: bool) -> bool {
-    panel_open || (settings_visible && on)
+/// Settings while Facecam is on or while its test runs. Settings alone never
+/// opens a camera: the test starts with a press of Start Test.
+pub(crate) fn preview_wanted(
+    panel_open: bool,
+    settings_visible: bool,
+    on: bool,
+    settings_test: bool,
+) -> bool {
+    panel_open || (settings_visible && (on || settings_test))
+}
+
+/// The camera test of Settings may run: its section is on screen, Facecam is
+/// off (with it on the picture is there already), no stream is hosted, there
+/// is a camera and m3llo may use it.
+pub(crate) fn test_allowed(
+    settings_visible: bool,
+    on: bool,
+    hosting: bool,
+    has_camera: bool,
+    need_permission: bool,
+) -> bool {
+    settings_visible && !on && !hosting && has_camera && !need_permission
+}
+
+/// Ends the camera test of Settings when it may not run any more. True when
+/// it ended: the caller syncs the preview.
+fn end_test_if_not_allowed(app: &MainWindow) -> bool {
+    let ui = app.global::<FacecamUi>();
+    if !ui.get_settings_test() {
+        return false;
+    }
+    if test_allowed(
+        ui.get_settings_visible(),
+        ui.get_on(),
+        ui.get_hosting(),
+        !ui.get_device_name().is_empty(),
+        ui.get_need_permission(),
+    ) {
+        return false;
+    }
+    log::info!("[facecam] the camera test of Settings ends");
+    ui.set_settings_test(false);
+    true
 }
 
 /// Tells the core whether a preview is on screen and starts or stops the
 /// picture timer.
 fn sync_preview(app: &MainWindow, cmd: &tokio::sync::mpsc::UnboundedSender<Command>) {
     let ui = app.global::<FacecamUi>();
-    let open = preview_wanted(ui.get_panel_open(), ui.get_settings_visible(), ui.get_on());
+    let open = preview_wanted(
+        ui.get_panel_open(),
+        ui.get_settings_visible(),
+        ui.get_on(),
+        ui.get_settings_test(),
+    );
     if open == ui.get_preview_open() {
         return;
     }
@@ -174,11 +219,21 @@ pub(crate) fn tick(ctx: &AppContext) {
         let _ = ctx.cmd_tx.send(Command::SetCameraFollowHead { follow });
     }
     let visible = ctx.app.get_settings_open() && ctx.app.get_settings_active_tab() == 2;
-    if visible != ui.get_settings_visible() {
+    let visible_changed = visible != ui.get_settings_visible();
+    if visible_changed {
         ui.set_settings_visible(visible);
         if visible {
             list_cameras(&ctx.app, &ctx.cmd_tx);
         }
+    }
+    // The camera test of Settings ends when its section leaves the screen
+    // and when a stream starts: the camera does not stay open after it.
+    let hosting = ctx.app.get_is_hosting();
+    if hosting != ui.get_hosting() {
+        ui.set_hosting(hosting);
+    }
+    let test_ended = end_test_if_not_allowed(&ctx.app);
+    if visible_changed || test_ended {
         sync_preview(&ctx.app, &ctx.cmd_tx);
     }
 }
@@ -219,6 +274,9 @@ pub fn wire(ctx: &AppContext) {
             }
             log::info!("[facecam] switch {}", if on { "on" } else { "off" });
             ui.set_on(on);
+            // The test of Settings never changes the switch, and the switch
+            // ends the test: from here the preview follows the switch.
+            end_test_if_not_allowed(&app);
             let _ = cmd.send(Command::SetFacecam { on });
             // The first time ever: the panel opens by itself, so the user
             // sees the picture before the crew does.
@@ -306,6 +364,37 @@ pub fn wire(ctx: &AppContext) {
             let _ = cmd.send(Command::SetCameraFollowHead { follow });
         });
     }
+    // Start Test and Stop Testing in the CAMERA section of Settings: the
+    // camera opens for the preview there, and closes again. The switch and
+    // the stream are not touched.
+    {
+        let app_weak = ctx.app.as_weak();
+        let cmd = ctx.cmd_tx.clone();
+        ui.on_settings_test_toggled(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let ui = app.global::<FacecamUi>();
+            let start = !ui.get_settings_test();
+            if start
+                && !test_allowed(
+                    ui.get_settings_visible(),
+                    ui.get_on(),
+                    ui.get_hosting(),
+                    !ui.get_device_name().is_empty(),
+                    ui.get_need_permission(),
+                )
+            {
+                return;
+            }
+            log::info!(
+                "[facecam] the camera test of Settings {}",
+                if start { "starts" } else { "stops" }
+            );
+            ui.set_settings_test(start);
+            sync_preview(&app, &cmd);
+        });
+    }
     // macOS: ALLOW on the Camera row. The one place that asks for the
     // camera: never the app start, never the start of a stream.
     {
@@ -366,6 +455,10 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 None => {
                     ui.set_device_id("".into());
                     ui.set_device_name("".into());
+                    // No camera, no test.
+                    if end_test_if_not_allowed(&ctx.app) {
+                        sync_preview(&ctx.app, &ctx.cmd_tx);
+                    }
                     // The camera is gone: the switch goes off with it.
                     if ui.get_on() {
                         log::info!("[facecam] no camera left: switch off");
@@ -393,6 +486,9 @@ pub fn handle(ctx: &AppContext, event: Event) {
                 );
             }
             ui.set_need_permission(!allowed);
+            if end_test_if_not_allowed(&ctx.app) {
+                sync_preview(&ctx.app, &ctx.cmd_tx);
+            }
             // No permission, no camera in the stream: the switch goes off,
             // so the pill never says that a camera is on.
             if !allowed && ui.get_on() {
@@ -439,11 +535,35 @@ mod tests {
     #[test]
     fn settings_alone_never_opens_a_camera() {
         // The CAMERA section on screen with Facecam off: no preview.
-        assert!(!preview_wanted(false, true, false));
+        assert!(!preview_wanted(false, true, false, false));
         // With Facecam on it shows the picture.
-        assert!(preview_wanted(false, true, true));
+        assert!(preview_wanted(false, true, true, false));
         // The panel is a press about the camera: it shows it, on or off.
-        assert!(preview_wanted(true, false, false));
-        assert!(!preview_wanted(false, false, true));
+        assert!(preview_wanted(true, false, false, false));
+        assert!(!preview_wanted(false, false, true, false));
+    }
+
+    #[test]
+    fn the_settings_test_shows_the_camera_only_while_its_section_is_on_screen() {
+        // Start Test: the picture, with Facecam off.
+        assert!(preview_wanted(false, true, false, true));
+        // The section is gone: a test flag alone opens nothing.
+        assert!(!preview_wanted(false, false, false, true));
+    }
+
+    #[test]
+    fn the_settings_test_runs_only_with_facecam_off_a_camera_and_no_stream() {
+        assert!(test_allowed(true, false, false, true, false));
+        assert!(
+            !test_allowed(false, false, false, true, false),
+            "section off screen"
+        );
+        assert!(!test_allowed(true, true, false, true, false), "Facecam on");
+        assert!(
+            !test_allowed(true, false, true, true, false),
+            "a hosted stream"
+        );
+        assert!(!test_allowed(true, false, false, false, false), "no camera");
+        assert!(!test_allowed(true, false, false, true, true), "not allowed");
     }
 }

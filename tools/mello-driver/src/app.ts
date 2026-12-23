@@ -201,6 +201,8 @@ export type AppState = {
     frames_in_stream: number;
     /** macOS: the camera is not allowed for m3llo; the Camera row with ALLOW shows. */
     need_permission: boolean;
+    /** The camera test of the CAMERA section of Settings runs. */
+    settings_test: boolean;
   };
   /** The zone feed of the active crew (client/src/handlers/zones.rs). */
   feed_zones: {

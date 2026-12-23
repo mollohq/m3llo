@@ -59,6 +59,12 @@ export global FacecamUi {
     /// tick, with the three values under it: what the core was told last).
     in-out property <bool> settings-visible: false;
     in-out property <bool> preview-open: false;
+    /// The camera test of the CAMERA section runs: the camera is open for
+    /// the preview there, with Facecam off. It ends when the section leaves
+    /// the screen, when Facecam goes on and when a stream starts.
+    in-out property <bool> settings-test: false;
+    /// You host a stream (set by the client's tick). No test starts then.
+    in-out property <bool> hosting: false;
     in-out property <string> synced-place-key: "?";
     in-out property <string> synced-device: "?";
 
@@ -73,6 +79,15 @@ export global FacecamUi {
     callback device-selected(/* id */ string);
     /// ALLOW on the Camera row: the only thing that makes macOS ask.
     callback allow-camera();
+    /// Start Test and Stop Testing in the CAMERA section of Settings.
+    callback settings-test-toggled();
+
+    /// The CAMERA section of Settings has the test button: Facecam is off
+    /// (with it on the picture is there already), there is a camera, and
+    /// m3llo may use it.
+    public pure function can-test() -> bool {
+        return !self.on && !self.hosting && !self.need-permission && self.cameras.length > 0;
+    }
 
     /// The camera fault that the row and the pill show.
     public pure function fault() -> bool {

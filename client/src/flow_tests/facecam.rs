@@ -646,3 +646,254 @@ fn settings_gets_the_camera_permission_and_its_row_asks() {
         .iter()
         .any(|c| matches!(c, Command::RequestCameraPermission)));
 }
+
+/// Turn the wheel down over the middle of the window, to the end of the
+/// Settings tab: the CAMERA section is its last one.
+fn wheel_to_the_camera_section(h: &mut Harness) {
+    let size = h.app().window().size();
+    h.app()
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+            position: slint::LogicalPosition::new(
+                size.width as f32 / 2.0,
+                size.height as f32 / 2.0,
+            ),
+            delta_x: 0.0,
+            delta_y: -4000.0,
+        });
+    h.pump();
+}
+
+/// The test button of the CAMERA section, when it is on screen. The
+/// microphone test of the same tab has the same words: the camera's button
+/// is the one under the picture of the section.
+fn camera_test_button(h: &Harness) -> Option<ElementHandle> {
+    let stage = ElementHandle::find_by_element_type_name(h.app(), "CameraStage").next()?;
+    let top = stage.absolute_position().y;
+    ["Start Test", "Stop Testing"]
+        .iter()
+        .flat_map(|label| h.controls_labelled(label))
+        .find(|c| c.absolute_position().y > top)
+}
+
+/// Settings on the AUDIO & VIDEO tab, scrolled to the CAMERA section, with
+/// one camera and Facecam off.
+fn settings_at_the_camera_section(h: &mut Harness) {
+    facecam_ready(h);
+    one_camera(h);
+    h.app().set_settings_active_tab(2);
+    h.app().set_settings_open(true);
+    h.pump();
+    wheel_to_the_camera_section(h);
+}
+
+fn preview_commands(cmds: &[Command]) -> Vec<bool> {
+    cmds.iter()
+        .filter_map(|c| match c {
+            Command::SetCameraPreview { open } => Some(*open),
+            _ => None,
+        })
+        .collect()
+}
+
+/// ★ The camera never opens because Settings opens, or because its tab or
+/// its CAMERA section comes into view. Only Start Test opens it, and Stop
+/// Testing closes it. The test never touches the Facecam switch.
+#[test]
+fn the_camera_test_of_settings_starts_with_a_press_only() {
+    let mut h = Harness::new();
+    facecam_ready(&mut h);
+    one_camera(&mut h);
+
+    // Settings opens on another tab, then the tab, then the section.
+    h.app().set_settings_active_tab(0);
+    h.app().set_settings_open(true);
+    h.pump();
+    h.app().set_settings_active_tab(2);
+    h.pump();
+    wheel_to_the_camera_section(&mut h);
+    let cmds = h.commands();
+    assert!(
+        preview_commands(&cmds).is_empty(),
+        "nothing opens a camera before a press: {cmds:?}"
+    );
+    assert!(!h.app().global::<FacecamUi>().get_settings_test());
+
+    let button = camera_test_button(&h).expect("the section has its test button");
+    assert_eq!(button.accessible_label().as_deref(), Some("Start Test"));
+    button.mock_single_click(slint::platform::PointerEventButton::Left);
+    h.pump();
+    let cmds = h.commands();
+    assert_eq!(preview_commands(&cmds), [true], "Start Test: {cmds:?}");
+    assert!(h.app().global::<FacecamUi>().get_settings_test());
+    assert!(
+        !cmds.iter().any(|c| matches!(c, Command::SetFacecam { .. }))
+            && !h.app().global::<FacecamUi>().get_on(),
+        "the test never changes the switch: {cmds:?}"
+    );
+
+    let button = camera_test_button(&h).expect("the button stays while the test runs");
+    assert_eq!(button.accessible_label().as_deref(), Some("Stop Testing"));
+    button.mock_single_click(slint::platform::PointerEventButton::Left);
+    h.pump();
+    let cmds = h.commands();
+    assert_eq!(preview_commands(&cmds), [false], "Stop Testing: {cmds:?}");
+    assert!(!h.app().global::<FacecamUi>().get_settings_test());
+    assert!(!cmds.iter().any(|c| matches!(c, Command::SetFacecam { .. })));
+}
+
+/// The test ends by itself when the user leaves the tab and when Settings
+/// closes. It does not come back when the tab comes back.
+#[test]
+fn the_camera_test_ends_when_its_section_leaves_the_screen() {
+    for leave in ["another tab", "Settings closed"] {
+        let mut h = Harness::new();
+        settings_at_the_camera_section(&mut h);
+        let _ = h.commands();
+        h.app().global::<FacecamUi>().invoke_settings_test_toggled();
+        h.pump();
+        assert_eq!(preview_commands(&h.commands()), [true], "{leave}");
+
+        if leave == "another tab" {
+            h.app().set_settings_active_tab(0);
+        } else {
+            h.app().set_settings_open(false);
+        }
+        h.pump();
+        let cmds = h.commands();
+        assert_eq!(
+            preview_commands(&cmds),
+            [false],
+            "{leave}: the camera closes: {cmds:?}"
+        );
+        assert!(
+            !h.app().global::<FacecamUi>().get_settings_test(),
+            "{leave}"
+        );
+
+        // Back on the section: no camera without a new press.
+        h.app().set_settings_open(true);
+        h.app().set_settings_active_tab(2);
+        h.pump();
+        h.pump();
+        let cmds = h.commands();
+        assert!(
+            preview_commands(&cmds).is_empty(),
+            "{leave}: the test does not come back: {cmds:?}"
+        );
+    }
+}
+
+/// The test ends when a stream starts, it never puts the camera into the
+/// stream, and no test starts while a stream is hosted.
+#[test]
+fn the_camera_test_ends_when_a_stream_starts() {
+    let mut h = Harness::new();
+    settings_at_the_camera_section(&mut h);
+    let _ = h.commands();
+    h.app().global::<FacecamUi>().invoke_settings_test_toggled();
+    h.pump();
+    assert_eq!(preview_commands(&h.commands()), [true]);
+
+    h.app().set_is_hosting(true);
+    h.pump();
+    let cmds = h.commands();
+    assert_eq!(
+        preview_commands(&cmds),
+        [false],
+        "the camera closes: {cmds:?}"
+    );
+    assert!(!h.app().global::<FacecamUi>().get_settings_test());
+    assert!(
+        !cmds.iter().any(|c| matches!(c, Command::SetFacecam { .. }))
+            && !h.app().global::<FacecamUi>().get_on(),
+        "the stream gets no camera from a test: {cmds:?}"
+    );
+
+    // While the stream is hosted there is no test button, and a press that
+    // comes anyway does nothing.
+    assert!(camera_test_button(&h).is_none(), "no button while live");
+    h.app().global::<FacecamUi>().invoke_settings_test_toggled();
+    h.pump();
+    assert!(preview_commands(&h.commands()).is_empty());
+    assert!(!h.app().global::<FacecamUi>().get_settings_test());
+}
+
+/// The button shows only when a test can run: Facecam off, a camera, and
+/// the camera allowed. With Facecam on the section shows the picture as
+/// before, with no button.
+#[test]
+fn the_camera_test_button_shows_only_when_a_test_can_run() {
+    // Facecam off, one camera, allowed: the button.
+    let mut h = Harness::new();
+    settings_at_the_camera_section(&mut h);
+    assert!(camera_test_button(&h).is_some());
+
+    // macOS, the camera not allowed: the Camera row with ALLOW, no button.
+    h.emit(Event::CameraPermissionChanged { allowed: false });
+    h.pump();
+    wheel_to_the_camera_section(&mut h);
+    assert!(camera_test_button(&h).is_none(), "not allowed: no button");
+    h.emit(Event::CameraPermissionChanged { allowed: true });
+    h.pump();
+    wheel_to_the_camera_section(&mut h);
+    assert!(
+        camera_test_button(&h).is_some(),
+        "allowed again: the button"
+    );
+
+    // No camera: no button.
+    h.emit(Event::CamerasListed { cameras: vec![] });
+    h.pump();
+    wheel_to_the_camera_section(&mut h);
+    assert!(camera_test_button(&h).is_none(), "no camera: no button");
+
+    // Facecam on: the picture, no button.
+    let mut h = Harness::new();
+    settings_at_the_camera_section(&mut h);
+    let _ = h.commands();
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    wheel_to_the_camera_section(&mut h);
+    assert!(preview_commands(&h.commands()).contains(&true));
+    assert!(camera_test_button(&h).is_none(), "Facecam on: no button");
+}
+
+/// A running test ends when its camera goes away, and when Facecam goes on:
+/// from there the preview follows the switch and the camera stays open.
+#[test]
+fn the_camera_test_gives_way_to_the_switch_and_to_a_lost_camera() {
+    let mut h = Harness::new();
+    settings_at_the_camera_section(&mut h);
+    let _ = h.commands();
+    h.app().global::<FacecamUi>().invoke_settings_test_toggled();
+    h.pump();
+    assert_eq!(preview_commands(&h.commands()), [true]);
+
+    h.app().global::<FacecamUi>().invoke_toggled(true);
+    close_panel(&mut h);
+    h.pump();
+    assert!(
+        !h.app().global::<FacecamUi>().get_settings_test(),
+        "the switch ends the test"
+    );
+    assert!(
+        !preview_commands(&h.commands()).contains(&false),
+        "the camera stays open: Facecam is on and its section is on screen"
+    );
+
+    let mut h = Harness::new();
+    settings_at_the_camera_section(&mut h);
+    let _ = h.commands();
+    h.app().global::<FacecamUi>().invoke_settings_test_toggled();
+    h.pump();
+    assert_eq!(preview_commands(&h.commands()), [true]);
+    h.emit(Event::CamerasListed { cameras: vec![] });
+    h.pump();
+    assert!(
+        !h.app().global::<FacecamUi>().get_settings_test(),
+        "no camera, no test"
+    );
+    assert_eq!(preview_commands(&h.commands()), [false]);
+}

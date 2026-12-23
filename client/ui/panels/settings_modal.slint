@@ -1500,8 +1500,9 @@ component AudioTab inherits VerticalLayout {
     }
 
     // CAMERA: Facecam (12-STREAMING.md, "Facecam"). No on switch here:
-    // Facecam turns on in the STREAM menu only. The picture is live only
-    // while Facecam is on, so this tab never turns a camera on by itself.
+    // Facecam turns on in the STREAM menu only. The picture is live while
+    // Facecam is on, and while the test of this section runs. Start Test is
+    // a press: this tab never turns a camera on by itself.
     if FacecamUi.supported: VerticalLayout {
         spacing: 24px;
 
@@ -1516,11 +1517,59 @@ component AudioTab inherits VerticalLayout {
             VerticalLayout {
                 alignment: start;
                 horizontal-stretch: 0;
+                spacing: 12px;
 
                 CameraStage {
                     width: 300px;
                     backdrop: root.camera-backdrop;
                     has-backdrop: root.has-camera-backdrop;
+                }
+
+                // The camera test, with the look of the microphone test.
+                if FacecamUi.can-test(): HorizontalLayout {
+                    alignment: start;
+
+                    Rectangle {
+                        // 140px, or wider for a longer translation.
+                        width: max(140px, camera-test-label.preferred-width + 2 * Theme.spacing-md);
+                        height: 40px;
+                        background: transparent;
+
+                        CutButtonShape {
+                            width: parent.width;
+                            height: parent.height;
+                            n: Theme.cut;
+                            fill: Theme.graphic-med;
+                        }
+                        CutButtonShape {
+                            width: parent.width;
+                            height: parent.height;
+                            n: Theme.cut;
+                            inset: Theme.keyline;
+                            fill: FacecamUi.settings-test
+                                ? Theme.action-dim
+                                : (camera-test-hover.has-hover ? Theme.graphic-light : Theme.bg-app);
+                        }
+                        border-width: 1px;
+                        border-color: FacecamUi.settings-test ? Theme.accent : Theme.graphic-light;
+
+                        camera-test-label := Text {
+                            letter-spacing: Theme.track-label;
+                            text: FacecamUi.settings-test ? @tr("Stop Testing") : @tr("Start Test");
+                            font-family: Theme.font-label;
+                            font-size: Theme.font-md;
+                            font-weight: Theme.weight-label;
+                            color: FacecamUi.settings-test ? Theme.accent : Theme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        camera-test-hover := TouchArea {
+                            accessible-role: button;
+                            accessible-label: FacecamUi.settings-test ? @tr("Stop Testing") : @tr("Start Test");
+                            clicked => { FacecamUi.settings-test-toggled(); }
+                        }
+                    }
                 }
             }
 
@@ -4597,6 +4646,20 @@ export component PreviewAudioCameraOff inherits SettingsPreview {
         FacecamUi.cameras = [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
         FacecamUi.device-id = "a";
         FacecamUi.device-name = "HD Pro Webcam C920";
+    }
+}
+// Facecam off and the camera test runs: the picture, and Stop Testing.
+export component PreviewAudioCameraTest inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.cameras = [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.settings-test = true;
+        FacecamUi.has-preview = true;
+        FacecamUi.preview = @image-url("../previews/fixtures/facecam-sample.png");
     }
 }
 // No camera on the PC.
