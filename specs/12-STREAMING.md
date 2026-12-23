@@ -53,10 +53,10 @@ Four methods, tried in order by the capture ladder:
 
 | Backend | API | Notes |
 |---------|-----|-------|
-| **Hook** | m3llo game capture hook, inside the game | The game's own back buffer. The only method that sees exclusive fullscreen. Needs permission; see 3.1.1. |
-| **WGC** | `Windows.Graphics.Capture`, `CreateForWindow` | The game window. Cannot see exclusive-fullscreen content. |
+| **Hook** | m3llo game capture hook, inside the game | The game's own back buffer. Exclusive fullscreen does not hide the game from it. Needs permission; see 3.1.1. |
+| **WGC** | `Windows.Graphics.Capture`, `CreateForWindow` | The game window. It captured CS2 in exclusive fullscreen (features/CLIPS.md). |
 | **WGC-Monitor** | `Windows.Graphics.Capture`, `CreateForMonitor` | Fallback when window capture fails. |
-| **DXGI-DDI** | `IDXGIOutputDuplication` | The game window's monitor. Cannot see exclusive-fullscreen content either. Last, for the reason below. |
+| **DXGI-DDI** | `IDXGIOutputDuplication` | The game window's monitor. Cannot see exclusive-fullscreen content. Last, for the reason below. |
 
 Without permission for the hook, the ladder starts at WGC.
 
@@ -132,9 +132,24 @@ The user sees an error only with proof that the game is rendering: the game is
 in exclusive fullscreen, or the capture device is stuck. Host stats then carry
 `cap_failed`, the method history rides in `cap_hist`, and the client sends one
 `StreamError`. Without that proof the stream is quiet, not broken, and the user
-is not told anything. Only the game capture hook (3.1.1) sees an
-exclusive-fullscreen game, so such a game streams only when the hook policy
-allows it.
+is not told anything.
+
+**In exclusive fullscreen, the capture state follows the frames.**
+`SHQueryUserNotificationState` proves that the game is in the foreground and
+draws. It does not prove that a method is blind: WGC window captured CS2 in
+exclusive fullscreen (features/CLIPS.md). The evidence is the frames of a
+method that shows only the game window.
+
+| Active method | Exclusive fullscreen | Capture state |
+|---|---|---|
+| Hook | Yes | `Capturing` |
+| WGC window, the last frame came less than 2 s ago | Yes | `Capturing` |
+| WGC window, no frame for 2 s | Yes | `Failed` |
+| WGC monitor or DXGI | Yes | `Failed`. Their frames show the monitor, not the game. |
+| Any method | No | The usual rules |
+
+The step start counts as a frame. A new method or a mode change thus has 2 s
+before its first frame. mello-core pauses the stream on `Failed`.
 
 **Target exit ends the stream.** Each backend holds the target process object
 through an open handle, so pid reuse cannot confuse it, and reports
@@ -152,8 +167,9 @@ stream never ends on uncertainty.
 
 ### 3.1.1 Game capture hook
 
-The hook is the first ladder step, and the only method that sees an
-exclusive-fullscreen game. It is off unless the caller allows that game.
+The hook is the first ladder step. It takes the frame inside the game, so
+exclusive fullscreen does not hide the game from it. It is off unless the
+caller allows that game.
 
 **How a frame travels.** The hook DLL runs inside the game. For a DXGI game it
 detours `IDXGISwapChain::Present`, `Present1` and `ResizeBuffers`. For a
@@ -896,6 +912,19 @@ The sink exposes `native_rtp_telemetry()`, `poll_video_feedback()` (PLI/REMB), a
 `SfuConnection` handles the SFU lifecycle: WebSocket signaling (connect, join, negotiate ICE/SDP), **one H.264 RTP video track** (host send / viewer recv), reliable **control** DataChannel only, and event polling. The SFU is a Go service (`mello-sfu`) that forwards RTP without transcoding.
 
 When the RTP video track or control channel closes, send attempts return errors that flow through `video_send_fail_total` telemetry counters.
+
+**Host control through the SFU.** The host sends its state messages on the `control` channel (`SfuSink::send_control`): pause (section 9), idle (section 12), rung (section 8) and cursor (section 10).
+
+| Step | Behaviour |
+|---|---|
+| Live | The SFU sends each binary message of the host to every viewer. |
+| Late viewer | The SFU keeps the last message of each kind. It sends them when the control channel of a viewer opens. |
+| Host resend | The host sends its state again on `member_joined`. That event comes before the control channel of the viewer is open, so the viewer gets the copy of the SFU. |
+| Order | Pause v1, pause v2, rung, idle, cursor shape, cursor. |
+| Viewer receiver | The viewer sets its control callback on the new peer before `join_stream`. The SFU sends the state when the channel opens, and libmello drops a message that finds no callback. The host repeats only the pause (each 10 s), so a lost rung, idle or cursor shape does not come again until it changes. |
+| Limits | The SFU drops a host message over 65552 bytes (the largest cursor message). It drops a message for a viewer whose send buffer is full. |
+
+An SFU without this fan-out drops the messages of the host. Its viewers get no pause card, no idle flag, no rung label and no pointer, and they see the last frame when the host pauses. The contract is in the SFU spec (01-SFU.md, stream host control fan-out).
 
 Stream peers use active ICE-TCP like voice peers: a network that blocks UDP can reach the SFU's passive ICE-TCP port. Stream peers also get the same STUN and TURN servers as the voice peer (`get_ice_servers`, `create_stream_peer`'s `ice_servers`); the probe tools pass none. Spec 10 section 7.6 lists the libjuice limits of that path.
 
@@ -1695,11 +1724,11 @@ Streaming-quality stage 6: the watch runs off the command loop (`client/stream_w
 |---|---|---|---|
 | Decoder | blocking thread | | `mello_stream_start_viewer` at the size from crew state; the decoder and the presenter follow the SPS |
 | RPC | task | 10 s | `watch_stream`: SFU endpoint, viewer token, bitrate |
-| SFU | task | 5 s connect, 10 s join | WebSocket, viewer peer, `join_stream`, track and control channel open |
+| SFU | task | 5 s connect, 10 s join | WebSocket, viewer peer, control callback on the peer, `join_stream`, track and control channel open |
 
 1. Viewer discovers stream via crew state (Nakama). `stream_live` writes the real encode size there before the crew sees the stream.
 2. The decoder starts at the click, at the same time as the RPC and the SFU join, so its init overlaps ICE and DTLS. When it is up the UI gets `StreamWatching` and builds its presenter (`DCompPresenter` on Windows) while ICE runs.
-3. When both ended, libmello takes the video from the peer (`mello_stream_viewer_attach_peer`); the SFU replays its cached IDR when the leg connects (§7).
+3. When both ended, libmello takes the video from the peer (`mello_stream_viewer_attach_peer`); the SFU replays its cached IDR when the leg connects (§7). The pause and idle state of the host is in the slot of the watch since the channel opened. The first `stream_tick` reports the pause. The rung and the pointer wait in the slot until this step, then they go to the UI. A cancelled watch does not write them, so they do not reach the next watch.
 4. `stream_tick` (16 ms) reads stats, follows the pause state and the members, and keeps the freeze clock; `ViewerCongestionController` emits REMB from native stats.
 5. `VideoRect.geometry-changed` callback keeps the DComp visual in sync with the Slint card layout.
 
@@ -1721,7 +1750,7 @@ Host and viewer keep their SFU link on the voice schedule (`client/stream_link.r
 
 - **No ICE restart on the client.** libjuice 1.7 refuses a second remote description ("ICE restart is not supported"), and libdatachannel 0.24 has no restart. The SFU's restart offer on `Failed` therefore cannot be answered; a link silent for 5 s rejoins with a new connection instead. The SFU replaces the old peer of the same user: for a host, `peer_evicted` (old peer still present) or `host_reconnected` (after the hold); for a viewer, the old leg.
 - **Host rejoin.** The new connection goes to the sink (`SfuSink::attach`): pacing, goog_cc limits and allocation apply to the new peer, and the manager forces an IDR. The encoder and the manager never stop. Viewers that left while the host was away sent their `member_left` to the old connection; the host takes them out of the count from the rejoin's `joined.members`.
-- **Viewer rejoin.** The decoder and the presenter stay, so the last frame stays on screen. The pause callback moves to the new peer and libmello takes the video from it (`mello_stream_viewer_attach_peer` again; the view holds the old peer weakly). No `leave` on the old connection: it would count the viewer out.
+- **Viewer rejoin.** The decoder and the presenter stay, so the last frame stays on screen. The new peer has the control callback before its join, on the same slot. When the join is done, the callback of the old peer stops and libmello takes the video from the new peer (`mello_stream_viewer_attach_peer` again; the view holds the old peer weakly). No `leave` on the old connection: it would count the viewer out.
 - **Last frame under a wash.** While the viewer reconnects, the card shows RECONNECTING in place of the LIVE badge and a black wash (`#00000066`) over the last frame: a child visual of the DComp video visual on Windows (the video layer composites above Slint), a Slint rectangle elsewhere. The host card shows STARTING or RECONNECTING the same way.
 - **Tokens.** An SFU token lives 5 minutes. Host and viewer refresh theirs every 4 minutes in the background (`refresh_stream_token`), so a rejoin needs no backend round trip. A rejoin with an expired token asks for a new one first (5 s limit).
 - **Wake from sleep.** The realtime supervisor's wake detection also rejoins the stream links at once.

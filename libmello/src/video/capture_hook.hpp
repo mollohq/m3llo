@@ -22,9 +22,10 @@ namespace mello::video {
 /// injects the hook, and turns the frames into the same callbacks every other
 /// capture backend delivers.
 ///
-/// It is the only method that can see an exclusive-fullscreen game, and the
-/// only one that needs permission: `ProcessCapture` asks the hook policy before
-/// it builds one (streaming-reliability plan section 8).
+/// It takes the frame inside the game, so exclusive fullscreen does not hide
+/// the game from it. It is the only method that needs permission:
+/// `ProcessCapture` asks the hook policy before it builds one
+/// (streaming-reliability plan section 8).
 ///
 /// Threads:
 ///  - `initialize`, `start` and `stop` run on the pipeline thread.

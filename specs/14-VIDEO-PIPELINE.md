@@ -260,7 +260,7 @@ why.
 
 ### 4.3 DXGI Desktop Duplication Backend
 
-Used for monitor capture, and as the last step of the process ladder. Acquires frames directly from the DXGI output without going through DWM. It cannot see an exclusive-fullscreen game: only the game capture hook can. On NVIDIA, `AcquireNextFrame` can block inside the driver and ignore its timeout, which is why the ladder tries it last (`12-STREAMING.md` §3.1).
+Used for monitor capture, and as the last step of the process ladder. Acquires frames directly from the DXGI output without going through DWM. It cannot see an exclusive-fullscreen game. On NVIDIA, `AcquireNextFrame` can block inside the driver and ignore its timeout, which is why the ladder tries it last (`12-STREAMING.md` §3.1).
 
 ```cpp
 // src/video/capture_dxgi.hpp
@@ -411,9 +411,16 @@ fullscreen, and the 30 s retry are in `12-STREAMING.md` §3.1.
 | `Dxgi` | `DxgiCapture` on the window's monitor |
 
 Exclusive fullscreen is detected with `SHQueryUserNotificationState`. It does
-not swap to DXGI: no screen method sees exclusive fullscreen. It rebuilds the
+not swap to DXGI: DXGI cannot see exclusive fullscreen. It rebuilds the
 current method and restarts the ladder from the top, so the hook gets another
 chance.
+
+In exclusive fullscreen, `state()` follows the frames. WGC window captured CS2
+in exclusive fullscreen (features/CLIPS.md). The state is `Failed` only when
+the active method does not show only the game window, or delivered no frame
+for 2 s (`ladder::kFullscreenFrameFreshUs`). The rule does not apply to the hook.
+The step start counts as a frame. The rule is `ladder::capture_state_for`, and
+the table is in `12-STREAMING.md` §3.1.
 
 A method change starts the next backend before it stops the old one. Each
 backend delivers through a callback with its own token, and only the active

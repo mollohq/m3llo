@@ -18,16 +18,22 @@ use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio_tungstenite::tungstenite::Message;
 
+use super::stream_ffi::{FrameCallbackData, PauseSlot};
 use super::stream_host_start::{HostLinkState, HostMsg};
 use super::stream_link::StreamLink;
-use super::streaming::{join_stream_session, StreamGrant, StreamJoinLimits};
+use super::stream_watch::ViewerMsg;
+use super::streaming::{
+    join_stream_session, StreamGrant, StreamJoinLimits, StreamJoinRole, StreamTaskMsg,
+};
 use super::Client;
 use crate::command::Command;
 use crate::config::Config;
 use crate::events::{Event, StreamRole};
+use crate::stream::controller::Rung;
 use crate::stream::manager::StreamSession;
 use crate::stream::sink_sfu::SfuSink;
-use crate::transport::sfu_connection::{SfuEvent, StreamPeerRole};
+use crate::stream::{cursor, viewer_format};
+use crate::transport::sfu_connection::SfuEvent;
 use crate::voice::VoiceManager;
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -48,6 +54,17 @@ async fn fake_nakama(
     stall: &'static [&'static str],
     stall_for: Duration,
 ) -> (u16, Rpcs) {
+    fake_nakama_with_watch(fail, stall, stall_for, String::new()).await
+}
+
+/// [`fake_nakama`] whose `watch_stream` answers with the SFU at
+/// `watch_endpoint`.
+async fn fake_nakama_with_watch(
+    fail: &'static [&'static str],
+    stall: &'static [&'static str],
+    stall_for: Duration,
+    watch_endpoint: String,
+) -> (u16, Rpcs) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind a local port");
@@ -57,6 +74,7 @@ async fn fake_nakama(
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let seen = Arc::clone(&seen);
+            let watch_endpoint = watch_endpoint.clone();
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut reader = BufReader::new(read);
@@ -95,6 +113,7 @@ async fn fake_nakama(
                     .unwrap_or(serde_json::Value::Null);
                 let failed = fail.contains(&name.as_str());
                 let stalled = stall.contains(&name.as_str());
+                let watch = name == "watch_stream";
                 seen.lock()
                     .expect("rpc log")
                     .push((name, payload, Instant::now()));
@@ -102,9 +121,23 @@ async fn fake_nakama(
                     tokio::time::sleep(stall_for).await;
                 }
                 let (status, reply) = if failed {
-                    ("404 Not Found", r#"{"error":"not found","code":5}"#)
+                    (
+                        "404 Not Found",
+                        r#"{"error":"not found","code":5}"#.to_string(),
+                    )
+                } else if watch {
+                    let payload = serde_json::json!({
+                        "mode": "sfu",
+                        "sfu_endpoint": watch_endpoint,
+                        "sfu_token": "token",
+                        "bitrate_kbps": 4_000,
+                    });
+                    (
+                        "200 OK",
+                        serde_json::json!({ "payload": payload.to_string() }).to_string(),
+                    )
                 } else {
-                    ("200 OK", r#"{"payload":"{}"}"#)
+                    ("200 OK", r#"{"payload":"{}"}"#.to_string())
                 };
                 let response = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
@@ -212,6 +245,13 @@ struct MediaStreamSfu {
     drop_all: Arc<tokio::sync::Notify>,
     /// `leave` messages received.
     leaves: Arc<Mutex<Vec<Instant>>>,
+    /// The host's last state. Each viewer gets it when its control channel
+    /// opens, as mello-sfu sends it. A pong follows on the same ordered
+    /// channel: a client that has the pong has the whole state.
+    replay: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// Offers received, and whether they get no answer.
+    offers: Arc<std::sync::atomic::AtomicUsize>,
+    ignore_offers: Arc<AtomicBool>,
 }
 
 impl MediaStreamSfu {
@@ -242,6 +282,9 @@ async fn media_stream_sfu() -> MediaStreamSfu {
         next_connection: Arc::default(),
         drop_all: Arc::new(tokio::sync::Notify::new()),
         leaves: Arc::default(),
+        replay: Arc::default(),
+        offers: Arc::default(),
+        ignore_offers: Arc::default(),
     };
     let shared = sfu.clone();
     tokio::spawn(async move {
@@ -270,6 +313,7 @@ async fn serve_stream_connection(socket: tokio::net::TcpStream, sfu: MediaStream
     }
     let candidates: Arc<Mutex<Vec<(String, String, i32)>>> = Arc::default();
     let mut peer: usize = 0;
+    let mut replay_due = false;
     let mut early = Vec::new();
     let mut relay = tokio::time::interval(Duration::from_millis(10));
     let mut dropped_by_test = false;
@@ -304,9 +348,14 @@ async fn serve_stream_connection(socket: tokio::net::TcpStream, sfu: MediaStream
                         }))).await;
                     }
                     Some("offer") => {
+                        sfu.offers.fetch_add(1, Ordering::AcqRel);
+                        if sfu.ignore_offers.load(Ordering::Acquire) {
+                            continue;
+                        }
                         let offer = v["data"]["sdp"].as_str().unwrap_or("").to_string();
                         // The other role answers: a host's offer gets a viewer peer.
                         let host_offer = sfu.joins.lock().expect("joins").last().is_some_and(|j| j.1 == "host");
+                        replay_due = !host_offer;
                         let role = if host_offer {
                             mello_sys::MelloPeerMediaRole_MELLO_PEER_MEDIA_ROLE_STREAM_VIEWER
                         } else {
@@ -349,6 +398,9 @@ async fn serve_stream_connection(socket: tokio::net::TcpStream, sfu: MediaStream
                 }
             }
             _ = relay.tick() => {
+                if replay_due && send_replay(peer, &sfu) {
+                    replay_due = false;
+                }
                 let pending: Vec<_> = candidates.lock().expect("candidates").drain(..).collect();
                 for (candidate, mid, idx) in pending {
                     let _ = ws.send(text(serde_json::json!({
@@ -375,6 +427,27 @@ async fn serve_stream_connection(socket: tokio::net::TcpStream, sfu: MediaStream
             mello_sys::mello_peer_destroy(p);
         }
     }
+}
+
+/// Send the host's last state to a viewer. False while the control channel
+/// is not open.
+fn send_replay(peer: usize, sfu: &MediaStreamSfu) -> bool {
+    let p = peer as *mut mello_sys::MelloPeerConnection;
+    // SAFETY: the peer is live (or null, which libmello refuses); libmello
+    // copies each message.
+    unsafe {
+        if !mello_sys::mello_peer_is_reliable_open(p) {
+            return false;
+        }
+        for msg in sfu.replay.lock().expect("replay").iter() {
+            let sent = mello_sys::mello_peer_send_reliable(p, msg.as_ptr(), msg.len() as i32);
+            assert_eq!(sent, mello_sys::MelloResult_MELLO_OK, "replay sent");
+        }
+        let pong = CString::new(r#"{"type":"pong","ts":0}"#).expect("static text");
+        let sent = mello_sys::mello_peer_send_control_text(p, pong.as_ptr());
+        assert_eq!(sent, mello_sys::MelloResult_MELLO_OK, "pong sent");
+    }
+    true
 }
 
 fn add_candidate(peer: usize, msg: &serde_json::Value) {
@@ -407,7 +480,7 @@ async fn live_host(client: &mut Client, sfu: &MediaStreamSfu) -> Arc<SfuSink> {
         sfu.endpoint.clone(),
         "token".into(),
         SESSION.into(),
-        StreamPeerRole::Host,
+        StreamJoinRole::Host,
         0,
         Vec::new(),
         limits(),
@@ -546,7 +619,7 @@ async fn the_stream_goes_live_when_the_capture_and_the_track_are_up() {
         sfu.endpoint.clone(),
         "token".into(),
         SESSION.into(),
-        StreamPeerRole::Host,
+        StreamJoinRole::Host,
         0,
         Vec::new(),
         limits(),
@@ -958,4 +1031,353 @@ async fn the_host_tells_the_ui_of_each_viewer_join_and_leave_and_of_a_reconcile(
     client.reconcile_host_viewers(&[]).await;
     client.host_link_tick().await;
     assert_eq!(host_viewer_events_of(&events), ["left:carol"]);
+}
+
+// --- the host's state at the viewer's channel open ---
+
+const REPLAYED_RUNG: Rung = Rung {
+    width: 854,
+    height: 480,
+    fps: 30,
+};
+
+/// The state of a paused host, in the order of the SFU: pause v1, pause v2,
+/// rung, idle, cursor shape, cursor.
+fn paused_host_state() -> Vec<Vec<u8>> {
+    use crate::stream::cursor::{encode_cursor_message, CursorPacket, CursorShape};
+    use crate::stream::pause::{
+        idle_message, pause_message, pause_message_with_reason, PauseReason,
+    };
+    vec![
+        pause_message(true).to_vec(),
+        pause_message_with_reason(true, PauseReason::Minimized).to_vec(),
+        crate::stream::controller::rung_message(REPLAYED_RUNG).to_vec(),
+        idle_message(true).to_vec(),
+        encode_cursor_message(&CursorPacket {
+            x: 1,
+            y: 2,
+            visible: true,
+            shape: Some(CursorShape {
+                width: 2,
+                height: 2,
+                rgba: vec![0xFF; 16],
+            }),
+        }),
+        encode_cursor_message(&CursorPacket {
+            x: 30,
+            y: 40,
+            visible: true,
+            shape: None,
+        }),
+    ]
+}
+
+/// Run a viewer test alone on the process-wide format and pointer.
+fn viewer_test(test: impl std::future::Future<Output = ()>) {
+    let _slot = viewer_format::TEST_SLOT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    viewer_format::reset_viewer_format();
+    cursor::reset_viewer_cursor();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a test runtime")
+        .block_on(test);
+}
+
+/// Wait until `conn` has everything the fake SFU sends at the channel open.
+async fn wait_for_replay(conn: &crate::transport::SfuConnection) {
+    let deadline = tokio::time::Instant::now() + LIMIT;
+    while conn.pong_age_ms() < 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no pong after the replay"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The viewer's click, up to the report of the SFU step. The report is not
+/// given to the loop yet, and the whole replay is on the connection: the
+/// loop can always be later than the SFU. The decoder is replaced by none,
+/// so the test needs no GPU.
+async fn watch_until_joined(client: &mut Client) -> ViewerMsg {
+    client
+        .handle_watch_stream("host-1", SESSION, 1280, 720)
+        .await;
+    let (mut joined, mut decoder) = (None, false);
+    while joined.is_none() || !decoder {
+        let msg = tokio::time::timeout(LIMIT, client.stream_tasks.next())
+            .await
+            .expect("the watch steps report");
+        match msg {
+            StreamTaskMsg::Viewer(ViewerMsg::Decoder { generation, result }) => {
+                if let Ok((viewer, cb)) = result {
+                    // SAFETY: the decoder just started and nothing else has
+                    // it; the callback data is free after the stop.
+                    unsafe {
+                        mello_sys::mello_stream_stop_viewer(
+                            viewer as *mut mello_sys::MelloStreamView,
+                        );
+                        drop(Box::from_raw(cb as *mut FrameCallbackData));
+                    }
+                }
+                let result = Ok((0, 0));
+                client
+                    .on_viewer_msg(ViewerMsg::Decoder { generation, result })
+                    .await;
+                decoder = true;
+            }
+            StreamTaskMsg::Viewer(ViewerMsg::Sfu { generation, result }) => {
+                let result = match result {
+                    Ok(joined) => joined,
+                    Err(e) => panic!("the viewer joins the fake SFU: {e}"),
+                };
+                wait_for_replay(&result.0).await;
+                joined = Some(ViewerMsg::Sfu {
+                    generation,
+                    result: Ok(result),
+                });
+            }
+            _ => panic!("a report that is not of this watch"),
+        }
+    }
+    joined.expect("the loop ends with the join")
+}
+
+fn pause_events(events: &mpsc::Receiver<Event>) -> Vec<(bool, String)> {
+    events
+        .try_iter()
+        .filter_map(|e| match e {
+            Event::StreamPaused { paused, reason, .. } => Some((paused, reason)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn assert_paused_host_state(client: &Client) {
+    let vs = client.viewer_state.as_ref().expect("the viewer watches");
+    assert!(vs.pause_slot.is_paused(), "the replayed pause is lost");
+    assert_eq!(vs.pause_slot.reason().as_str(), "minimized");
+    assert!(vs.pause_slot.is_host_idle(), "the replayed idle is lost");
+    assert_eq!(viewer_format::viewer_format().rung, Some(REPLAYED_RUNG));
+    let pointer = cursor::viewer_cursor();
+    assert_eq!((pointer.x, pointer.y, pointer.visible), (30, 40, true));
+    assert!(pointer.shape.is_some(), "the replayed shape is lost");
+}
+
+fn assert_no_host_state(client: &Client) {
+    let vs = client.viewer_state.as_ref().expect("the viewer watches");
+    assert!(!vs.pause_slot.is_paused() && !vs.pause_slot.is_host_idle());
+    assert_eq!(viewer_format::viewer_format().rung, None);
+    let pointer = cursor::viewer_cursor();
+    assert!(!pointer.visible && pointer.shape.is_none());
+}
+
+/// The SFU sends the host's last state when the viewer's control channel
+/// opens. The viewer has all of it at its first tick. Before, the callback
+/// was set after the join, and a viewer of a paused stream got the pause
+/// from the host's 10 s repeat.
+#[test]
+fn a_viewer_has_the_state_the_sfu_sends_at_the_channel_open() {
+    viewer_test(async {
+        let sfu = media_stream_sfu().await;
+        *sfu.replay.lock().expect("replay") = paused_host_state();
+        let (port, _rpcs) =
+            fake_nakama_with_watch(&[], &[], Duration::ZERO, sfu.endpoint.clone()).await;
+        let (mut client, events) = client_for(port);
+
+        let joined = watch_until_joined(&mut client).await;
+        client.on_viewer_msg(joined).await;
+        assert_paused_host_state(&client);
+
+        client.stream_tick().await;
+        assert_eq!(
+            pause_events(&events),
+            [(true, "minimized".to_string())],
+            "the first tick shows the pause card"
+        );
+        assert_paused_host_state(&client);
+    });
+}
+
+/// A rejoin makes a new peer: the state the SFU sends on it arrives too.
+#[test]
+fn a_viewer_rejoin_has_the_state_the_sfu_sends_at_the_channel_open() {
+    viewer_test(async {
+        let sfu = media_stream_sfu().await;
+        let (port, _rpcs) =
+            fake_nakama_with_watch(&[], &[], Duration::ZERO, sfu.endpoint.clone()).await;
+        let (mut client, events) = client_for(port);
+        let joined = watch_until_joined(&mut client).await;
+        client.on_viewer_msg(joined).await;
+        client.stream_tick().await;
+        assert_no_host_state(&client);
+
+        // The host pauses while the viewer's link is gone.
+        *sfu.replay.lock().expect("replay") = paused_host_state();
+        let dropped = SfuEvent::Disconnected {
+            reason: "ws_closed".into(),
+        };
+        client.on_viewer_sfu_event(&dropped).await;
+        let deadline = tokio::time::Instant::now() + LIMIT;
+        loop {
+            assert!(tokio::time::Instant::now() < deadline, "no rejoin");
+            client.stream_tick().await;
+            let next =
+                tokio::time::timeout(Duration::from_millis(16), client.stream_tasks.next()).await;
+            let Ok(StreamTaskMsg::Viewer(msg)) = next else {
+                continue;
+            };
+            let rejoined = match &msg {
+                ViewerMsg::Rejoin {
+                    result: Ok((conn, _)),
+                    ..
+                } => {
+                    wait_for_replay(conn).await;
+                    true
+                }
+                _ => false,
+            };
+            client.on_viewer_msg(msg).await;
+            if rejoined {
+                break;
+            }
+        }
+        client.stream_tick().await;
+        assert_paused_host_state(&client);
+        assert_eq!(pause_events(&events), [(true, "minimized".to_string())]);
+    });
+}
+
+/// The state of a watched stream ends with its watch: the next stream
+/// starts live, with no label and no pointer.
+#[test]
+fn the_state_of_a_stopped_watch_does_not_reach_the_next_one() {
+    viewer_test(async {
+        let sfu = media_stream_sfu().await;
+        *sfu.replay.lock().expect("replay") = paused_host_state();
+        let (port, _rpcs) =
+            fake_nakama_with_watch(&[], &[], Duration::ZERO, sfu.endpoint.clone()).await;
+        let (mut client, events) = client_for(port);
+        let joined = watch_until_joined(&mut client).await;
+        client.on_viewer_msg(joined).await;
+        assert_paused_host_state(&client);
+        client.handle_stop_watching().await;
+        let _ = pause_events(&events);
+
+        sfu.replay.lock().expect("replay").clear();
+        let joined = watch_until_joined(&mut client).await;
+        client.on_viewer_msg(joined).await;
+        client.stream_tick().await;
+        assert_no_host_state(&client);
+        assert!(pause_events(&events).is_empty());
+    });
+}
+
+/// A watch that the user cancels after its channel opened, before the loop
+/// has the join, leaves no state for the next watch.
+#[test]
+fn the_state_of_a_cancelled_watch_does_not_reach_the_next_one() {
+    viewer_test(async {
+        let sfu = media_stream_sfu().await;
+        *sfu.replay.lock().expect("replay") = paused_host_state();
+        let (port, _rpcs) =
+            fake_nakama_with_watch(&[], &[], Duration::ZERO, sfu.endpoint.clone()).await;
+        let (mut client, events) = client_for(port);
+        let late = watch_until_joined(&mut client).await;
+        client.handle_stop_watching().await;
+        client.on_viewer_msg(late).await;
+        assert!(client.viewer_state.is_none());
+
+        sfu.replay.lock().expect("replay").clear();
+        let joined = watch_until_joined(&mut client).await;
+        client.on_viewer_msg(joined).await;
+        client.stream_tick().await;
+        assert_no_host_state(&client);
+        assert!(pause_events(&events).is_empty());
+    });
+}
+
+fn viewer_join(
+    sfu: &MediaStreamSfu,
+    slot: &Arc<PauseSlot>,
+    session: Duration,
+) -> impl std::future::Future<Output = Result<crate::transport::SfuConnection, String>> {
+    let join = join_stream_session(
+        sfu.endpoint.clone(),
+        "token".into(),
+        SESSION.into(),
+        StreamJoinRole::Viewer(Arc::clone(slot)),
+        0,
+        Vec::new(),
+        StreamJoinLimits {
+            connect: Duration::from_secs(5),
+            session,
+        },
+    );
+    async move { join.await.map(|(conn, _)| conn) }
+}
+
+/// Wait until the fake SFU has an offer: the peer is made and the callback
+/// is on it.
+async fn wait_for_offer(sfu: &MediaStreamSfu) {
+    let deadline = tokio::time::Instant::now() + LIMIT;
+    while sfu.offers.load(Ordering::Acquire) == 0 {
+        assert!(tokio::time::Instant::now() < deadline, "no offer");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// The join owns the slot while it runs. A join that times out or is
+/// cancelled gives it back once: no leak, no second free.
+#[tokio::test]
+async fn a_viewer_join_that_fails_or_is_cancelled_frees_the_slot() {
+    let sfu = media_stream_sfu().await;
+    sfu.ignore_offers.store(true, Ordering::Release);
+    let slot = Arc::new(PauseSlot::new());
+
+    let (result, held) = tokio::join!(
+        viewer_join(&sfu, &slot, Duration::from_millis(1_500)),
+        async {
+            wait_for_offer(&sfu).await;
+            Arc::strong_count(&slot)
+        }
+    );
+    assert!(result.is_err(), "no answer: the join times out");
+    assert_eq!(held, 2, "the peer keeps the slot during the join");
+    assert_eq!(Arc::strong_count(&slot), 1, "the timeout frees the slot");
+
+    sfu.offers.store(0, Ordering::Release);
+    let task = tokio::spawn(viewer_join(&sfu, &slot, LIMIT));
+    wait_for_offer(&sfu).await;
+    assert_eq!(Arc::strong_count(&slot), 2);
+    task.abort();
+    assert!(task.await.is_err_and(|e| e.is_cancelled()));
+    assert_eq!(Arc::strong_count(&slot), 1, "the cancel frees the slot");
+}
+
+/// A joined connection keeps the slot, also after its callback stopped, until
+/// its peer is destroyed. Then it frees the slot.
+#[tokio::test]
+async fn a_viewer_connection_keeps_the_slot_until_its_peer_is_gone() {
+    let sfu = media_stream_sfu().await;
+    let slot = Arc::new(PauseSlot::new());
+    let conn = viewer_join(&sfu, &slot, LIMIT)
+        .await
+        .expect("the viewer joins the fake SFU");
+    assert_eq!(Arc::strong_count(&slot), 2);
+    conn.stop_data_callback();
+    assert_eq!(Arc::strong_count(&slot), 2, "a call can still run");
+
+    drop(conn);
+    let deadline = tokio::time::Instant::now() + LIMIT;
+    while Arc::strong_count(&slot) > 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the teardown frees the slot"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }

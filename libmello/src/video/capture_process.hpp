@@ -35,8 +35,9 @@ namespace ladder {
 /// Desktop duplication stays last, as a fallback for cases window capture
 /// cannot serve.
 ///
-/// `allow_hook` puts the game capture hook first. It is the only method that
-/// sees an exclusive-fullscreen game, and the only one that needs permission:
+/// `allow_hook` puts the game capture hook first. It takes the frame inside
+/// the game, so exclusive fullscreen does not hide the game from it. It is
+/// the only method that needs permission:
 /// the caller passes the backend policy decision, and libmello runs its own
 /// run-time checks before it injects anything (streaming-reliability plan
 /// section 8).
@@ -57,12 +58,32 @@ static constexpr uint64_t kProbationFrames = 3;
 /// pause card over a live game, or leaves a still picture unexplained.
 ///
 /// `target_in_exclusive_fullscreen` is proven by the OS (QUNS plus the
-/// foreground pid): the game owns the scanout, so a screen-level method is
-/// blind whatever frames the compositor still delivers. That proof outranks
-/// every wait, the same way `exhausted` does.
+/// foreground pid): the game is in the foreground and draws. That alone does
+/// not say what the viewer sees. WGC window captured CS2 in exclusive
+/// fullscreen at 57 fps for 65 minutes (CLIPS.md), so a method outside the
+/// game can see it. `target_frames_arrive` is the evidence: the active method
+/// shows only the game window and delivers frames now (`delivers_now`).
+/// Exclusive fullscreen without that evidence is a failure with proof, and it
+/// outranks every wait, the same way `exhausted` does. Frames from a monitor
+/// method are no evidence: they show the monitor, not the game.
 CaptureState capture_state_for(bool exhausted, bool deferred_start, bool waiting_for_the_game,
                                bool captures_while_minimized, bool target_can_present,
-                               bool target_in_exclusive_fullscreen);
+                               bool target_in_exclusive_fullscreen, bool target_frames_arrive);
+
+/// How long a window method may deliver no frame while the game is in
+/// exclusive fullscreen before the state reports `Failed`.
+///
+/// A game in exclusive fullscreen is in the foreground and presents all the
+/// time, so a window method that sees it delivers all the time. 2 s lets a
+/// hitch or a loading stall pass. The step start counts as a frame, so a new
+/// step or a mode change does not report `Failed` before its first frame.
+static constexpr uint64_t kFullscreenFrameFreshUs = 2'000'000;
+
+/// True when the active method delivers frames now: less than
+/// `kFullscreenFrameFreshUs` since its last frame, or since its step started
+/// when that is later. `last_frame_us` is 0 before the first frame. A clock
+/// that reads earlier than the reference gives true: it proves no silence.
+bool delivers_now(uint64_t last_frame_us, uint64_t step_started_us, uint64_t now_us);
 
 /// True when this method delivers a frame for every change on screen.
 ///
@@ -158,8 +179,20 @@ public:
     bool move_for_test(size_t index, bool keep_old_until_first_frame) {
         return activate(index, "test", keep_old_until_first_frame);
     }
+    /// Tests only. Replaces the OS answers about the game (can it present, is
+    /// it in exclusive fullscreen) and the ladder clock, in microseconds. Call
+    /// before `start()` so the step start uses the same clock; call again to
+    /// move the clock. Any thread.
+    void set_os_for_test(bool target_can_present, bool target_in_exclusive_fullscreen,
+                         uint64_t now_us);
 
 private:
+    // The ladder clock and the OS probes, or the test values when a test set
+    // them (`set_os_for_test`). Any thread.
+    uint64_t now_us() const;
+    bool target_can_present_now() const;
+    bool target_in_exclusive_fullscreen_now() const;
+
     void monitor_thread();
     // The body of monitor_thread, so the thread entry point can contain any
     // exception the capture backends throw.
@@ -229,6 +262,12 @@ private:
     // Tests only (use_steps_for_test).
     StepFactory                      test_factory_;
     uint32_t                         target_fps_ = 60;
+    // Tests only (set_os_for_test). Written on the test thread, read on the
+    // capture thread and the caller of state(). `os_for_test_` is stored last.
+    std::atomic<bool>                os_for_test_{false};
+    std::atomic<bool>                test_can_present_{true};
+    std::atomic<bool>                test_exclusive_{false};
+    std::atomic<uint64_t>            test_now_us_{0};
 
     std::unique_ptr<CaptureSource>   active_;
     // Guards the fields below. Held only for short reads and pointer swaps,
@@ -251,10 +290,16 @@ private:
     size_t                           step_index_ = 0;
     uint64_t                         step_started_us_ = 0;
     std::atomic<uint64_t>            step_frames_{0};
+    // Ladder clock time of the last frame of the active token that reached
+    // the pipeline; 0 before the first one. Written on the active backend's
+    // capture thread under `deliver_mutex_`, set to 0 under `deliver_mutex_`
+    // when a step becomes active (the monitor thread, or the caller of
+    // start()), read without a lock by the caller of state().
+    std::atomic<uint64_t>            last_frame_us_{0};
     // A full ladder pass delivered nothing. Internal: drives the retry timer.
     std::atomic<bool>                pass_failed_{false};
     // Reported to the user through failed(): a pass failed and the game is in
-    // exclusive fullscreen, which no capture method here can see.
+    // exclusive fullscreen, so the game draws and no method delivers it.
     std::atomic<bool>                exhausted_{false};
     uint64_t                         next_pass_us_ = 0;
     uint64_t                         next_best_retry_us_ = 0;

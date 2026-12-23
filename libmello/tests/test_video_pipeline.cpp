@@ -1018,9 +1018,10 @@ TEST(CaptureLadder, WindowCaptureRunsFirstAndDuplicationLast) {
     EXPECT_EQ(order.back(), LadderStep::Dxgi);
 }
 
-// The hook is the only method that sees an exclusive-fullscreen game, so it
-// goes first - but only when the caller allows it. A client with no capture
-// policy from the backend never hooks anything (plan 3.6).
+// The hook takes the frame inside the game, so exclusive fullscreen does not
+// hide the game from it. It goes first - but only when the caller allows it.
+// A client with no capture policy from the backend never hooks anything
+// (plan 3.6).
 TEST(CaptureLadder, TheHookRunsFirstOnlyWhenTheCallerAllowsIt) {
     auto without = ladder::initial_order(false);
     EXPECT_EQ(std::find(without.begin(), without.end(), LadderStep::Hook), without.end());
@@ -1267,45 +1268,157 @@ TEST(CaptureState, TheHookKeepsStreamingAMinimizedGame) {
     using ladder::capture_state_for;
     // Minimized, on the hook: the frame is taken inside the game, so the
     // stream is live and there is nothing to tell the viewer.
-    EXPECT_EQ(capture_state_for(false, false, false, true, false, false),
+    EXPECT_EQ(capture_state_for(false, false, false, true, false, false, false),
               CaptureState::Capturing);
     // Minimized, on screen capture: the viewer is looking at a still picture.
-    EXPECT_EQ(capture_state_for(false, false, false, false, false, false),
+    EXPECT_EQ(capture_state_for(false, false, false, false, false, false, false),
               CaptureState::WaitingMinimized);
 }
 
 TEST(CaptureState, WaitingAndFailedAreDifferentSentences) {
     using ladder::capture_state_for;
-    EXPECT_EQ(capture_state_for(false, true, false, true, true, false),
+    EXPECT_EQ(capture_state_for(false, true, false, true, true, false, false),
               CaptureState::WaitingMinimized)
         << "the stream began with the game minimized, so nothing started";
-    EXPECT_EQ(capture_state_for(false, false, true, true, true, false),
+    EXPECT_EQ(capture_state_for(false, false, true, true, true, false, false),
               CaptureState::WaitingForGame);
-    EXPECT_EQ(capture_state_for(true, false, false, true, true, false), CaptureState::Failed)
+    EXPECT_EQ(capture_state_for(true, false, false, true, true, false, false), CaptureState::Failed)
         << "a proven failure outranks every wait";
-    EXPECT_EQ(capture_state_for(false, false, false, false, true, false),
+    EXPECT_EQ(capture_state_for(false, false, false, false, true, false, false),
               CaptureState::Capturing);
 }
 
-// The pause card is method-agnostic: an exclusive-fullscreen game on a
-// screen-level method is blind with OS proof, hook or no hook.
-TEST(CaptureState, ABlindMethodInExclusiveFullscreenIsFailedWithProof) {
+// WGC window captured CS2 in exclusive fullscreen at 57 fps for 65 minutes
+// (CLIPS.md). The old rule called every non-hook method blind there, so the
+// stream paused over a live game and its game audio went silent. Exclusive
+// fullscreen is a failure only when no frames show the game.
+TEST(CaptureState, AnExclusiveFullscreenGameFailsOnlyWithoutTargetFrames) {
     using ladder::capture_state_for;
-    // WGC window serving an exclusive-fullscreen game: the compositor frames
-    // are the desktop, not the game, and QUNS plus the foreground pid prove
-    // the game is drawing.
-    EXPECT_EQ(capture_state_for(false, false, false, false, true, true), CaptureState::Failed);
-    // Same proof on DXGI: also blind, also failed.
-    EXPECT_EQ(capture_state_for(false, false, false, false, true, true), CaptureState::Failed);
+    // A window method delivers the game now: the viewer sees it.
+    EXPECT_EQ(capture_state_for(false, false, false, false, true, true, true),
+              CaptureState::Capturing)
+        << "frames of the game window are proof that the method sees the game";
+    // No frames that show the game: the OS proves the game draws, and nothing
+    // reaches the viewer.
+    EXPECT_EQ(capture_state_for(false, false, false, false, true, true, false),
+              CaptureState::Failed);
     // The hook sees exclusive fullscreen from inside the game: still live.
-    EXPECT_EQ(capture_state_for(false, false, false, true, true, true), CaptureState::Capturing)
-        << "captures_while_minimized short-circuits before the fullscreen proof";
-    // Windowed and borderless never report fullscreen: a live game stays live.
-    EXPECT_EQ(capture_state_for(false, false, false, false, true, false),
+    EXPECT_EQ(capture_state_for(false, false, false, true, true, true, false),
+              CaptureState::Capturing)
+        << "captures_while_minimized short-circuits before the fullscreen line";
+    // A proven ladder failure outranks the frames.
+    EXPECT_EQ(capture_state_for(true, false, false, false, true, true, true),
+              CaptureState::Failed);
+    // Windowed and borderless never report fullscreen: the frames change nothing.
+    EXPECT_EQ(capture_state_for(false, false, false, false, true, false, false),
+              CaptureState::Capturing);
+    EXPECT_EQ(capture_state_for(false, false, false, false, true, false, true),
               CaptureState::Capturing);
     // A minimized game that is not fullscreen waits, it does not fail.
-    EXPECT_EQ(capture_state_for(false, false, false, false, false, false),
+    EXPECT_EQ(capture_state_for(false, false, false, false, false, false, false),
               CaptureState::WaitingMinimized);
+    EXPECT_EQ(capture_state_for(false, false, false, false, false, false, true),
+              CaptureState::WaitingMinimized);
+}
+
+// "Delivers frames now", for a game in exclusive fullscreen.
+TEST(CaptureState, AMethodDeliversNowWhileItsLastFrameIsFresh) {
+    using ladder::delivers_now;
+    using ladder::kFullscreenFrameFreshUs;
+    const uint64_t step = 100'000'000;
+    const uint64_t now = step + 10'000'000;
+    EXPECT_TRUE(delivers_now(now - 100'000, step, now)) << "a frame 100 ms ago";
+    EXPECT_FALSE(delivers_now(now - 5'000'000, step, now)) << "the last frame is 5 s old";
+    EXPECT_FALSE(delivers_now(now - kFullscreenFrameFreshUs, step, now))
+        << "the window ends at kFullscreenFrameFreshUs";
+    // The step start counts as a frame, so a new step or a mode change has
+    // its full window before its first frame.
+    EXPECT_TRUE(delivers_now(0, step, step + 500'000)) << "no frame yet, the step just started";
+    EXPECT_FALSE(delivers_now(0, step, step + 3'000'000)) << "no frame in 3 s since the step start";
+    // A clock that reads earlier than the reference says nothing about silence.
+    EXPECT_TRUE(delivers_now(step + 5'000'000, step, step + 1'000'000));
+    EXPECT_TRUE(delivers_now(0, step, step - 1'000'000));
+}
+
+namespace {
+
+// The fake ladder clock of the tests below. Any value far from zero.
+constexpr uint64_t kFakeClockUs = 100'000'000;
+
+// A one-step ladder on a fake backend.
+bool start_one_step(ProcessCapture& capture, LadderStep step, bool delivers,
+                    FakeLadderBackend::Shared* shared) {
+    if (!capture.use_steps_for_test(
+            {step},
+            [=](LadderStep) -> std::unique_ptr<CaptureSource> {
+                return std::make_unique<FakeLadderBackend>(1, 0, delivers, shared);
+            },
+            /*start_index=*/0)) {
+        return false;
+    }
+    return capture.start(60, [](ID3D11Texture2D*, uint64_t) {});
+}
+
+}  // namespace
+
+// The fault seen in production: WGC window delivered an exclusive-fullscreen
+// game, and the state said Failed. mello-core paused the stream and dropped
+// the game audio, and the replay restarted every 4 s.
+TEST(CaptureState, AWindowMethodThatDeliversAnExclusiveFullscreenGameIsCapturing) {
+    FakeLadderBackend::Shared shared;
+    ProcessCapture capture;
+    capture.set_os_for_test(/*can_present=*/true, /*exclusive=*/true, kFakeClockUs);
+    ASSERT_TRUE(start_one_step(capture, LadderStep::WgcWindow, /*delivers=*/true, &shared));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    // Ten seconds after the step start: only the frames keep it fresh.
+    capture.set_os_for_test(true, true, kFakeClockUs + 10'000'000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(capture.state(), CaptureState::Capturing)
+        << "a window method that delivers sees the game";
+    capture.stop();
+}
+
+// A window method that delivers nothing in exclusive fullscreen does not see
+// the game. It gets the same window as a frame before it says so.
+TEST(CaptureState, ASilentWindowMethodInExclusiveFullscreenFailsAfterTheWindow) {
+    FakeLadderBackend::Shared shared;
+    ProcessCapture capture;
+    capture.set_os_for_test(true, true, kFakeClockUs);
+    ASSERT_TRUE(start_one_step(capture, LadderStep::WgcWindow, /*delivers=*/false, &shared));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    capture.set_os_for_test(true, true, kFakeClockUs + 1'000'000);
+    EXPECT_EQ(capture.state(), CaptureState::Capturing)
+        << "1 s after the step start, the method still has its window";
+
+    capture.set_os_for_test(true, true,
+                            kFakeClockUs + ladder::kFullscreenFrameFreshUs + 500'000);
+    EXPECT_EQ(capture.state(), CaptureState::Failed)
+        << "no frame in the whole window after the step start";
+    capture.stop();
+}
+
+// A monitor method shows the monitor, not the game: its frames are no proof
+// that it sees an exclusive-fullscreen game.
+TEST(CaptureState, AMonitorMethodInExclusiveFullscreenIsFailedEvenWhenItDelivers) {
+    FakeLadderBackend::Shared shared;
+    ProcessCapture capture;
+    capture.set_os_for_test(true, true, kFakeClockUs);
+    ASSERT_TRUE(start_one_step(capture, LadderStep::WgcMonitor, /*delivers=*/true, &shared));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(capture.state(), CaptureState::Failed);
+    capture.stop();
+}
+
+// The normal path: a windowed or borderless game on WGC window.
+TEST(CaptureState, AWindowMethodThatDeliversAWindowedGameIsCapturing) {
+    FakeLadderBackend::Shared shared;
+    ProcessCapture capture;
+    capture.set_os_for_test(true, /*exclusive=*/false, kFakeClockUs);
+    ASSERT_TRUE(start_one_step(capture, LadderStep::WgcWindow, /*delivers=*/true, &shared));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(capture.state(), CaptureState::Capturing);
+    capture.stop();
 }
 
 #include "video/hook_policy.hpp"

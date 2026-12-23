@@ -45,13 +45,12 @@ use crate::stream::host::StartStreamResponse;
 use crate::stream::manager::StreamSession;
 use crate::stream::sink_sfu::SfuSink;
 use crate::stream::StreamConfig;
-use crate::transport::sfu_connection::StreamPeerRole;
 use crate::transport::SfuConnection;
 
 use super::stream_link::{LinkAction, LinkObservation, StreamLink, LINK_PING_EVERY_TICKS};
 use super::streaming::{
     join_stream_session, leave_sfu_bounded, start_host_blocking, NativeStartOutcome,
-    NativeStartParams, RpcFuture, StreamGrant, StreamJoinLimits, StreamTaskMsg,
+    NativeStartParams, RpcFuture, StreamGrant, StreamJoinLimits, StreamJoinRole, StreamTaskMsg,
 };
 
 /// The longest the `start_stream` RPC may take. A stalled backend fails the
@@ -276,7 +275,7 @@ pub(super) fn spawn_host_start(
                 endpoint,
                 token,
                 resp.session_id(),
-                StreamPeerRole::Host,
+                StreamJoinRole::Host,
                 ctx,
                 ice_servers,
                 limits,
@@ -315,7 +314,7 @@ pub(super) fn spawn_host_rejoin(
                 grant.endpoint.clone(),
                 grant.token.clone(),
                 session_id,
-                StreamPeerRole::Host,
+                StreamJoinRole::Host,
                 ctx,
                 ice_servers,
                 limits,

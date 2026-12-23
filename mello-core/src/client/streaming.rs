@@ -78,8 +78,8 @@ fn game_capture_source(
     Some((entry.is_some(), source))
 }
 use super::stream_ffi::{
-    feed_viewer_audio_rtp, log_viewer_native_stats, tick_viewer_congestion_sfu,
-    timeline_report_fields, viewer_stats, StreamHostHandle,
+    feed_viewer_audio_rtp, log_viewer_native_stats, stream_control_data_callback,
+    tick_viewer_congestion_sfu, timeline_report_fields, viewer_stats, PauseSlot, StreamHostHandle,
 };
 
 const STREAM_DEBUG_EVENT_INTERVAL_SECS: f32 = 1.0;
@@ -223,14 +223,23 @@ impl StreamGrant {
     }
 }
 
+/// The side a stream join takes. A viewer brings the slot for the host's
+/// control messages, so no viewer peer can join without its receiver.
+pub(super) enum StreamJoinRole {
+    Host,
+    Viewer(Arc<PauseSlot>),
+}
+
 /// Connect to the SFU, create the stream peer and join `session_id` as
 /// `role`, then wait until the video track and the control channel are open.
-/// Each step has its limit; the error names the step.
+/// Each step has its limit; the error names the step. The control callback of
+/// a viewer is set before the join: the SFU sends the host's state when the
+/// channel opens, and libmello drops a message that finds no callback.
 pub(super) async fn join_stream_session(
     endpoint: String,
     token: String,
     session_id: String,
-    role: StreamPeerRole,
+    role: StreamJoinRole,
     ctx: usize,
     ice_servers: Vec<String>,
     limits: StreamJoinLimits,
@@ -242,16 +251,25 @@ pub(super) async fn join_stream_session(
             Ok(Err(e)) => return Err(format!("connect: {e}")),
             Err(_) => return Err(format!("connect took longer than {:?}", limits.connect)),
         };
+    let (peer_role, signaling_role) = match &role {
+        StreamJoinRole::Host => (StreamPeerRole::Host, "host"),
+        StreamJoinRole::Viewer(_) => (StreamPeerRole::Viewer, "viewer"),
+    };
     // SAFETY: the context lives as long as the client; a null context is
     // allowed (tests).
-    let peer = unsafe {
-        SfuConnection::create_stream_peer(ctx as *mut mello_sys::MelloContext, role, &ice_servers)
+    let mut peer = unsafe {
+        SfuConnection::create_stream_peer(
+            ctx as *mut mello_sys::MelloContext,
+            peer_role,
+            &ice_servers,
+        )
     }
     .map_err(|e| format!("peer: {e}"))?;
-    let signaling_role = match role {
-        StreamPeerRole::Host => "host",
-        StreamPeerRole::Viewer => "viewer",
-    };
+    if let StreamJoinRole::Viewer(slot) = role {
+        // SAFETY: the callback reads its user data as a `PauseSlot`, during
+        // the call only. The peer keeps the slot through every way out.
+        unsafe { peer.set_data_callback(stream_control_data_callback, slot) };
+    }
     let joined = tokio::time::timeout(limits.session, async {
         let session = conn.join_stream(peer, &session_id, signaling_role).await?;
         conn.wait_for_datachannel_open().await?;
@@ -1743,13 +1761,14 @@ pub(super) mod stream_lifecycle_tests {
     use tokio_tungstenite::tungstenite::Message;
 
     use super::super::stream_host_start::{HostMsg, HostStart};
-    use super::{join_stream_session, NativeStartOutcome, StreamHostHandle, StreamJoinLimits};
+    use super::{
+        join_stream_session, NativeStartOutcome, StreamHostHandle, StreamJoinLimits, StreamJoinRole,
+    };
     use crate::client::Client;
     use crate::config::Config;
     use crate::events::{Event, StreamRole};
     use crate::stream::host::StartStreamResponse;
     use crate::stream::manager::StreamSession;
-    use crate::transport::sfu_connection::StreamPeerRole;
     use crate::voice::VoiceManager;
 
     const LIMIT: Duration = Duration::from_secs(10);
@@ -1993,7 +2012,7 @@ pub(super) mod stream_lifecycle_tests {
             endpoint,
             "token".into(),
             SESSION.into(),
-            StreamPeerRole::Host,
+            StreamJoinRole::Host,
             0,
             Vec::new(),
             limits,
