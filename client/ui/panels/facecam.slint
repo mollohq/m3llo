@@ -739,7 +739,7 @@ component PreviewFrame inherits Rectangle {
         FacecamUi.cameras = root.camera-count > 1
             ? [
                 { id: "a", name: "HD Pro Webcam C920", is-default: true },
-                { id: "b", name: "OBS Virtual Camera", is-default: false },
+                { id: "b", name: "USB Camera", is-default: false },
             ]
             : [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
         FacecamUi.has-preview = root.with-picture;
