@@ -17,7 +17,7 @@ const here = import.meta.dirname;
 const root = resolve(here, "../../..");
 const fakeApp = resolve(here, "fixtures/events/fake-app.mjs");
 
-type SceneControl = { role: string; label: string; x: number; y: number; width: number; height: number; enabled?: boolean };
+type SceneControl = { role: string; label: string; x: number; y: number; width: number; height: number; enabled?: boolean; stale?: number };
 type SceneText = { text: string; x: number; y: number; width: number; height: number };
 
 /** A base port where base and base + 100 are free. */
@@ -70,6 +70,26 @@ const button = (label: string, x: number, y: number, extra: Partial<SceneControl
   width: 16,
   height: 16,
   ...extra,
+});
+
+// ── a row built again during a read ────────────────────────────
+
+test("a control whose row the app built again during the read is still listed", async () => {
+  // feed.sealed-reveal on the Windows PC: one read of the controls took 11 s,
+  // the feed was built again inside it, and the sealed belt fell out.
+  const { app } = await launch([button("Settings", 10, 10), button("Sealed belt, open it", 10, 40, { stale: 1 })]);
+  assert.deepEqual(
+    (await app.controls()).map((c) => c.label),
+    ["Settings", "Sealed belt, open it"],
+  );
+});
+
+test("a control that stays unreadable is left out after a few reads", async () => {
+  const { app } = await launch([button("Settings", 10, 10), button("Gone", 10, 40, { stale: 1_000 })]);
+  assert.deepEqual(
+    (await app.controls()).map((c) => c.label),
+    ["Settings"],
+  );
 });
 
 // ── enabled ─────────────────────────────────────────────────────

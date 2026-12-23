@@ -45,6 +45,9 @@ export type TextElement = { text: string; x: number; y: number; width: number; h
 export type Point = { x: number; y: number };
 
 /** Roles that the a11y lint requires a label on (client/src/a11y_lint.rs). */
+/** How often `controls()` reads the screen when the app changed it during a read. */
+const SNAPSHOT_READS = 3;
+
 export const CONTROL_ROLES = [
   "Button",
   "Switch",
@@ -184,12 +187,26 @@ export class SlintMcp {
     );
   }
 
-  /** Every labelled control on screen, in tree order within each role. */
+  /**
+   * Every labelled control on screen, in tree order within each role.
+   *
+   * A read is a query, then one property read for each control. When the app
+   * builds a part of the screen again in between (a feed model is set again),
+   * the old elements are gone and their reads fail: the list would miss that
+   * part. Then the read starts again, at most SNAPSHOT_READS times in all. On
+   * the Windows PC one read of a full feed takes about 11 s, and the feed is
+   * built again every 30 s (the sidebar update).
+   */
   controls(): Promise<Control[]> {
-    return this.hold(() => this.controlsNow());
+    return this.hold(async () => {
+      for (let n = 1; ; n++) {
+        const { controls, stale } = await this.controlsNow();
+        if (!stale || n >= SNAPSHOT_READS) return controls;
+      }
+    });
   }
 
-  private async controlsNow(): Promise<Control[]> {
+  private async controlsNow(): Promise<{ controls: Control[]; stale: boolean }> {
     const root = await this.root();
     const perRole = await Promise.all(
       CONTROL_ROLES.map((role) => this.query(root, { matchElementAccessibleRole: role })),
@@ -226,7 +243,7 @@ export class SlintMcp {
         height: p.size?.height ?? 0,
       });
     });
-    return out;
+    return { controls: out, stale: props.includes(null) };
   }
 
   /** Visible text: Text labels and text-input values. */
