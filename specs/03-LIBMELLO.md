@@ -142,6 +142,7 @@ The entire library is exposed through a single C header (`mello.h`). This is the
 | **Game clip player** | `mello_clip_player_start`, `set_native_frame_callback`, `set_frame_callback`, `set_paused`, `seek`, `get_state`, `stop` | Every platform: m3llo's own MP4 demux and libopus. The caller gives the clip's length and a read callback (`MelloClipReadCallback`, which returns the bytes, 0 at the end, `MELLO_CLIP_READ_WAIT` or -1). The video goes through the viewer's decoder and the native frame callback (Windows) or the RGBA frame callback (macOS, Linux), the sound into the voice output on its own stereo stream. `stop` joins threads. CLIPS.md §15.9 |
 | **Game clip tests** | `mello_test_replay_start_reference`, `mello_test_replay_reference_info` | The stream gate's replay lane: the replay on the reference clip in place of a game window. No product code calls them |
 | **Notification sounds** | `mello_sound_load_opus`, `mello_sound_play` | `MELLO_SOUND_SLOTS` (32) Ogg Opus sounds, at most 4 at once. A worker thread decodes a sound when it plays and frees the PCM after. `play` is safe from any thread and never blocks the render thread. The sounds play while deafened and outside a call, are not in a voice clip, and are in the AEC render reference. features/NOTIFICATION-SOUNDS.md §3 |
+| **Camera (Facecam)** | `mello_camera_list`, `open`, `close`, `state`, `set_follow_head`, `preview`, `mello_stream_set_camera` | The user's camera in the hosted stream (12-STREAMING.md §3.8). One camera per context. `open` waits for the device and must not run on a UI thread. `mello_stream_set_camera` draws the camera into each encoded picture of a Windows or macOS host. `preview` gives the camera square as RGBA for the client. `mello_camera_permission_status` and `mello_camera_request_permission` are the camera question of macOS: the request is the one call that makes macOS ask, and `open` fails without asking when the camera is not allowed. On Windows and Linux, and with the test camera, the answer is always GRANTED. |
 | **Devices** | `mello_get_audio_inputs`, `get_audio_outputs`, `set_audio_input`, `set_audio_output`, `get_encoders` | Query/switch audio devices and video encoders at runtime |
 
 ### Callbacks
@@ -491,6 +492,26 @@ libmello is **synchronous C++ by design** — no async runtimes. Threads are cre
 | Player demux | The player's demux thread | m3llo's own MP4 demux over the read callback for its whole life: the samples in file order, H.264 to Annex B for the viewer, Opus through libopus to 48 kHz stereo PCM for the clip sound. A read that waits asks again every 15 ms; a stop or a seek ends it. |
 | Player video | The viewer's decode and present threads | `ClipFrameSource` in place of the receive timeline (14-VIDEO-PIPELINE.md §8.4). |
 | Player sound | The voice render thread | `ClipAudioStream`: an SPSC ring that the demux thread fills. The played samples minus the output latency are the clock of the video. |
+
+### Facecam (Windows)
+
+| Part | Thread | Work |
+|---|---|---|
+| Camera open and close | The camera source's control thread | Every Media Foundation call that opens or closes the device. `start` and `stop` wait for it with a bound. |
+| Camera frames | A Media Foundation work queue thread | Copies each sample into a pooled NV12 frame and hands it to the feed. |
+| The draw | The capture thread, and the encode thread for a still game picture | `VideoPreprocessor` under `preprocess_mutex_`; the draw itself under the device lock (12-STREAMING.md §3.8). |
+| Face tracker | Its own thread | Twice per second: a small copy of the latest frame through the OS detector, the boxes to `CameraFeed::on_faces`. Its stop has a bound. |
+| Preview | The caller (the core's camera worker) | `mello_camera_preview` renders the square on the CPU from the shared frame. |
+
+### Facecam (macOS)
+
+| Part | Thread | Work |
+|---|---|---|
+| Camera open and close | The caller, and a serial queue of the source | `CMIODeviceStartStream` and `CMIODeviceStopStream` run on the queue; the caller waits for them with a bound. |
+| Camera frames | A thread of CoreMediaIO | The queue callback copies each `CVPixelBuffer` into a pooled NV12 frame and hands it to the feed. It finds its source through a token, and after `stop` returns it finds no callback. |
+| The draw | The encode thread | `MacCameraComposer` (12-STREAMING.md §3.8): the scale to the encode size, the camera square, and the still picture again for a new camera frame. No lock: nothing else touches it. |
+| Face tracker | Its own thread | As on Windows, with the Vision request. |
+| The camera question | A thread of macOS | The answer to `mello_camera_request_permission` comes on it. The callback must not block. |
 
 ### Notification sounds
 

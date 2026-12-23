@@ -1526,6 +1526,115 @@ int mello_get_audio_outputs(MelloContext* ctx, MelloDevice* devices, int max_cou
     }
 }
 
+/* ============================================================================
+ * Camera (Facecam)
+ * ============================================================================ */
+
+int mello_camera_list(MelloContext* ctx, MelloDevice* devices, int max_count) {
+    if (!ctx || !devices || max_count <= 0) return 0;
+    try {
+        const auto list = mello::video::enumerate_cameras();
+        int count = static_cast<int>(list.size());
+        if (count > max_count) count = max_count;
+        for (int i = 0; i < count; ++i) {
+            devices[i].id = dup_str(list[i].id.c_str());
+            devices[i].name = dup_str(list[i].name.c_str());
+            devices[i].is_default = i == 0;
+        }
+        return count;
+    } catch (...) {
+        return 0;
+    }
+}
+
+MelloCameraPermission mello_camera_permission_status(void) {
+    try {
+        switch (mello::video::camera_permission()) {
+            case mello::video::CameraPermission::Granted: return MELLO_CAMERA_PERMISSION_GRANTED;
+            case mello::video::CameraPermission::Denied: return MELLO_CAMERA_PERMISSION_DENIED;
+            default: return MELLO_CAMERA_PERMISSION_NOT_DETERMINED;
+        }
+    } catch (...) {
+        return MELLO_CAMERA_PERMISSION_DENIED;
+    }
+}
+
+void mello_camera_request_permission(MelloCameraPermissionCallback callback, void* user_data) {
+    try {
+        mello::video::request_camera_permission([callback, user_data](bool granted) {
+            if (callback) callback(user_data, granted);
+        });
+    } catch (...) {
+        if (callback) callback(user_data, false);
+    }
+}
+
+MelloResult mello_camera_open(MelloContext* ctx, const char* device_id) {
+    if (!ctx) return MELLO_ERROR_INVALID_PARAM;
+    try {
+        const std::string id = device_id ? device_id : "";
+        return ctx_cast(ctx)->camera()->open(id) ? MELLO_OK : MELLO_ERROR_FAILED;
+    } catch (...) {
+        return MELLO_ERROR_FAILED;
+    }
+}
+
+void mello_camera_close(MelloContext* ctx) {
+    if (!ctx) return;
+    try {
+        ctx_cast(ctx)->camera()->close();
+    } catch (...) {
+    }
+}
+
+MelloCameraState mello_camera_state(MelloContext* ctx) {
+    if (!ctx) return MELLO_CAMERA_CLOSED;
+    switch (ctx_cast(ctx)->camera()->state()) {
+        case mello::video::CameraState::Open: return MELLO_CAMERA_OPEN;
+        case mello::video::CameraState::Failed: return MELLO_CAMERA_FAILED;
+        default: return MELLO_CAMERA_CLOSED;
+    }
+}
+
+void mello_camera_set_follow_head(MelloContext* ctx, bool follow) {
+    if (!ctx) return;
+    try {
+        ctx_cast(ctx)->camera()->set_follow_head(follow);
+    } catch (...) {
+    }
+}
+
+MelloResult mello_stream_set_camera(MelloStreamHost* host, bool enabled, MelloCameraSpot spot,
+                                    MelloCameraSize size) {
+    if (!host || !host->video || !host->ctx) return MELLO_ERROR_INVALID_PARAM;
+    if (spot < MELLO_CAMERA_TOP_RIGHT || spot > MELLO_CAMERA_BOTTOM_RIGHT || size < MELLO_CAMERA_SMALL ||
+        size > MELLO_CAMERA_LARGE) {
+        return MELLO_ERROR_INVALID_PARAM;
+    }
+#if defined(_WIN32) || (defined(__APPLE__) && !defined(MELLO_IOS))
+    try {
+        host->video->set_camera_placement({static_cast<mello::video::CameraSpot>(spot),
+                                           static_cast<mello::video::CameraSize>(size)});
+        host->video->set_camera(enabled ? host->ctx->camera() : nullptr);
+        return MELLO_OK;
+    } catch (...) {
+        return MELLO_ERROR_FAILED;
+    }
+#else
+    (void)enabled;
+    return MELLO_ERROR_FAILED;
+#endif
+}
+
+int mello_camera_preview(MelloContext* ctx, uint32_t side, bool mirror, uint8_t* rgba, uint64_t* serial) {
+    if (!ctx || !rgba || !serial || side == 0 || side > 1024) return 0;
+    try {
+        return ctx_cast(ctx)->camera()->preview(side, mirror, rgba, serial) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
 void mello_free_device_list(MelloDevice* devices, int count) {
     if (!devices) return;
     for (int i = 0; i < count; ++i) {
@@ -1799,6 +1908,9 @@ void mello_stream_stop_host(MelloStreamHost* host) {
             }
         }
 #endif
+        // The camera leaves the stream with it. The camera itself stays as
+        // it is: its owner (the client) opens and closes it.
+        host->video->set_camera(nullptr);
         MELLO_LOG_INFO("stream", "stop_host: video pipeline stop");
         host->video->stop_host();
         if (host->video->abandoned()) {
@@ -2306,6 +2418,8 @@ void mello_stream_get_stats(MelloStreamHost* host, MelloStreamStats* stats) {
         stats->source_width       = ht.source_width;
         stats->source_height      = ht.source_height;
         stats->source_size_changes = ht.source_size_changes;
+        stats->camera_frames      = ht.camera_frames;
+        stats->camera_tick_frames = ht.camera_tick_frames;
         strncpy(stats->capture_history, ht.capture_history.c_str(),
                 sizeof(stats->capture_history) - 1);
         memcpy(stats->present_delay_hist, ht.present_delay_hist.data(),

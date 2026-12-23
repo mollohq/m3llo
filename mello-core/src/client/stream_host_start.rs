@@ -728,6 +728,8 @@ impl super::Client {
         self.stream_host_sfu_sink = Some(Arc::clone(&start.sink));
         self.stream_sfu_connection = Some(conn);
         self.stream_session = Some(session);
+        // Facecam is on: the camera opens and goes into this stream.
+        self.sync_facecam();
 
         let grant = StreamGrant::new(
             resp.sfu_endpoint.clone().unwrap_or_default(),

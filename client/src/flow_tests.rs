@@ -1556,6 +1556,10 @@ fn a_send_waits_for_the_upload_then_goes_as_one_image_message() {
             .state,
         "preparing"
     );
+    // What the first tick of the app sends (the saved camera place of
+    // Facecam) is not part of this flow.
+    h.pump();
+    let _ = h.commands();
 
     h.app().invoke_send_message("with a caption".into());
     h.pump();
@@ -4941,6 +4945,10 @@ fn end_stream_click_updates_ui_before_core_confirms() {
 fn the_control_bar_ends_the_stream_while_you_host() {
     let mut h = Harness::new();
     logged_in_app(&mut h);
+    // A build with no Facecam: no caret beside END STREAM. With Facecam the
+    // caret stays for the camera row (flow_tests/facecam.rs).
+    h.app().global::<crate::FacecamUi>().set_supported(false);
+    h.pump();
     assert!(!h.controls_labelled("STREAM").is_empty());
     let idle_end = h.controls_labelled("END STREAM").len();
 
@@ -10541,6 +10549,7 @@ mod art_worker;
 mod clip_share;
 mod crew_delete;
 mod crew_leave;
+mod facecam;
 mod looking_to_play;
 mod name_limits;
 mod push_prefs;

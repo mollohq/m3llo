@@ -328,13 +328,26 @@ pub(super) fn start_host_blocking(params: NativeStartParams) -> Result<NativeSta
         // `start_failure_reason` knows this text.
         return Err(crate::stream::error::StreamError::NoHardwareEncoder.to_string());
     }
+    // Test only: a fake game (e2e_game.rs) has no window. Its stream plays
+    // the reference clip, as its replay does, so a journey can host a
+    // stream of a game on a machine with no game.
+    #[cfg(all(feature = "e2e-game", not(target_os = "linux")))]
+    let reference = crate::e2e_game::is_fake_pid(params.pid)
+        && crate::e2e_game::set_reference_clip(ctx) == mello_sys::MelloResult_MELLO_OK;
+    #[cfg(all(not(feature = "e2e-game"), not(target_os = "linux")))]
+    let reference = false;
     #[cfg(not(target_os = "linux"))]
     let source = mello_sys::MelloCaptureSource {
-        mode: params.mode,
+        mode: if reference {
+            log::info!("[e2e] the fake game's stream plays the reference clip");
+            mello_sys::MelloCaptureMode_MELLO_CAPTURE_REFERENCE
+        } else {
+            params.mode
+        },
         monitor_index: params.monitor_index,
         hwnd: params.hwnd as *mut std::ffi::c_void,
-        pid: params.pid,
-        allow_hook: params.allow_hook,
+        pid: if reference { 0 } else { params.pid },
+        allow_hook: params.allow_hook && !reference,
         pipewire_fd: -1,
         pipewire_node: 0,
     };
@@ -1081,6 +1094,8 @@ impl super::Client {
         );
         let leave_conn = self.stream_sfu_connection.take();
         self.host_link = None;
+        // The camera closes with the stream, unless a preview shows it.
+        self.sync_facecam();
 
         // The crew the stream is advertised in, not the crew the UI shows
         // now: the host can switch crews while it streams.

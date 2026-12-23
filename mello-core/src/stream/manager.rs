@@ -214,6 +214,19 @@ pub fn capture_state_reason(state: u32) -> &'static str {
     }
 }
 
+/// What the native host draws for a camera wish: the wish, and nothing
+/// while the stream is paused. The viewers see the pause card then, and a
+/// camera that still went out would show the streamer away from the game.
+pub(crate) fn camera_for_host(
+    wish: crate::client::facecam::CameraInStream,
+    paused: bool,
+) -> crate::client::facecam::CameraInStream {
+    crate::client::facecam::CameraInStream {
+        enabled: wish.enabled && !paused,
+        place: wish.place,
+    }
+}
+
 pub struct StreamSession {
     pub session_id: String,
     pub mode: String,
@@ -405,6 +418,14 @@ pub struct StreamManager {
     /// Host-UI event sink for pause transitions. `None` in tools/tests that
     /// have no UI loop; the control-channel broadcast still runs.
     pause_event_tx: Option<std::sync::mpsc::Sender<Event>>,
+    /// Facecam: whether the host draws the camera into the picture, and
+    /// where (client/facecam.rs). The manager owns the native host, so it
+    /// applies each change, and takes the camera out for a pause.
+    camera_rx: tokio::sync::watch::Receiver<crate::client::facecam::CameraInStream>,
+    /// What the native host was told last.
+    camera_applied: Option<crate::client::facecam::CameraInStream>,
+    /// `camera_frames` of the host stats at the last 1 s tick.
+    camera_frames_seen: u64,
     last_manager_sample: ManagerTelemetrySnapshot,
     last_manager_sample_at: Instant,
     drop_delta_until_keyframe: bool,
@@ -516,6 +537,9 @@ impl StreamManager {
             upload_pace: UploadPaceHold::new(),
             pause: PauseController::new(),
             pause_event_tx: None,
+            camera_rx: crate::client::facecam::subscribe_stream_camera(),
+            camera_applied: None,
+            camera_frames_seen: 0,
             last_manager_sample: ManagerTelemetrySnapshot::default(),
             last_manager_sample_at: Instant::now(),
             drop_delta_until_keyframe: false,
@@ -763,6 +787,43 @@ impl StreamManager {
         self.pause.is_paused()
     }
 
+    /// Tells the native host what to draw: the camera wish, and no camera
+    /// while the stream is paused. Only a change reaches the host.
+    fn apply_camera(&mut self) {
+        let wish = *self.camera_rx.borrow_and_update();
+        let next = camera_for_host(wish, self.pause.is_paused());
+        if self.camera_applied == Some(next) {
+            return;
+        }
+        self.camera_applied = Some(next);
+        if self.host.is_null() {
+            return;
+        }
+        log::info!(
+            "Stream camera: {} (spot {}, size {})",
+            if next.enabled {
+                "in the picture"
+            } else {
+                "out"
+            },
+            next.place.spot,
+            next.place.size
+        );
+        let result = unsafe {
+            mello_sys::mello_stream_set_camera(
+                self.host,
+                next.enabled,
+                next.place.spot as mello_sys::MelloCameraSpot,
+                next.place.size as mello_sys::MelloCameraSize,
+            )
+        };
+        if next.enabled && result != mello_sys::MelloResult_MELLO_OK {
+            // A host that cannot draw a camera (macOS, Linux today): the
+            // stream goes on without it.
+            log::warn!("Stream camera: this host cannot draw the camera");
+        }
+    }
+
     /// Let the ladder judge whether the current bitrate can sustain the current
     /// framerate, and retarget the encoder when it cannot.
     ///
@@ -791,6 +852,16 @@ impl StreamManager {
         // never walk it back.
         self.target_exited_seen |= stats.target_exited != 0;
         self.idle_repeats_seen = stats.idle_repeat_frames;
+        // Facecam: the host UI learns that the camera is in the pictures
+        // that go out (a count, once per second while it moves).
+        if stats.camera_frames != self.camera_frames_seen {
+            self.camera_frames_seen = stats.camera_frames;
+            if let Some(tx) = &self.pause_event_tx {
+                let _ = tx.send(Event::StreamCameraFrames {
+                    frames: stats.camera_frames,
+                });
+            }
+        }
 
         if stats.capture_state != self.capture_state_last {
             log::info!(
@@ -1028,6 +1099,8 @@ impl StreamManager {
                 Duration::from_millis(VIEWER_KEYFRAME_REQUEST_COOLDOWN_MS),
             );
         }
+        // No camera picture goes out while the viewers see the pause card.
+        self.apply_camera();
         // Both wire versions: old viewers read v1, new viewers take the
         // reason from v2. Transitions only, so the extra datagram is cheap.
         self.send_pause_state_with_reason(paused, reason).await;
@@ -1191,11 +1264,16 @@ impl StreamManager {
         let mut cursor_tick = tokio::time::interval(Duration::from_millis(CURSOR_POLL_INTERVAL_MS));
         cursor_tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
+        self.apply_camera();
+
         loop {
             tokio::select! {
                 _ = &mut stop => {
                     log::info!("Stream manager received stop signal");
                     break;
+                }
+                Ok(()) = self.camera_rx.changed() => {
+                    self.apply_camera();
                 }
                 Some(pkt) = self.video_rx.recv() => {
                     self.handle_video(pkt).await;
@@ -1921,6 +1999,29 @@ mod tests {
             }
             _ => panic!("expected send for lone delta"),
         }
+    }
+
+    #[test]
+    fn a_paused_stream_gets_no_camera_and_a_resumed_one_gets_it_back() {
+        use crate::client::facecam::{CameraInStream, CameraPlace};
+        let place = CameraPlace { spot: 4, size: 2 };
+        let on = CameraInStream {
+            enabled: true,
+            place,
+        };
+        // Live: the camera at its place.
+        assert_eq!(crate::stream::manager::camera_for_host(on, false), on);
+        // Paused: no camera, and the place is kept for the resume.
+        let paused = crate::stream::manager::camera_for_host(on, true);
+        assert!(!paused.enabled);
+        assert_eq!(paused.place, place);
+        // Facecam off stays off in both states.
+        let off = CameraInStream {
+            enabled: false,
+            place,
+        };
+        assert!(!crate::stream::manager::camera_for_host(off, false).enabled);
+        assert!(!crate::stream::manager::camera_for_host(off, true).enabled);
     }
 
     #[test]

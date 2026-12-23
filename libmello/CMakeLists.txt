@@ -303,6 +303,11 @@ set(MELLO_SOURCES
     src/video/cursor.cpp
     src/video/encoder_factory.cpp
     src/video/decoder_factory.cpp
+    # Facecam: the camera, its place in the picture and head following.
+    src/video/camera_layout.cpp
+    src/video/camera_source.cpp
+    src/video/camera_feed.cpp
+    src/video/face_motion.cpp
 )
 
 # Platform-specific audio sources
@@ -386,6 +391,9 @@ if(WIN32)
         src/video/process_liveness.cpp
         src/video/window_thumbnail.cpp
         src/video/video_preprocessor.cpp
+        src/video/camera_compositor.cpp
+        src/video/camera_mf.cpp
+        src/video/face_detector_win.cpp
         src/video/staging_texture.cpp
         src/video/encoder_nvenc.cpp
         src/video/encoder_amf.cpp
@@ -423,6 +431,12 @@ elseif(APPLE)
         src/video/decoder_videotoolbox.mm
         src/video/process_enum_macos.mm
         src/video/window_thumbnail_macos.mm
+        # Facecam: the camera, the draw into the stream picture, the detector.
+        src/video/camera_avf.mm
+        src/video/camera_cmio.mm
+        src/video/camera_pixels_mac.mm
+        src/video/camera_compose_mac.mm
+        src/video/face_detector_mac.mm
     )
 else()
     list(APPEND MELLO_SOURCES
@@ -546,6 +560,7 @@ if(WIN32)
         ole32
         winmm
         ksuser
+        mf
         mfplat
         mfreadwrite
         mfuuid
@@ -588,6 +603,8 @@ elseif(APPLE)
         "-framework ScreenCaptureKit"
         "-framework AppKit"
         "-framework Accelerate"
+        "-framework Vision"
+        "-framework CoreMediaIO"
     )
 endif()
 

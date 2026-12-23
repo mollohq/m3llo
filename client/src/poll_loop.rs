@@ -389,6 +389,9 @@ impl PollState {
                 );
             }
         }
+        // Facecam: the place of the game, the saved camera, the Settings
+        // view. After the events of this tick, which change all three.
+        crate::facecam::tick(poll_ctx);
     }
 }
 

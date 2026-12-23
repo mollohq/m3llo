@@ -179,6 +179,8 @@ struct Snapshot {
     /// The member list of the active crew, in screen order.
     crew_members: Vec<MemberSnap>,
     stream: StreamSnap,
+    /// Facecam: the camera in the hosted stream (`facecam.rs`).
+    facecam: FacecamSnap,
     /// The zone feed of the active crew (`handlers/zones.rs`).
     feed_zones: ZonesSnap,
     /// The clip that plays in the feed.
@@ -268,6 +270,35 @@ struct StreamSnap {
     frames_presented: i32,
     /// The live stream cards of the active crew, in screen order.
     cards: Vec<StreamCardSnap>,
+}
+
+#[derive(Serialize)]
+struct FacecamSnap {
+    /// This build can put a camera into a stream.
+    supported: bool,
+    /// The game on the source pill; empty with none.
+    game_name: String,
+    /// The Facecam switch.
+    on: bool,
+    /// 0 closed, 1 opening, 2 open, 3 failed.
+    camera_status: i32,
+    /// The camera in use; empty with no camera.
+    device_name: String,
+    cameras: i32,
+    /// 0 to 5 and 0 to 2 (`mello_core::CameraPlace`).
+    spot: i32,
+    size: i32,
+    panel_open: bool,
+    /// A camera picture is on screen in a preview.
+    has_preview: bool,
+    follow_head: bool,
+    /// The pictures of the hosted stream that had the camera in them.
+    frames_in_stream: i32,
+    /// macOS: the camera is not allowed for m3llo, and the Camera row with
+    /// ALLOW shows. Never true with the test camera.
+    need_permission: bool,
+    /// The camera test of the CAMERA section of Settings runs.
+    settings_test: bool,
 }
 
 #[derive(Serialize)]
@@ -1336,6 +1367,10 @@ fn read(app: &MainWindow) -> Snapshot {
             ("you_view", app.get_you_view_open()),
             ("source_picker", app.get_source_picker_open()),
             ("source_menu", app.get_source_menu_open()),
+            (
+                "camera_panel",
+                app.global::<crate::FacecamUi>().get_panel_open(),
+            ),
             ("riot_link", app.get_riot_dialog_open()),
             ("discover", app.get_show_discover()),
             (
@@ -1443,6 +1478,29 @@ fn read(app: &MainWindow) -> Snapshot {
                 String::new()
             },
         }),
+        facecam: {
+            let ui = app.global::<crate::FacecamUi>();
+            FacecamSnap {
+                supported: ui.get_supported(),
+                game_name: if app.get_game_active() {
+                    app.get_game_name().to_string()
+                } else {
+                    String::new()
+                },
+                on: ui.get_on(),
+                camera_status: ui.get_camera_status(),
+                device_name: ui.get_device_name().to_string(),
+                cameras: ui.get_cameras().row_count() as i32,
+                spot: ui.get_spot(),
+                size: ui.get_size(),
+                panel_open: ui.get_panel_open(),
+                has_preview: ui.get_has_preview(),
+                follow_head: ui.get_follow_head(),
+                frames_in_stream: ui.get_frames_in_stream(),
+                need_permission: ui.get_need_permission(),
+                settings_test: ui.get_settings_test(),
+            }
+        },
         stream: StreamSnap {
             hosting: app.get_is_hosting(),
             watching: app.get_is_watching(),

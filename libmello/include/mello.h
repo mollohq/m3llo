@@ -1381,6 +1381,9 @@ typedef struct MelloStreamStats {
     float    av_offset_last_ms;      /* the last measured A/V offset, unfiltered */
     uint64_t av_from_shown;          /* measurements from the last shown frame (else the render time) */
     /* ---- end stage 7 ---- */
+    /* ---- Facecam (host stats). Appended fields: existing offsets unchanged. ---- */
+    uint64_t camera_frames;          /* pictures encoded with the camera in them */
+    uint64_t camera_tick_frames;     /* of those: a still game picture drawn again for a new camera frame */
 } MelloStreamStats;
 
 MELLO_API void mello_stream_get_stats(MelloStreamHost* host, MelloStreamStats* stats);
@@ -1603,6 +1606,108 @@ MELLO_API MelloResult mello_stream_viewer_set_audio_volume(MelloStreamView* view
 MELLO_API MelloResult mello_test_set_reference_audio(MelloContext* ctx, const char* path_utf8);
 
 /* ---- end stage 7 ---- */
+
+/* ============================================================================
+ * Camera (Facecam): the user's camera in the stream picture
+ * ============================================================================ */
+
+/** The cameras of this computer, the first one first. Returns the count
+ *  written. Free the strings with mello_free_device_list. `is_default` is
+ *  true for the first camera. It opens no camera. Any thread; it can take
+ *  some hundred milliseconds. With MELLO_TEST_CAMERA set in the environment
+ *  the list is the test pattern camera alone. */
+MELLO_API int mello_camera_list(MelloContext* ctx, MelloDevice* devices, int max_count);
+
+typedef enum MelloCameraState {
+    MELLO_CAMERA_CLOSED = 0,
+    MELLO_CAMERA_OPEN   = 1, /* the device is open and gives frames */
+    MELLO_CAMERA_FAILED = 2, /* it did not open, or it stopped by itself */
+} MelloCameraState;
+
+/** macOS asks the user once whether an app may use the camera. Windows and
+ *  Linux have no such question here: the answer there is always GRANTED. */
+typedef enum MelloCameraPermission {
+    MELLO_CAMERA_PERMISSION_NOT_DETERMINED = 0, /* the user was not asked yet */
+    MELLO_CAMERA_PERMISSION_GRANTED        = 1,
+    MELLO_CAMERA_PERMISSION_DENIED         = 2, /* said no, or a policy forbids it */
+} MelloCameraPermission;
+typedef void (*MelloCameraPermissionCallback)(void* user_data, bool granted);
+
+/** The answer so far. It shows no question. Any thread. GRANTED also
+ *  while MELLO_TEST_CAMERA is set: the test pattern needs no permission. */
+MELLO_API MelloCameraPermission mello_camera_permission_status(void);
+
+/** Shows the question of macOS when the user was not asked yet, and gives
+ *  the answer to `callback` on a thread of the OS. With an answer already
+ *  there, the callback comes at once and no question shows. This is the only
+ *  call of the library that makes the question show: mello_camera_open
+ *  fails without it when the camera is not allowed. */
+MELLO_API void mello_camera_request_permission(MelloCameraPermissionCallback callback, void* user_data);
+
+/** Opens the camera `device_id` (NULL or empty: the first one). A context
+ *  has one camera: an open one closes first. It waits until the device is
+ *  open, which can take seconds, so never call it on a UI thread.
+ *  MELLO_ERROR_FAILED when the device does not open; the state is
+ *  then MELLO_CAMERA_FAILED until mello_camera_close. */
+MELLO_API MelloResult mello_camera_open(MelloContext* ctx, const char* device_id);
+
+/** Closes the camera. A stream that shows it goes on without it. */
+MELLO_API void mello_camera_close(MelloContext* ctx);
+
+/** Any thread. */
+MELLO_API MelloCameraState mello_camera_state(MelloContext* ctx);
+
+/** Head following: the square shows the part of the camera picture with the
+ *  head in its middle, and glides after it. Off: the middle of the camera
+ *  picture. On by default. The face detector of the OS finds the head, on
+ *  a thread of its own, twice per second; where the OS has none, the square
+ *  shows the middle. The place of a face stays in memory: it is not
+ *  stored, logged or sent. May wait for an open in flight: not on a UI
+ *  thread. */
+MELLO_API void mello_camera_set_follow_head(MelloContext* ctx, bool follow);
+
+/** Where the camera sits in the game picture. */
+typedef enum MelloCameraSpot {
+    MELLO_CAMERA_TOP_RIGHT    = 0,
+    MELLO_CAMERA_TOP_LEFT     = 1,
+    MELLO_CAMERA_MIDDLE_LEFT  = 2,
+    MELLO_CAMERA_MIDDLE_RIGHT = 3,
+    MELLO_CAMERA_BOTTOM_LEFT  = 4,
+    MELLO_CAMERA_BOTTOM_RIGHT = 5,
+} MelloCameraSpot;
+
+typedef enum MelloCameraSize {
+    MELLO_CAMERA_SMALL  = 0,
+    MELLO_CAMERA_MEDIUM = 1,
+    MELLO_CAMERA_LARGE  = 2,
+} MelloCameraSize;
+
+/** Puts the context's camera into the stream of `host` (`enabled`), or
+ *  takes it out. The camera is drawn into each encoded picture, an octagon
+ *  at `spot` and `size`; the viewers get one video, as without it. While
+ *  the camera is closed or has failed, nothing is drawn and the stream
+ *  goes on. Windows and macOS hosts: elsewhere MELLO_ERROR_FAILED. */
+MELLO_API MelloResult mello_stream_set_camera(
+    MelloStreamHost* host,
+    bool             enabled,
+    MelloCameraSpot  spot,
+    MelloCameraSize  size
+);
+
+/** The camera picture for a preview: `side` x `side` RGBA, straight alpha,
+ *  the square a stream shows with its four corners transparent. `mirror`
+ *  flips it left to right, as a person expects of their own picture.
+ *  `*serial` is the frame the caller has; a newer frame is written and
+ *  `*serial` set to it. Returns 1 when `rgba` was written, 0 when there is
+ *  no newer frame or no camera. `rgba` holds side * side * 4 bytes. Any
+ *  thread, while the context lives. */
+MELLO_API int mello_camera_preview(
+    MelloContext* ctx,
+    uint32_t      side,
+    bool          mirror,
+    uint8_t*      rgba,
+    uint64_t*     serial
+);
 
 #ifdef __cplusplus
 }

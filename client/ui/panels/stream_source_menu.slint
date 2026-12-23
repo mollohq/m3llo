@@ -3,6 +3,8 @@ import { CutShape, CutButtonShape } from "../components/cut.slint";
 import { QualityPills } from "../components/quality_pills.slint";
 import { GameIcon } from "../components/game_icon.slint";
 import { CaptureSourceData } from "../types.slint";
+import { SmallToggle } from "../components/small_toggle.slint";
+import { FacecamUi } from "facecam.slint";
 
 // ============================================================
 //  "Stream something else" — the menu behind the STREAM caret.
@@ -110,7 +112,118 @@ component SourceGlyph inherits Rectangle {
     }
 }
 
+/// Facecam: your camera in the stream. A switch, not a source: it rides
+/// on whatever you stream. SET UP opens the camera panel.
+component FacecamRow inherits Rectangle {
+    property <bool> has-camera: FacecamUi.device-name != "";
+
+    height: 56px;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+
+        SourceGlyph {
+            icon: @image-url("../icons/camera.svg");
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            Text {
+                font-family: Theme.font-display;
+                text: @tr("Facecam");
+                font-size: 13px;
+                font-weight: Theme.weight-display;
+                color: root.has-camera ? Theme.text-primary : Theme.text-tertiary;
+                overflow: elide;
+            }
+
+            Text {
+                font-family: Theme.font-body;
+                font-weight: Theme.weight-sentence;
+                text: !root.has-camera ? @tr("No camera found")
+                    : FacecamUi.fault() ? @tr("Camera is not available")
+                    : FacecamUi.device-name;
+                font-size: 11px;
+                color: Theme.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        if root.has-camera: Rectangle {
+            width: setup-label.preferred-width + 28px;
+            height: 32px;
+            horizontal-stretch: 0;
+
+            CutButtonShape {
+                width: parent.width;
+                height: parent.height;
+                n: 8px;
+                fill: setup-ta.has-hover ? Theme.raised-hover : Theme.raised;
+            }
+
+            setup-label := Text {
+                text: @tr("SET UP");
+                font-family: Theme.font-label;
+                font-size: 9.5px;
+                font-weight: Theme.weight-label;
+                letter-spacing: Theme.track-kicker;
+                color: Theme.text-primary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            setup-ta := TouchArea {
+                accessible-role: button;
+                accessible-label: @tr("SET UP");
+                mouse-cursor: pointer;
+                clicked => { FacecamUi.set-up(); }
+            }
+        }
+
+        // The only on and off. The owner sets the state: a camera that
+        // does not turn on must not look on.
+        if root.has-camera: SmallToggle {
+            horizontal-stretch: 0;
+            checked: FacecamUi.on;
+            self-toggle: false;
+            label: @tr("Facecam");
+            toggled(v) => { FacecamUi.toggled(v); }
+        }
+
+        // No camera: the switch is off and dead.
+        if !root.has-camera: Rectangle {
+            width: 40px;
+            height: 20px;
+            horizontal-stretch: 0;
+            border-radius: 10px;
+            background: Theme.surface;
+            border-width: 1px;
+            border-color: Theme.graphic-light;
+            opacity: 0.5;
+
+            Rectangle {
+                x: 2px;
+                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: Theme.text-tertiary;
+            }
+        }
+    }
+}
+
 export component StreamSourceMenu inherits Rectangle {
+    /// You host a stream now: there is no source to pick, and the menu is
+    /// the Facecam row alone.
+    in property <bool> live: false;
     /// The game the sensor found, if any.
     in property <bool> game-active: false;
     in property <string> game-id: "";
@@ -175,7 +288,9 @@ export component StreamSourceMenu inherits Rectangle {
         body := VerticalLayout {
             spacing: 0px;
 
-            Text {
+            if root.live: FacecamRow { }
+
+            if !root.live: Text {
                 text: @tr("STREAM SOMETHING ELSE");
                 font-family: Theme.font-label;
                 font-size: 9.5px;
@@ -189,10 +304,10 @@ export component StreamSourceMenu inherits Rectangle {
                 x: 14px;
             }
 
-            Rectangle { height: 1px; background: Theme.graphic-light; }
+            if !root.live: Rectangle { height: 1px; background: Theme.graphic-light; }
 
             // 1. what you are playing
-            if root.game-active: MenuRow {
+            if !root.live && root.game-active: MenuRow {
                 title: root.game-name;
                 subtitle: @tr("Detected by game sensor");
                 current: root.streaming-game;
@@ -211,7 +326,7 @@ export component StreamSourceMenu inherits Rectangle {
             }
 
             // 2. any other application
-            MenuRow {
+            if !root.live: MenuRow {
                 title: @tr("Pick a window");
                 subtitle: @tr("Any app — browser, editor, emulator");
                 clicked => { root.pick-window(); }
@@ -222,7 +337,7 @@ export component StreamSourceMenu inherits Rectangle {
             }
 
             // 3. everything at once
-            MenuRow {
+            if !root.live: MenuRow {
                 title: @tr("Whole screen");
                 subtitle: root.monitors.length > 0
                     ? root.monitors[0].name + " · " + root.monitors[0].resolution
@@ -237,7 +352,7 @@ export component StreamSourceMenu inherits Rectangle {
             }
 
             // 4. the rarest, and the only one with no engine behind it yet
-            MenuRow {
+            if !root.live: MenuRow {
                 title: @tr("Camera only");
                 subtitle: root.camera-available ? root.camera-name : @tr("Not available yet");
                 enabled: root.camera-available;
@@ -248,10 +363,14 @@ export component StreamSourceMenu inherits Rectangle {
                 }
             }
 
-            Rectangle { height: 1px; background: Theme.graphic-light; }
+            // Not a source: the camera goes into whichever one you pick.
+            if !root.live && FacecamUi.supported: Rectangle { height: 1px; background: Theme.graphic-light; }
+            if !root.live && FacecamUi.supported: FacecamRow { }
+
+            if !root.live: Rectangle { height: 1px; background: Theme.graphic-light; }
 
             // Quality belongs with the choice, not two dialogs away.
-            VerticalLayout {
+            if !root.live: VerticalLayout {
                 padding: 14px;
 
                 QualityPills {
@@ -282,6 +401,77 @@ export component Preview inherits Rectangle {
         monitors: [
             { id: "m0", name: "Display 1", mode: "monitor", resolution: "2560 x 1440" },
         ];
+    }
+}
+
+/// With a camera: the Facecam row under the sources, switched on.
+export component PreviewFacecam inherits Rectangle {
+    width: 700px;
+    height: 520px;
+    background: Theme.bg-app;
+
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 2;
+    }
+
+    StreamSourceMenu {
+        width: parent.width;
+        height: parent.height;
+        game-active: true;
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-color: #DE9B35;
+        monitors: [
+            { id: "m0", name: "Display 1", mode: "monitor", resolution: "2560 x 1440" },
+        ];
+    }
+}
+
+/// A computer with no camera: the row says so and its switch is dead.
+export component PreviewFacecamNoCamera inherits Rectangle {
+    width: 700px;
+    height: 520px;
+    background: Theme.bg-app;
+
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.device-name = "";
+        FacecamUi.on = false;
+    }
+
+    StreamSourceMenu {
+        width: parent.width;
+        height: parent.height;
+        game-active: true;
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-color: #DE9B35;
+        monitors: [
+            { id: "m0", name: "Display 1", mode: "monitor", resolution: "2560 x 1440" },
+        ];
+    }
+}
+
+/// While you are live: the caret opens the Facecam row alone.
+export component PreviewLive inherits Rectangle {
+    width: 700px;
+    height: 200px;
+    background: Theme.bg-app;
+
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 2;
+    }
+
+    StreamSourceMenu {
+        width: parent.width;
+        height: parent.height;
+        live: true;
     }
 }
 

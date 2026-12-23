@@ -427,7 +427,106 @@ ID3D11Texture2D* VideoPreprocessor::composite_cursor(ID3D11Texture2D* source,
     return scratch_.Get();
 }
 
-ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor) {
+PixelRect VideoPreprocessor::camera_rect_for(CameraPlacement placement) const {
+    // The game picture inside the output: the camera stays off the bars.
+    const FitRect picture = fit(in_w_, in_h_, width_, height_);
+    return camera_rect({picture.x, picture.y, picture.width, picture.height}, placement);
+}
+
+bool VideoPreprocessor::save_patch(size_t slot, const PixelRect& rect) {
+    if (!patch_ || patch_w_ != rect.width || patch_h_ != rect.height) {
+        patch_.Reset();
+        D3D11_TEXTURE2D_DESC pd{};
+        pd.Width = rect.width;
+        pd.Height = rect.height;
+        pd.MipLevels = 1;
+        pd.ArraySize = 1;
+        pd.Format = DXGI_FORMAT_NV12;
+        pd.SampleDesc.Count = 1;
+        pd.Usage = D3D11_USAGE_DEFAULT;
+        pd.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device_->CreateTexture2D(&pd, nullptr, &patch_))) {
+            patch_.Reset();
+            return false;
+        }
+        patch_w_ = rect.width;
+        patch_h_ = rect.height;
+    }
+    // Even coordinates and an even size (camera_rect): NV12 allows no other.
+    const D3D11_BOX box = {rect.x, rect.y, 0, rect.x + rect.width, rect.y + rect.height, 1};
+    context_->CopySubresourceRegion(patch_.Get(), 0, 0, 0, 0, nv12_slots_[slot].texture.Get(), 0, &box);
+    patch_rect_ = rect;
+    patch_valid_ = true;
+    return true;
+}
+
+void VideoPreprocessor::restore_patch(size_t slot) {
+    context_->CopySubresourceRegion(nv12_slots_[slot].texture.Get(), 0, patch_rect_.x, patch_rect_.y, 0,
+                                    patch_.Get(), 0, nullptr);
+}
+
+// The slot holds a picture with no camera on it. The part under the camera
+// square is kept first (the patch), then the camera is drawn.
+bool VideoPreprocessor::draw_camera(size_t slot, const CameraOverlay& camera) {
+    patch_valid_ = false;
+    if (!camera.frame || compositor_failed_) return false;
+    if (!compositor_) {
+        compositor_ = std::make_unique<CameraCompositor>();
+        if (!compositor_->initialize(device_.Get(), context_.Get())) {
+            compositor_.reset();
+            compositor_failed_ = true;
+            return false;
+        }
+    }
+    const PixelRect dst = camera_rect_for(camera.placement);
+    if (dst.width == 0) return false;
+    if (!save_patch(slot, dst)) return false;
+    // The camera is drawn on a tile of its own size, a copy of the patch,
+    // and the tile is copied into the picture. A draw straight onto the
+    // picture costs the GPU far more: a render target on the planes of the
+    // whole picture, for a square that is a few percent of it.
+    if (!tile_ || tile_w_ != dst.width || tile_h_ != dst.height) {
+        tile_.Reset();
+        D3D11_TEXTURE2D_DESC td{};
+        patch_->GetDesc(&td);
+        if (FAILED(device_->CreateTexture2D(&td, nullptr, &tile_))) {
+            tile_.Reset();
+            patch_valid_ = false;
+            return false;
+        }
+        tile_w_ = dst.width;
+        tile_h_ = dst.height;
+    }
+    context_->CopyResource(tile_.Get(), patch_.Get());
+    const PixelRect whole{0, 0, dst.width, dst.height};
+    if (!compositor_->draw(tile_.Get(), *camera.frame, camera.crop, whole)) {
+        patch_valid_ = false;  // nothing was drawn: the slot is as it was
+        return false;
+    }
+    context_->CopySubresourceRegion(nv12_slots_[slot].texture.Get(), 0, dst.x, dst.y, 0, tile_.Get(), 0, nullptr);
+    return true;
+}
+
+ConvertResult VideoPreprocessor::recompose(const CameraOverlay* camera) {
+    if (!have_last_slot_) return {nullptr, nv12_write_idx_, false, false};
+    // A picture with a camera on it and no patch cannot be made clean.
+    if (last_slot_has_camera_ && !patch_valid_) return {nullptr, nv12_write_idx_, false, false};
+
+    const size_t slot = nv12_write_idx_;
+    nv12_write_idx_ = (nv12_write_idx_ + 1) % NV12_RING_SLOTS;
+    // The last picture again, then the game picture back under the old
+    // camera: the slot then holds the game picture alone.
+    context_->CopyResource(nv12_slots_[slot].texture.Get(), nv12_slots_[last_slot_].texture.Get());
+    if (last_slot_has_camera_) restore_patch(slot);
+    const bool drawn = camera && draw_camera(slot, *camera);
+    if (!drawn) patch_valid_ = false;
+    last_slot_ = slot;
+    last_slot_has_camera_ = drawn;
+    return {nv12_slots_[slot].texture.Get(), slot, false, drawn};
+}
+
+ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const CursorOverlay* cursor,
+                                         const CameraOverlay* camera) {
     D3D11_TEXTURE2D_DESC src_desc{};
     bgra_source->GetDesc(&src_desc);
 
@@ -491,7 +590,17 @@ ConvertResult VideoPreprocessor::convert(ID3D11Texture2D* bgra_source, const Cur
     }
     frame_count_++;
 
-    return {s.texture.Get(), slot, resized};
+    // The camera goes onto the converted picture. The part of the picture
+    // under it is kept first: a game that stands still gets the next camera
+    // frames drawn onto the game picture (recompose), not onto an older
+    // camera.
+    const bool camera_drawn = camera && draw_camera(slot, *camera);
+    if (!camera_drawn) patch_valid_ = false;
+    last_slot_ = slot;
+    have_last_slot_ = true;
+    last_slot_has_camera_ = camera_drawn;
+
+    return {s.texture.Get(), slot, resized, camera_drawn};
 }
 
 void VideoPreprocessor::verify_nv12_output(ID3D11Texture2D* bgra_source, size_t slot) {
@@ -589,6 +698,16 @@ void VideoPreprocessor::verify_nv12_output(ID3D11Texture2D* bgra_source, size_t 
 }
 
 void VideoPreprocessor::shutdown() {
+    if (compositor_) compositor_->shutdown();
+    compositor_.reset();
+    compositor_failed_ = false;
+    patch_.Reset();
+    patch_valid_ = false;
+    patch_w_ = patch_h_ = 0;
+    tile_.Reset();
+    tile_w_ = tile_h_ = 0;
+    have_last_slot_ = false;
+    last_slot_has_camera_ = false;
     scratch_rtv_.Reset();
     scratch_.Reset();
     cursor_srv_.Reset();

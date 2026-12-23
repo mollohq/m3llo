@@ -48,6 +48,7 @@ pub mod transport;
 pub mod unresolved;
 pub mod voice;
 
+pub use client::facecam::{self, CameraDevice, CameraPlace, CameraStatus};
 pub use client::waveform::{compute_clip_waveform_b64, decode_clip_waveform};
 pub use client::{
     set_native_presenter, video_adapter_luid, Client, FrameLifecycleSlot, FrameSlot,

@@ -9,6 +9,7 @@ mod connection_tests;
 mod crew;
 mod crew_gifts;
 mod diagnostics;
+pub mod facecam;
 #[cfg(test)]
 mod failure_event_tests;
 mod game_clip_play;
@@ -162,6 +163,10 @@ pub struct Client {
     /// The game clip that plays (clip_play.rs). Declared before `voice`: a
     /// drop at shutdown stops it before the libmello context goes.
     clip_playback: Option<crate::clip_play::ClipPlayback>,
+    /// Facecam: the wish and the camera worker (facecam.rs). Declared
+    /// before `voice`: the worker closes the camera and stops before the
+    /// libmello context goes.
+    facecam: facecam::Facecam,
     voice: VoiceManager,
     event_tx: std::sync::mpsc::Sender<Event>,
     frame_slot: FrameSlot,
@@ -396,6 +401,7 @@ impl Client {
         Self {
             nakama: NakamaClient::new(config),
             replay: None,
+            facecam: facecam::Facecam::new(),
             replay_in_voice: false,
             replay_target: None,
             replay_enabled: true,
@@ -1185,6 +1191,13 @@ impl Client {
             Command::StopStream => {
                 self.handle_stop_stream().await;
             }
+            Command::ListCameras => self.handle_list_cameras(),
+            Command::SetFacecam { on } => self.handle_set_facecam(on),
+            Command::SetFacecamPlace { spot, size } => self.handle_set_facecam_place(spot, size),
+            Command::SetCameraDevice { id } => self.handle_set_camera_device(id),
+            Command::SetCameraPreview { open } => self.handle_set_camera_preview(open),
+            Command::SetCameraFollowHead { follow } => self.handle_set_camera_follow_head(follow),
+            Command::RequestCameraPermission => self.handle_request_camera_permission(),
             Command::WatchStream {
                 host_id,
                 session_id,

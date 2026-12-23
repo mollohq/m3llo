@@ -3,6 +3,7 @@ import { OgBadge } from "../components/og_badge.slint";
 import { UserAvatar } from "../components/avatar.slint";
 import { GameArt } from "../components/game_art.slint";
 import { CutShape, CutButtonShape, OctAvatar, OctMask } from "../components/cut.slint";
+import { FacecamUi, CameraMark } from "facecam.slint";
 
 /// Control-bar icon button. `on` = a live toggle, so it wears a white
 /// keyline. `danger` = leave call, a red fill: it commits.
@@ -193,6 +194,10 @@ export component ControlBar inherits Rectangle {
     /// Host pause UX: our capture target is gone and viewers see the pause
     /// card. Shown as a hint next to the END STREAM button.
     in property <bool> stream-host-paused: false;
+    /// Facecam: the camera is open now and its picture goes out. The red
+    /// pip on the camera mark.
+    property <bool> facecam-live: FacecamUi.on && root.is-hosting && !root.stream-host-paused
+        && FacecamUi.camera-status == 2;
     // 0=idle, 1=now-playing, 2=post-game, 3=moment-input, 4=confirmed
     in-out property <int> bar-state: 0;
     callback mic-toggled();
@@ -580,6 +585,41 @@ export component ControlBar inherits Rectangle {
                             color: Theme.text-tertiary;
                         }
                     }
+
+                    // Facecam is on: the pill says what you stream, so the
+                    // mark says that the camera is in it. Not a button.
+                    if FacecamUi.on: Rectangle {
+                        width: 1px;
+                        height: 22px;
+                        background: Theme.graphic-med;
+                    }
+                    if FacecamUi.on: CameraMark {
+                        live: root.facecam-live;
+                        fault: FacecamUi.fault();
+                        ring: Theme.raised;
+                    }
+                }
+            }
+
+            // No game, so no pill: the camera mark gets one of its own.
+            if !game-active && FacecamUi.on: Rectangle {
+                width: 40px;
+                height: 44px;
+
+                CutShape {
+                    width: parent.width;
+                    height: parent.height;
+                    n: 9px;
+                    corner: "tr";
+                    fill: Theme.raised;
+                }
+
+                CameraMark {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    live: root.facecam-live;
+                    fault: FacecamUi.fault();
+                    ring: Theme.raised;
                 }
             }
 
@@ -588,16 +628,24 @@ export component ControlBar inherits Rectangle {
                 spacing: 0px;
                 cross-axis-alignment: center;
                 // END STREAM — red, because ending a stream commits. One
-                // button with both cuts: there is nothing else to pick
-                // while you are live.
+                // button with both cuts where there is nothing else to
+                // pick while you are live. With Facecam the caret stays
+                // beside it, so END STREAM keeps only its own cut.
                 if is-hosting: Rectangle {
                     width: end-label.preferred-width + 40px;
                     height: 40px;
 
-                    CutButtonShape {
+                    if !FacecamUi.supported: CutButtonShape {
                         width: parent.width;
                         height: parent.height;
                         n: Theme.cut;
+                        fill: end-ta.has-hover || preview-end-hover ? Theme.confirm-press : Theme.confirm;
+                    }
+                    if FacecamUi.supported: CutShape {
+                        width: parent.width;
+                        height: parent.height;
+                        n: Theme.cut;
+                        corner: "tl";
                         fill: end-ta.has-hover || preview-end-hover ? Theme.confirm-press : Theme.confirm;
                     }
 
@@ -635,7 +683,11 @@ export component ControlBar inherits Rectangle {
                         height: parent.height;
                         n: Theme.cut;
                         corner: "tl";
-                        fill: stream-ta.has-hover ? Theme.action-press : Theme.action;
+                        // One filled white button per surface: while the
+                        // camera panel is open, its button is the one.
+                        fill: FacecamUi.panel-open
+                            ? (stream-ta.has-hover ? Theme.raised-hover : Theme.raised)
+                            : (stream-ta.has-hover ? Theme.action-press : Theme.action);
                     }
 
                     stream-label := Text {
@@ -644,7 +696,7 @@ export component ControlBar inherits Rectangle {
                         font-size: 10px;
                         font-weight: Theme.weight-label;
                         letter-spacing: Theme.track-label;
-                        color: Theme.on-action;
+                        color: FacecamUi.panel-open ? Theme.text-primary : Theme.on-action;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
@@ -677,7 +729,9 @@ export component ControlBar inherits Rectangle {
                         height: parent.height;
                         n: Theme.cut;
                         corner: "br";
-                        fill: caret-ta.has-hover ? Theme.action-press : Theme.action;
+                        fill: FacecamUi.panel-open
+                            ? (caret-ta.has-hover ? Theme.raised-hover : Theme.raised)
+                            : (caret-ta.has-hover ? Theme.action-press : Theme.action);
                     }
                     // hairline between the button and the caret
                     Rectangle {
@@ -691,12 +745,54 @@ export component ControlBar inherits Rectangle {
                         source: @image-url("../icons/chevron-down.svg");
                         width: 14px;
                         height: 14px;
-                        colorize: Theme.on-action;
+                        colorize: FacecamUi.panel-open ? Theme.text-primary : Theme.on-action;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
 
                     caret-ta := TouchArea {
+                        accessible-role: button;
+                        accessible-label: @tr("Stream options");
+                        mouse-cursor: pointer;
+                        clicked => {
+                            go-live-clicked();
+                        }
+                    }
+                }
+
+                // caret while you are live: it opens the Facecam row alone.
+                // Without it the camera could not be turned off before the
+                // end of the stream. Not red and not white: it commits
+                // nothing, and END STREAM is the button of this surface.
+                if is-hosting && FacecamUi.supported: Rectangle {
+                    width: 30px;
+                    height: 40px;
+
+                    CutShape {
+                        width: parent.width;
+                        height: parent.height;
+                        n: Theme.cut;
+                        corner: "br";
+                        fill: live-caret-ta.has-hover ? Theme.raised-hover : Theme.raised;
+                    }
+                    // hairline between the button and the caret
+                    Rectangle {
+                        x: 0;
+                        width: 1px;
+                        height: parent.height;
+                        background: Theme.surface;
+                    }
+
+                    Image {
+                        source: @image-url("../icons/chevron-down.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-primary;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    live-caret-ta := TouchArea {
                         accessible-role: button;
                         accessible-label: @tr("Stream options");
                         mouse-cursor: pointer;
@@ -1147,6 +1243,154 @@ export component PreviewClipHover inherits Rectangle {
         voice-channel-name: "GENERAL";
         mic-permission-granted: true;
         preview-clip-hover: true;
+        bar-state: 1;
+    }
+}
+
+/// Facecam on, no stream yet: the camera mark on the pill, no pip.
+export component PreviewFacecamOn inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 0;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        game-active: true;
+        game-id: "counter-strike-2";
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-monogram: "CS";
+        game-color: #DE9B35;
+        can-stream: true;
+        bar-state: 1;
+    }
+}
+
+/// The camera panel is open: STREAM gives the white fill to the panel's
+/// button.
+export component PreviewFacecamPanelOpen inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.panel-open = true;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        game-active: true;
+        game-id: "counter-strike-2";
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-monogram: "CS";
+        game-color: #DE9B35;
+        can-stream: true;
+        bar-state: 1;
+    }
+}
+
+/// You stream and the camera is in it: the red pip, and the caret beside
+/// END STREAM.
+export component PreviewHostingFacecam inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 2;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        game-active: true;
+        game-id: "counter-strike-2";
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-monogram: "CS";
+        game-color: #DE9B35;
+        can-stream: true;
+        is-hosting: true;
+        bar-state: 1;
+    }
+}
+
+/// You stream, Facecam is on and the camera failed: the struck-out mark.
+export component PreviewHostingFacecamFault inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 3;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        game-active: true;
+        game-id: "counter-strike-2";
+        game-name: "Counter-Strike 2";
+        game-short-name: "CS2";
+        game-monogram: "CS";
+        game-color: #DE9B35;
+        can-stream: true;
+        is-hosting: true;
+        bar-state: 1;
+    }
+}
+
+/// You stream a window (no game pill) with the camera: the mark has a
+/// pill of its own.
+export component PreviewHostingWindowFacecam inherits Rectangle {
+    width: 900px;
+    height: Theme.control-bar-height;
+    background: #111114;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = true;
+        FacecamUi.camera-status = 2;
+    }
+    ControlBar {
+        width: parent.width;
+        height: parent.height;
+        user-name: "Navigator";
+        user-initials: "N";
+        user-tag: "#001";
+        in-voice: true;
+        voice-channel-name: "GENERAL";
+        mic-permission-granted: true;
+        is-hosting: true;
         bar-state: 1;
     }
 }

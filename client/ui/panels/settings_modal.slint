@@ -8,6 +8,7 @@ import { GameIcon } from "../components/game_icon.slint";
 import { SmallToggle } from "../components/small_toggle.slint";
 import { ZoneButton } from "../components/feed_board.slint";
 import { CursorPicker, CursorCatalog } from "../components/cursor_picker.slint";
+import { FacecamUi, CameraStage, CameraPermissionRow } from "facecam.slint";
 
 // ─── Reusable: Device Dropdown ─────────────────────────────────────────────
 export component DeviceDropdown inherits Rectangle {
@@ -907,6 +908,10 @@ component AudioTab inherits VerticalLayout {
     padding-bottom: 80px;
     spacing: 48px;
 
+    // A stand-in for the game picture of the CAMERA section (previews).
+    in property <image> camera-backdrop;
+    in property <bool> has-camera-backdrop: false;
+
     // Linux only: Cisco's OpenH264 (platform/linux_openh264.rs)
     in property <bool> show-openh264: false;
     in-out property <bool> openh264-enabled: true;
@@ -1491,6 +1496,141 @@ component AudioTab inherits VerticalLayout {
             text: @tr("Playing back your beautiful voice");
             font-size: 11px;
             color: Theme.text-secondary;
+        }
+    }
+
+    // CAMERA: Facecam (12-STREAMING.md, "Facecam"). No on switch here:
+    // Facecam turns on in the STREAM menu only. The picture is live while
+    // Facecam is on, and while the test of this section runs. Start Test is
+    // a press: this tab never turns a camera on by itself.
+    if FacecamUi.supported: VerticalLayout {
+        spacing: 24px;
+
+        SectionHeader { title: @tr("CAMERA"); }
+
+        // macOS: m3llo may not use the camera yet. The row asks for it.
+        if FacecamUi.need-permission: CameraPermissionRow { }
+
+        HorizontalLayout {
+            spacing: 26px;
+
+            VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                spacing: 12px;
+
+                CameraStage {
+                    width: 300px;
+                    backdrop: root.camera-backdrop;
+                    has-backdrop: root.has-camera-backdrop;
+                }
+
+                // The camera test, with the look of the microphone test.
+                if FacecamUi.can-test(): HorizontalLayout {
+                    alignment: start;
+
+                    Rectangle {
+                        // 140px, or wider for a longer translation.
+                        width: max(140px, camera-test-label.preferred-width + 2 * Theme.spacing-md);
+                        height: 40px;
+                        background: transparent;
+
+                        CutButtonShape {
+                            width: parent.width;
+                            height: parent.height;
+                            n: Theme.cut;
+                            fill: Theme.graphic-med;
+                        }
+                        CutButtonShape {
+                            width: parent.width;
+                            height: parent.height;
+                            n: Theme.cut;
+                            inset: Theme.keyline;
+                            fill: FacecamUi.settings-test
+                                ? Theme.action-dim
+                                : (camera-test-hover.has-hover ? Theme.graphic-light : Theme.bg-app);
+                        }
+                        border-width: 1px;
+                        border-color: FacecamUi.settings-test ? Theme.accent : Theme.graphic-light;
+
+                        camera-test-label := Text {
+                            letter-spacing: Theme.track-label;
+                            text: FacecamUi.settings-test ? @tr("Stop Testing") : @tr("Start Test");
+                            font-family: Theme.font-label;
+                            font-size: Theme.font-md;
+                            font-weight: Theme.weight-label;
+                            color: FacecamUi.settings-test ? Theme.accent : Theme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        camera-test-hover := TouchArea {
+                            accessible-role: button;
+                            accessible-label: FacecamUi.settings-test ? @tr("Stop Testing") : @tr("Start Test");
+                            clicked => { FacecamUi.settings-test-toggled(); }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 10px;
+
+                Text {
+                    text: @tr("CAMERA");
+                    font-family: Theme.font-label;
+                    font-size: 12px;
+                    font-weight: Theme.weight-label;
+                    letter-spacing: 2px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: left;
+                }
+
+                if FacecamUi.cameras.length > 0: DeviceDropdown {
+                    label: @tr("CAMERA");
+                    devices: FacecamUi.cameras;
+                    selected-id: FacecamUi.device-id;
+                    selected-name <=> FacecamUi.device-name;
+                    device-selected(id) => { FacecamUi.device-selected(id); }
+                }
+
+                if FacecamUi.cameras.length == 0: Text {
+                    text: @tr("No camera found");
+                    font-family: Theme.font-display;
+                    font-size: 14px;
+                    font-weight: Theme.weight-display;
+                    color: Theme.text-tertiary;
+                    height: 48px;
+                    vertical-alignment: center;
+                }
+
+                HorizontalLayout {
+                    padding-top: 14px;
+                    spacing: 16px;
+                    cross-axis-alignment: center;
+
+                    Text {
+                        text: @tr("Follow my head");
+                        font-family: Theme.font-display;
+                        font-size: 15px;
+                        font-weight: Theme.weight-display;
+                        color: Theme.text-primary;
+                        letter-spacing: 0.3px;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    SmallToggle {
+                        horizontal-stretch: 0;
+                        checked: FacecamUi.follow-head;
+                        self-toggle: false;
+                        label: @tr("Follow my head");
+                        toggled(v) => { FacecamUi.follow-toggled(v); }
+                    }
+                }
+            }
         }
     }
 
@@ -4481,6 +4621,71 @@ export component PreviewProfileCursorWand inherits SettingsPreview { tab: 0; scr
 export component PreviewAudio inherits SettingsPreview { tab: 2; }
 export component PreviewAudioVideo inherits SettingsPreview { tab: 2; scroll: 1400px; }
 export component PreviewAudioSounds inherits SettingsPreview { tab: 2; scroll: 470px; }
+// The CAMERA section, with Facecam on (the picture is live) and with it off.
+export component PreviewAudioCamera inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.on = true;
+        FacecamUi.cameras = [
+            { id: "a", name: "HD Pro Webcam C920", is-default: true },
+            { id: "b", name: "USB Camera", is-default: false },
+        ];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.has-preview = true;
+        FacecamUi.preview = @image-url("../previews/fixtures/facecam-sample.png");
+    }
+}
+export component PreviewAudioCameraOff inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.cameras = [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "HD Pro Webcam C920";
+    }
+}
+// Facecam off and the camera test runs: the picture, and Stop Testing.
+export component PreviewAudioCameraTest inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.cameras = [{ id: "a", name: "HD Pro Webcam C920", is-default: true }];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "HD Pro Webcam C920";
+        FacecamUi.settings-test = true;
+        FacecamUi.has-preview = true;
+        FacecamUi.preview = @image-url("../previews/fixtures/facecam-sample.png");
+    }
+}
+// No camera on the PC.
+export component PreviewAudioCameraNone inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.cameras = [];
+    }
+}
+// macOS: the camera is not allowed yet.
+export component PreviewAudioCameraNoPermission inherits SettingsPreview {
+    tab: 2;
+    scroll: 1950px;
+    init => {
+        FacecamUi.supported = true;
+        FacecamUi.need-permission = true;
+        FacecamUi.cameras = [
+            { id: "a", name: "FaceTime HD Camera", is-default: true },
+            { id: "b", name: "iPhone Camera", is-default: false },
+        ];
+        FacecamUi.device-id = "a";
+        FacecamUi.device-name = "FaceTime HD Camera";
+    }
+}
 export component PreviewGames inherits SettingsPreview { tab: 3; }
 export component PreviewGamesNoPermission inherits SettingsPreview { tab: 3; game-clips-permission: true; }
 export component PreviewAbout inherits SettingsPreview { tab: 4; }

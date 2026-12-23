@@ -807,6 +807,28 @@ pub enum Event {
         #[serde(default)]
         reason: String,
     },
+    /// The cameras of this computer (`Command::ListCameras`).
+    CamerasListed {
+        cameras: Vec<crate::client::facecam::CameraDevice>,
+    },
+    /// The camera device opened, closed or failed (Facecam). A failed
+    /// camera never stops a stream: the stream goes on without it.
+    CameraStatusChanged {
+        status: crate::client::facecam::CameraStatus,
+    },
+    /// macOS: whether m3llo may use the camera. Sent with each camera
+    /// list, when a camera did not open for this reason, and with the
+    /// answer to `Command::RequestCameraPermission`. Always true on the
+    /// other systems.
+    CameraPermissionChanged {
+        allowed: bool,
+    },
+    /// The hosted stream: how many of its encoded pictures had the camera
+    /// in them so far (Facecam). Sent once per second while the count
+    /// moves. It is the proof that the camera goes out, for diagnostics.
+    StreamCameraFrames {
+        frames: u64,
+    },
     /// The locally hosted stream paused or resumed. Drives the host-side
     /// "viewers see paused" hint; viewers learn via the control channel.
     StreamHostPaused {

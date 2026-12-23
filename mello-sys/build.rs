@@ -296,6 +296,8 @@ fn main() {
                 "ole32",
                 "winmm",
                 "ksuser",
+                // MFEnumDeviceSources, MFCreateDeviceSource: the camera.
+                "mf",
                 "mfplat",
                 "mfreadwrite",
                 "mfuuid",
@@ -337,6 +339,10 @@ fn main() {
             println!("cargo:rustc-link-lib=framework=ScreenCaptureKit");
             println!("cargo:rustc-link-lib=framework=AppKit");
             println!("cargo:rustc-link-lib=framework=Accelerate");
+            // Facecam: the face detector of macOS.
+            println!("cargo:rustc-link-lib=framework=Vision");
+            // Facecam: the camera reader of macOS.
+            println!("cargo:rustc-link-lib=framework=CoreMediaIO");
             // System
             println!("cargo:rustc-link-lib=framework=CoreFoundation");
             println!("cargo:rustc-link-lib=framework=Security");

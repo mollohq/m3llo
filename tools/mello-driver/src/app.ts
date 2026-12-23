@@ -176,6 +176,34 @@ export type AppState = {
     /** The live stream cards of the active crew, in screen order. */
     cards: { host_id: string; streamer_name: string; viewer_count: number; width: number; height: number; can_watch: boolean }[];
   };
+  /** Facecam: the camera in the hosted stream (client/src/facecam.rs). */
+  facecam: {
+    /** This build can put a camera into a stream. */
+    supported: boolean;
+    /** The game on the source pill. "" with none. */
+    game_name: string;
+    /** The Facecam switch. Off at each app start. */
+    on: boolean;
+    /** 0 closed, 1 opening, 2 open, 3 failed. */
+    camera_status: number;
+    /** The camera in use. "" with no camera. */
+    device_name: string;
+    cameras: number;
+    /** 0 top right, 1 top left, 2 middle left, 3 middle right, 4 bottom left, 5 bottom right. */
+    spot: number;
+    /** 0 small, 1 medium, 2 large. */
+    size: number;
+    panel_open: boolean;
+    /** A camera picture is on screen in a preview. */
+    has_preview: boolean;
+    follow_head: boolean;
+    /** The pictures of the hosted stream that had the camera in them. */
+    frames_in_stream: number;
+    /** macOS: the camera is not allowed for m3llo; the Camera row with ALLOW shows. */
+    need_permission: boolean;
+    /** The camera test of the CAMERA section of Settings runs. */
+    settings_test: boolean;
+  };
   /** The zone feed of the active crew (client/src/handlers/zones.rs). */
   feed_zones: {
     /** "live", "quests", "card", "own" or "" (collapsed). */

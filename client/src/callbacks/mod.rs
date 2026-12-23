@@ -51,6 +51,7 @@ pub fn wire_all(ctx: &AppContext) {
     sealed::wire(ctx);
     quests::wire(ctx);
     streaming::wire(ctx);
+    crate::facecam::wire(ctx);
     settings::wire(ctx);
     onboarding::wire(ctx);
     game::wire(ctx);

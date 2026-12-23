@@ -491,6 +491,38 @@ pub enum Command {
         igdb_id: u32,
     },
     StopStream,
+    // --- Facecam: the camera in the hosted stream ---
+    /// The cameras of this computer. Answer: `Event::CamerasListed`.
+    ListCameras,
+    /// The Facecam switch. On: the camera is in the stream this client
+    /// hosts, now or when one starts. Never saved: off at each app start.
+    SetFacecam {
+        on: bool,
+    },
+    /// Where the camera sits in the game picture (`CameraPlace`).
+    SetFacecamPlace {
+        spot: u32,
+        size: u32,
+    },
+    /// The camera to use. Empty: the first one.
+    SetCameraDevice {
+        id: String,
+    },
+    /// Head following: the camera square keeps the head in its middle.
+    /// The setting is the client's; the default is on.
+    SetCameraFollowHead {
+        follow: bool,
+    },
+    /// A preview of the camera is on screen, or is gone. While one is
+    /// open the camera is open and `facecam::preview_slot` gets pictures.
+    SetCameraPreview {
+        open: bool,
+    },
+    /// macOS: the user pressed ALLOW on the Camera row. Shows the camera
+    /// question of macOS when the user was not asked yet; after a "no" it
+    /// opens the Camera list of System Settings. Nothing else asks.
+    /// Answer: `Event::CameraPermissionChanged`.
+    RequestCameraPermission,
     WatchStream {
         host_id: String,
         #[serde(default)]
