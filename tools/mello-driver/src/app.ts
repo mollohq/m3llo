@@ -507,11 +507,49 @@ function pidAlive(pid: number): boolean {
 }
 
 /**
- * The process ids whose command line has `--instance <instance>`. macOS and
- * Linux only (`pgrep -f`).
+ * The process ids in `lines` whose command line has `--instance <instance>`
+ * as two arguments. Each line is "<pid><tab><command line>". The value can be
+ * in double quotes, as Windows writes an argument with a space.
+ */
+export function pidsWithInstance(lines: string, instance: string): number[] {
+  const name = instance.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const arg = new RegExp(`(^|\\s)--instance\\s+("${name}"|${name})(\\s|$)`);
+  const pids: number[] = [];
+  for (const line of lines.split(/\r?\n/)) {
+    const tab = line.indexOf("\t");
+    if (tab < 0) continue;
+    const pid = Number(line.slice(0, tab));
+    if (pid > 0 && arg.test(line.slice(tab + 1))) pids.push(pid);
+  }
+  return pids;
+}
+
+/**
+ * Every process with "--instance" in its command line, as "<pid><tab><command
+ * line>" lines, on Windows. Windows has no pgrep: PowerShell asks WMI. The
+ * script goes in -EncodedCommand, so no quote of it reaches the command line
+ * parser, and the PowerShell process itself does not match. Progress
+ * records are off: they would go to the journey output.
+ */
+function windowsInstanceProcesses(): string {
+  const script =
+    "$ProgressPreference = 'SilentlyContinue'; " +
+    "Get-CimInstance Win32_Process -Filter \"CommandLine LIKE '%--instance%'\" | " +
+    'ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }';
+  return execFileSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
+    // stderr is dropped: PowerShell writes its progress records there.
+    { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+  );
+}
+
+/**
+ * The process ids whose command line has `--instance <instance>`: `pgrep -f`
+ * on macOS and Linux, a WMI query on Windows.
  */
 function pidsOfInstance(instance: string): number[] {
-  if (process.platform === "win32") throw new DriverError("the driver cannot find a restarted app on Windows: no pgrep");
+  if (process.platform === "win32") return pidsWithInstance(windowsInstanceProcesses(), instance);
   try {
     const out = execFileSync("pgrep", ["-f", "--", `--instance ${instance}( |$)`], { encoding: "utf8" });
     return out.split("\n").map(Number).filter((n) => n > 0);
@@ -783,7 +821,7 @@ export class App {
    * (client/src/restart.rs). Call this after the click. It waits until the
    * process that the driver started has exited, and until the new process
    * answers on both ports. The new process is not a child of the driver, so
-   * the driver finds it by its `--instance` argument. macOS and Linux only.
+   * the driver finds it by its `--instance` argument (pidsOfInstance).
    */
   async awaitSelfRestart(timeoutMs = 30_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;

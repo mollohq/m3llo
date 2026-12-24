@@ -13,6 +13,7 @@
 import { openInvite } from "./lib/crew.ts";
 import { journey } from "../../tools/mello-driver/src/journey.ts";
 import { inviteWelcome, joinFromWelcome, linkEmailAtStep3, onboardWithNewCrew, profileAtStep2 } from "./lib/onboarding.ts";
+import { waitText } from "./lib/screen.ts";
 
 const NOT_VALID = "This invite code is not valid.";
 
@@ -178,10 +179,14 @@ export const afterLogout = journey({
       await onboardWithNewCrew(hank, hankCrew, hankName, "Public");
       hankUserId = (await hank.state()).user_id;
       await hank.click("Account menu");
+      // The event tail still has the DeviceAuthed of hank's first start, so
+      // the wait below takes only a newer one: the device auth of the logout.
+      const before = (await hank.events()).at(-1)?.seq ?? 0;
       await hank.activate("Log Out"); // a popup item: see App.activate
       await hank.waitFor("step 1", (s) => s.screen === "onboarding" && s.onboarding_step === 1 && !s.logged_in);
+      await hank.waitForEvent("the device auth after the logout", (e) => e.type === "DeviceAuthed" && e.seq > before);
       await hank.settle(["DiscoverCrewsLoaded", "DeviceAuthed"]);
-      expect(await hank.text("GOT AN INVITE?"), "the card shows after a logout");
+      expect(await waitText(hank, "GOT AN INVITE?"), "the card shows after a logout");
       await hank.checkpoint("step1-after-logout");
     });
 

@@ -12,10 +12,12 @@
 // real app does with the e2e-mic feature.
 //
 // FAKE_APP_SCENE (JSON) replaces the "Go" button with a screen:
-// { controls: [{ role, label, x, y, width, height, enabled? }],
+// { controls: [{ role, label, x, y, width, height, enabled?, stale? }],
 //   texts: [{ text, x, y, width, height }] }. As in Slint MCP, a control's
 // `accessibleEnabled` is in the answer only when it is true. The state port's
 // `/disabled` lists the controls with `enabled: false`, as the real app does.
+// A control with `stale: n` fails its first n property reads with "element
+// destroyed", as when the app builds that row again between a query and a read.
 // FAKE_APP_ACTIONS is a file that gets one JSON line per pointer action
 // (click, hover, drag): { tool, label, args }.
 
@@ -70,6 +72,11 @@ function tool(name, args) {
       return text({ elementHandles: handles.map((index) => ({ index, generation: "1" })) });
     }
     case "get_element_properties": {
+      const c = controls[Number(args.elementHandle?.index) - 3];
+      if (c?.stale > 0) {
+        c.stale--;
+        return { isError: true, content: [{ type: "text", text: "Element handle refers to element that was destroyed" }] };
+      }
       const p = element(args.elementHandle?.index);
       return p ? text(p) : { isError: true, content: [{ type: "text", text: "element destroyed" }] };
     }

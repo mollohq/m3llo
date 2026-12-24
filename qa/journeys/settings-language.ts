@@ -88,12 +88,12 @@ const SV: Labels = {
   settings: "Inställningar",
   accountMenu: "Kontomeny",
   lookingToPlay: "Vill lira",
-  newCrew: "Nytt gäng",
+  newCrew: "Nytt crew",
   discover: "Upptäck",
-  crewMenu: "Gängmeny",
-  crewSettings: "Gänginställningar",
+  crewMenu: "Crewmeny",
+  crewSettings: "Crewinställningar",
   members: "MEDLEMMAR",
-  inviteYourCrew: "Bjud in gänget",
+  inviteYourCrew: "Bjud in crewet",
 };
 
 const DE: Labels = {
