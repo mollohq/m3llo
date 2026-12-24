@@ -22,6 +22,7 @@ This directory contains the technical specifications for Mello.
 - `features/LOCALIZATION.md` - UI translations: `@tr()`, the `Tr` global, the catalogs, the lint, the pseudo language, language selection
 - `features/LOOKING-TO-PLAY.md` - Looking to play: a member asks the crew if they are up for a game; the plain message push and the push switches
 - `features/MODERATION.md` - Reports, blocks, crew bans, the word list for open crews, and the operator actions
+- `features/FACECAM.md` - Facecam: a member's camera in the stream that the member hosts, the rules and the UI
 - Additional feature specs under `features/`
 
 ## The game stack: 16, 17, 18, 19, 22

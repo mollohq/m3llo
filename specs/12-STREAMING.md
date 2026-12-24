@@ -682,6 +682,9 @@ viewers get one video, as without it: the SFU, the viewer, the stream card
 and every other client need no change, and no viewer can hide the camera.
 Windows and macOS hosts (the Linux host ignores it).
 
+The feature spec is [features/FACECAM.md](./features/FACECAM.md): what the
+member can do and the rules. This section holds the pipeline.
+
 **Rules for the member.**
 
 | Rule | As built |
