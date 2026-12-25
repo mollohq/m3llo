@@ -238,10 +238,10 @@ func TestAccountDeleteScrubsTheLeftovers(t *testing.T) {
 			}
 			// The code of the user still joins the crew, and names no one.
 			// The code of another member is as it was.
-			if gotCrew, inviter, err := lookupInviteCode(context.Background(), nk, "GONE"+tag); err != nil || gotCrew != crewID || inviter != "" {
+			if gotCrew, inviter, err := lookupInviteCode(context.Background(), noopLogger{}, nk, "GONE"+tag); err != nil || gotCrew != crewID || inviter != "" {
 				t.Fatalf("invite code of the user: crew=%q inviter=%q err=%v", gotCrew, inviter, err)
 			}
-			if _, inviter, err := lookupInviteCode(context.Background(), nk, "ANNS"+tag); err != nil || inviter != "u1" {
+			if _, inviter, err := lookupInviteCode(context.Background(), noopLogger{}, nk, "ANNS"+tag); err != nil || inviter != "u1" {
 				t.Fatalf("invite code of another member: inviter=%q err=%v", inviter, err)
 			}
 			nk.mu.Lock()

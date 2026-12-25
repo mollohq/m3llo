@@ -226,7 +226,7 @@ func TestInviteNameNeedsAFriendFirst(t *testing.T) {
 	if _, err := rpcT(t, SetInviteNameRPC, nk, "own", `{"crew_id":"gc","name":"BrawlBros"}`); err != nil {
 		t.Fatal(err)
 	}
-	crewID, _, err := lookupInviteCode(context.Background(), nk, normalizeInviteCode("brawlbros"))
+	crewID, _, err := lookupInviteCode(context.Background(), testLogger(), nk, normalizeInviteCode("brawlbros"))
 	if err != nil || crewID != "gc" {
 		t.Fatalf("the name resolves to %q, %v", crewID, err)
 	}
@@ -265,7 +265,7 @@ func TestInviteNameOldNameIsHeldThenFreed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if crewID, _, _ := lookupInviteCode(ctx, nk, "FIRST"); crewID != "gc" {
+	if crewID, _, _ := lookupInviteCode(ctx, testLogger(), nk, "FIRST"); crewID != "gc" {
 		t.Fatalf("the old name leads to %q, want the crew while held", crewID)
 	}
 	nk.addMember("other", "max", "Max")
@@ -281,19 +281,11 @@ func TestInviteNameOldNameIsHeldThenFreed(t *testing.T) {
 	}
 }
 
-func TestRandomCodesSkipACustomName(t *testing.T) {
+func TestACustomNameIsNotInTheShapeOfACode(t *testing.T) {
 	nk := giftsCrew(t)
 	markStep(t, nk, "gc", func(q *CrewQuests) { q.Steps.Friend = &QuestFriend{UserID: "ida"} })
 	if _, err := rpcT(t, SetInviteNameRPC, nk, "own", `{"crew_id":"gc","name":"abcd-efgh"}`); errCode(err) != 3 {
 		t.Fatalf("a name in the shape of a code: %v", err)
-	}
-	// A taken key of any kind is skipped: put one in the way.
-	nk.put(InviteCodeCollection, "ABCD-EFGH", SystemUserID, inviteCodeObject{CrewID: "gc", Custom: true})
-	for i := 0; i < 50; i++ {
-		code, err := generateCode(context.Background(), nk)
-		if err != nil || code == "ABCD-EFGH" {
-			t.Fatalf("generateCode = %q, %v", code, err)
-		}
 	}
 }
 

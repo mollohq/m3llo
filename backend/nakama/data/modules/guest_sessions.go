@@ -202,7 +202,7 @@ func GuestVoiceJoinRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 	}
 
 	code := normalizeInviteCode(req.Code)
-	crewID, _, err := lookupInviteCode(ctx, nk, code)
+	crewID, _, err := lookupInviteCode(ctx, logger, nk, code)
 	if err != nil {
 		return "", err
 	}
@@ -467,7 +467,7 @@ func ReportInviteStepRPC(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	if req.Step != inviteStepOpened && req.Step != inviteStepInstall {
 		return "", runtime.NewError("unknown step", 3)
 	}
-	crewID, _, err := lookupInviteCode(ctx, nk, normalizeInviteCode(req.Code))
+	crewID, _, err := lookupInviteCode(ctx, logger, nk, normalizeInviteCode(req.Code))
 	if err != nil {
 		return "", err
 	}
@@ -573,7 +573,7 @@ func GuestCrewFeedRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		return "", runtime.NewError("invalid request", 3)
 	}
 
-	crewID, inviterUserID, err := lookupInviteCode(ctx, nk, normalizeInviteCode(req.Code))
+	crewID, inviterUserID, err := lookupInviteCode(ctx, logger, nk, normalizeInviteCode(req.Code))
 	if err != nil {
 		return "", err
 	}
