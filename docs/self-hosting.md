@@ -28,13 +28,14 @@ Nothing is built in. Without a key or a region, joining a voice channel and star
 Build from source, see [`specs/05-GETTING-STARTED.md`](../specs/05-GETTING-STARTED.md). To point the client at your backend, set `NAKAMA_HOST`, `NAKAMA_PORT`, `NAKAMA_SSL`, `NAKAMA_SERVER_KEY` and `NAKAMA_HTTP_KEY`. The server key must match the one your Nakama uses. See `mello-core/src/config.rs`.
 
 ## Sign-in
-A social sign-in provider turns on only when its client ID is set in the backend environment. The IDs are listed in `backend/.env.example`. Without them, sign-in is email and password.
+A social sign-in provider turns on only when its client ID is set in the backend environment. The IDs are listed in `backend/.env.example`. Without them, sign-in is email and password. The backend takes a Google or Apple sign-in only for the client IDs you set there. If you build the iOS app, add its IDs as `GOOGLE_EXTRA_CLIENT_IDS` and `APPLE_EXTRA_CLIENT_IDS`.
 
 ## Before you expose it
 
 The compose file is a development stack. Change these first:
 
 - The development keys: `NAKAMA_HTTP_KEY` and the socket server key in `backend/nakama/data/local.yml`.
+- The server secret: set `MELLO_SERVER_RPC_SECRET` in `backend/.env` to a long random value. The admin calls need it. The compose file opens those calls to the HTTP key alone (`MELLO_SERVER_RPC_OPEN=1`), and the HTTP key is in every client build. If you run your own copy of the site or the admin tool, give it the same value.
 - The console login in `backend/nakama/data/local.yml`.
 - The S3 credentials `minioadmin` / `minioadmin` in the compose file.
 - The PostgreSQL password `localdev`.

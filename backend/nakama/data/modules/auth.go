@@ -41,16 +41,13 @@ type SteamUser struct {
 }
 
 // ---------------------------------------------------------------------------
-// BeforeAuthenticateCustom — dispatches on provider var to validate tokens
+// BeforeAuthenticateCustom: the provider var says who checks the token. A
+// request with no known provider is refused.
 // ---------------------------------------------------------------------------
 
 func BeforeAuthenticateCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AuthenticateCustomRequest) (*api.AuthenticateCustomRequest, error) {
-	if in.Account.Vars == nil {
-		return in, nil
-	}
-
-	provider := in.Account.Vars["provider"]
-	token := in.Account.Id // token is passed as the custom ID
+	provider := in.GetAccount().GetVars()["provider"]
+	token := in.GetAccount().GetId() // token is passed as the custom ID
 
 	switch provider {
 	case "discord":
@@ -60,7 +57,9 @@ func BeforeAuthenticateCustom(ctx context.Context, logger runtime.Logger, db *sq
 	case "steam":
 		return handleSteamAuth(logger, in, token)
 	default:
-		return in, nil
+		// Only a provider that confirms the token gives the id of an account.
+		logger.Warn("sign-in refused: call=AuthenticateCustom: provider=%.40q is not known", provider)
+		return nil, errSignInRefused
 	}
 }
 
@@ -118,12 +117,8 @@ func handleSteamAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, t
 // ---------------------------------------------------------------------------
 
 func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AccountCustom) (*api.AccountCustom, error) {
-	if in.Vars == nil {
-		return in, nil
-	}
-
-	provider := in.Vars["provider"]
-	token := in.Id
+	provider := in.GetVars()["provider"]
+	token := in.GetId()
 
 	switch provider {
 	case "discord":
@@ -150,6 +145,9 @@ func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		}
 		in.Id = fmt.Sprintf("steam_%s", user.ID)
 		logger.Info("Steam link for user: %s (%s)", user.PersonaName, user.ID)
+	default:
+		logger.Warn("sign-in refused: call=LinkCustom caller=%s: provider=%.40q is not known", builtinCaller(ctx), provider)
+		return nil, errSignInRefused
 	}
 
 	return in, nil
@@ -226,9 +224,9 @@ func validateSteamOpenID(token string) (*SteamUser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse openid params: %w", err)
 	}
-	claimed := values.Get("openid.claimed_id")
-	if values.Get("openid.mode") == "" || claimed == "" || values.Get("openid.sig") == "" {
-		return nil, fmt.Errorf("incomplete openid response")
+	steamID, err := steamIDFromOpenID(values)
+	if err != nil {
+		return nil, err
 	}
 
 	values.Set("openid.mode", "check_authentication")
@@ -241,12 +239,6 @@ func validateSteamOpenID(token string) (*SteamUser, error) {
 	if !strings.Contains(string(body), "is_valid:true") {
 		return nil, fmt.Errorf("steam openid verification rejected")
 	}
-
-	idx := strings.LastIndex(claimed, "/")
-	if idx == -1 || idx+1 >= len(claimed) {
-		return nil, fmt.Errorf("malformed claimed_id: %s", claimed)
-	}
-	steamID := claimed[idx+1:]
 
 	return &SteamUser{ID: steamID, PersonaName: resolveSteamPersona(steamID)}, nil
 }
@@ -315,6 +307,8 @@ func AuthProvidersRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 }
 
 func AfterAuthenticateEmail(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, out *api.Session, in *api.AuthenticateEmailRequest) error {
+	logSignIn(ctx, logger, "email", out)
+
 	userID, ok := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	if !ok {
 		return nil

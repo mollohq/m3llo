@@ -25,11 +25,11 @@ All auth flows terminate at Nakama, which handles token validation and session m
 
 | Provider | Auth Mechanism | Nakama Endpoint |
 |----------|----------------|-----------------|
-| Steam | Steamworks SDK session ticket | `/v2/account/authenticate/steam` (native) |
-| Google | OAuth2 Authorization Code + PKCE | `/v2/account/authenticate/google` (native) |
+| Steam | OpenID 2.0 in the browser (§5.6) | `/v2/account/authenticate/custom` + before-hook |
+| Google | OAuth2 Authorization Code + PKCE | `/v2/account/authenticate/google` (native) + before-hook |
 | Twitch | OAuth2 Authorization Code + PKCE | `/v2/account/authenticate/custom` + before-hook |
 | Discord | OAuth2 implicit flow | `/v2/account/authenticate/custom` + before-hook |
-| Apple | Sign in with Apple (browser) | `/v2/account/authenticate/apple` (native) |
+| Apple | Sign in with Apple (browser) | `/v2/account/authenticate/apple` (native) + before-hook |
 | Email/Password | Direct API call | `/v2/account/authenticate/email` (native) |
 
 ---
@@ -74,10 +74,9 @@ All auth flows terminate at Nakama, which handles token validation and session m
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │                              NAKAMA                                            │
 │                                                                               │
-│   POST /v2/account/authenticate/steam    (Steam — native)                     │
-│   POST /v2/account/authenticate/google   (Google — native)                    │
-│   POST /v2/account/authenticate/custom   (Twitch/Discord — before-hook)       │
-│   POST /v2/account/authenticate/apple    (Apple — native)                     │
+│   POST /v2/account/authenticate/google   (Google: native + before-hook)       │
+│   POST /v2/account/authenticate/custom   (Twitch/Discord/Steam: before-hook)  │
+│   POST /v2/account/authenticate/apple    (Apple: native + before-hook)        │
 │   POST /v2/account/authenticate/email    (Email — native)                     │
 │                                                                               │
 │   Nakama validates tokens with provider APIs                                  │
@@ -361,6 +360,8 @@ A flow waits for the user for up to 120 s. The core command loop must not wait w
 ---
 
 ## 6. Steam Authentication (P0)
+
+> The client does not use the session ticket that this section describes. It signs in with the OpenID flow of §5.6, through the custom sign-in with `provider` = `steam`. The server refuses the native Steam call of Nakama (spec 04 section 7).
 
 ### 6.1 Prerequisites
 
@@ -668,7 +669,7 @@ impl NakamaClient {
 }
 ```
 
-No backend hook needed — Nakama validates Google `id_token` natively.
+Nakama checks that Google signed the `id_token`. The before hooks of `sign_in.go` check that the token is for one of our client ids (spec 04 section 7).
 
 ---
 
@@ -1033,7 +1034,7 @@ impl NakamaClient {
 }
 ```
 
-No backend hook needed — Nakama validates Apple JWTs natively using Apple's public keys.
+Nakama checks that Apple signed the JWT. The before hooks of `sign_in.go` check that it is for one of our client ids (spec 04 section 7).
 
 ---
 
@@ -1269,7 +1270,7 @@ pub enum AuthError {
 
 ## 14. Backend: Custom Auth Hook
 
-The `BeforeAuthenticateCustom` hook dispatches on the `provider` var to validate Twitch and Discord tokens.
+The `BeforeAuthenticateCustom` hook dispatches on the `provider` var to validate Discord and Twitch tokens and the Steam OpenID answer. It refuses a sign-in with no provider or with another one. `BeforeLinkCustom` has the same rule for a link. `sign_in.go` registers them with the other sign-in hooks (spec 04 section 7).
 
 ```go
 // backend/nakama/data/modules/auth.go
@@ -1307,20 +1308,18 @@ type TwitchUser struct {
 // --- BeforeAuthenticateCustom hook ---
 
 func BeforeAuthenticateCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AuthenticateCustomRequest) (*api.AuthenticateCustomRequest, error) {
-    if in.Account.Vars == nil {
-        return in, nil
-    }
-
-    provider := in.Account.Vars["provider"]
-    token := in.Account.Id // token is passed as the custom ID
+    provider := in.GetAccount().GetVars()["provider"]
+    token := in.GetAccount().GetId() // token is passed as the custom ID
 
     switch provider {
     case "discord":
         return handleDiscordAuth(logger, in, token)
     case "twitch":
         return handleTwitchAuth(logger, in, token)
+    case "steam":
+        return handleSteamAuth(logger, in, token)
     default:
-        return in, nil
+        return nil, errSignInRefused
     }
 }
 
@@ -1447,7 +1446,7 @@ Register in `InitModule`:
 ```go
 // backend/nakama/data/modules/main.go (add to InitModule)
 
-if err := initializer.RegisterBeforeAuthenticateCustom(BeforeAuthenticateCustom); err != nil {
+if err := registerSignInHooks(initializer); err != nil { // sign_in.go
     return err
 }
 if err := initializer.RegisterRpc("auth/providers", AuthProvidersRPC); err != nil {
@@ -1497,6 +1496,7 @@ STEAM_APP_ID=your_steam_app_id
 
 # Google
 GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_EXTRA_CLIENT_IDS=your_ios_google_client_id   # More client ids, with commas
 
 # Twitch
 TWITCH_CLIENT_ID=your_twitch_client_id
@@ -1506,6 +1506,7 @@ DISCORD_CLIENT_ID=your_discord_client_id
 
 # Apple
 APPLE_CLIENT_ID=your_apple_client_id       # Services ID
+APPLE_EXTRA_CLIENT_IDS=your_ios_bundle_id  # More client ids, with commas
 APPLE_TEAM_ID=your_apple_team_id
 APPLE_KEY_ID=your_apple_key_id
 
@@ -1530,10 +1531,12 @@ For setup instructions on obtaining these credentials, see [06a-SOCIAL-LOGIN-SET
 | Callback CSRF | A random `state` per flow. The server rejects a missing or wrong `state` and any other path. See §5.3 and §5.4. |
 | Extractor page | Fragment text goes into the page with `textContent`, never `innerHTML` |
 | PKCE | Google uses the S256 challenge. Discord and Twitch use the implicit flow and have no PKCE. |
-| Steam ticket replay | Nakama validates with Steam Web API |
+| Steam answer | Steam confirms the signature. The hook checks that the signature covers `claimed_id` and that each field is there one time |
+| Google token | Google's signature, and `aud` and `azp` are one of our client ids |
 | Discord token scope | `identify` only, no write access |
 | Twitch token scope | `user:read:email` only |
-| Apple token | JWT validated against Apple's public keys |
+| Apple token | Apple's signature, and `aud` is one of our client ids |
+| Unknown custom provider | Refused, for a sign-in and for a link |
 | Self-hosted | Social providers disabled entirely, no client IDs exposed |
 
 ---
