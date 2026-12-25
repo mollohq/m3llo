@@ -205,7 +205,7 @@ func groupCreatorPlan(g *api.Group, userID string) (needsCreator bool, metadata 
 // The group update of Nakama (GroupUpdate) has no version check. An empty
 // name, description, avatar, language and creator stay as they are, and so
 // does a nil metadata. The open flag is always written, and a metadata that
-// is given replaces the whole metadata (verified on Nakama 3.21.0,
+// is given replaces the whole metadata (verified on Nakama 3.43.1,
 // dev_delete_selftest). So the update can undo a change of the open flag or
 // of the metadata that another writer makes at the same time. To keep that
 // time short the group is read again right before the update: when the open

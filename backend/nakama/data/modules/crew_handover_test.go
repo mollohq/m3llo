@@ -22,7 +22,7 @@ const (
 	handOwnr2 = "eeeeeeee-0000-4000-8000-000000000005"
 )
 
-// memCrewEdges is the group_edge table for the rows that Nakama 3.21.0 keeps
+// memCrewEdges is the group_edge table for the rows that Nakama keeps
 // of a deleted superadmin or admin. A row is "crew user", with its state.
 type memCrewEdges struct {
 	// nk says which accounts and groups exist. A test sets it.
@@ -103,7 +103,7 @@ func memEdgesOf(t *testing.T, nk *delNk) *memCrewEdges {
 	return m
 }
 
-// nakamaRemoveAccount is the delete of Nakama 3.21.0 itself, between the two
+// nakamaRemoveAccount is the delete of Nakama itself, between the two
 // hooks:
 //
 //   - a group whose last superadmin is the user is deleted with the account,

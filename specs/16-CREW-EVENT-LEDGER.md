@@ -1108,10 +1108,11 @@ Events stay for good, so these rules say when data leaves. They hold in both sto
 |---|---|---|
 | Not a superadmin, or another superadmin exists | Nothing | Nakama removes the user from the group |
 | The only superadmin, with other members | One member becomes a superadmin, by the rule of section 10.2 | Nakama removes the user. The crew stays, with the new owner |
-| The only member | Nothing. The crew is not deleted | Nakama refuses the leave (`INVALID_ARGUMENT`, 3). The user deletes the crew with `delete_crew` |
+| The only member | Nothing. The crew is not deleted | The hook refuses the leave (`INVALID_ARGUMENT`, 3), because Nakama would delete the group with it. The user deletes the crew with `delete_crew` |
 
 - After a handover the hook drops the crew state of the cache and logs `crew_handover` with the user, the crew and the new owner. `AfterLeaveCrew` then writes `member_left` as for any leave.
 - When the crew cannot be handed over (a member read fails, the promote fails, or the member is no superadmin after it), the hook refuses the leave and logs `crew_handover_failed`. The leave answers `UNAVAILABLE` (14, HTTP 503) with a text that is safe to show: "You did not leave the crew. The crew could not be handed to another member. Try again in a moment." The user is still in the crew and tries again.
+- Two last members can leave at the same moment. The leave of the second then deletes the group in Nakama, and no delete-group hook runs. `AfterLeaveCrew` sees that the group is gone and starts the purge of the crew, as `AfterDeleteCrew` does.
 - When Nakama fails the leave after a handover, the crew has two owners. This is accepted, as for the account delete. Nothing takes the role back. The next leave of the user needs no handover.
 
 ### 10.2 Account deleted
@@ -1125,7 +1126,7 @@ The client calls `DELETE /v2/account` of Nakama. Two hooks run:
 
 The scrub record is `ledger_user_scrub/{user_id}`, system-owned, with no client read. Every write of the record carries its storage version. One scrub of a user runs at a time in a process.
 
-**The crew of an only owner.** Nakama 3.21.0 deletes a group when its last superadmin deletes the account, also when the group has other members. No delete-group hook runs. So `BeforeDeleteAccount` acts before Nakama does (`crew_handover.go`). The same handover runs before the leave of an only owner (section 10.1):
+**The crew of an only owner.** Nakama deletes a group when its last superadmin deletes the account, also when the group has other members. No delete-group hook runs. So `BeforeDeleteAccount` acts before Nakama does (`crew_handover.go`). The same handover runs before the leave of an only owner (section 10.1):
 
 | The user in the crew | Before the delete | After the delete |
 |---|---|---|
@@ -1178,11 +1179,11 @@ What the scrub does to each thing that names the user:
 | Chat images the user posted | Every object under `{crew_id}/{user_id}/` in the media bucket is deleted, for each crew of the record |
 | Invite codes (`invite_codes`) | `inviter_user_id` is removed. The code stays: it is the invite link of the crew, and other people hold it |
 | The group of the crew | `creator_id` becomes the owner the crew has now. `created_by` leaves the metadata. See below |
-| Membership rows (`group_edge`) | Nakama 3.21.0 keeps the rows of a deleted superadmin or admin. The scrub deletes them |
+| Membership rows (`group_edge`) | Nakama keeps the rows of a deleted superadmin or admin. The scrub deletes them |
 
 The membership rows are deleted with SQL. The Nakama runtime has no call for it: a kick lowers the member count a second time. The statement names the crew and the user, and deletes nothing while the account exists. A superadmin row that stays would count in the last-superadmin checks of Nakama. With no database handle in the module the scrub is not done.
 
-The group update of Nakama (`GroupUpdate`) has no version check. Verified on Nakama 3.21.0 (`dev_delete_selftest`): an empty name, description, language, avatar and creator, a nil metadata and a max count of 0 change nothing. The open flag is always written. A metadata that is given replaces the whole metadata. So the scrub reads the group again right before the update. When the open flag, the metadata or the creator changed since the first read, it writes nothing and the next run tries again.
+The group update of Nakama (`GroupUpdate`) has no version check. Verified on Nakama 3.43.1 (`dev_delete_selftest`): an empty name, description, language, avatar and creator, a nil metadata and a max count of 0 change nothing. The open flag is always written. A metadata that is given replaces the whole metadata. So the scrub reads the group again right before the update. When the open flag, the metadata or the creator changed since the first read, it writes nothing and the next run tries again.
 
 The quests record, the crew emoji and the push queues are read by key for each crew of the record. They are not scanned: a member has a `member_joined` event in the ledger of the crew, so the ledger finds the crew.
 
