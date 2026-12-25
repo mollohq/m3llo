@@ -126,7 +126,7 @@ databases:
 ```dockerfile
 # backend/Dockerfile
 
-FROM heroiclabs/nakama:3.21.0
+FROM heroiclabs/nakama:3.22.0
 
 # Copy Nakama configuration
 COPY nakama/data/nakama.yml /nakama/data/nakama.yml
