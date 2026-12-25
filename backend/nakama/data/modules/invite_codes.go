@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
+	mathrand "math/rand"
 	"strings"
-	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -16,37 +16,61 @@ import (
 const (
 	InviteCodeCollection = "invite_codes"
 	InviteCodeLength     = 8
+
+	maxCodeAttempts = 5
 )
 
 // GenerateInviteCode creates a short, human-readable invite code for a crew
-// and stores it in Nakama storage. Returns the code.
+// and stores it in Nakama storage. Returns the code. The write is create-only:
+// a key that exists, a code or a custom name, keeps its crew, and the new code
+// gets another key.
 func GenerateInviteCode(ctx context.Context, nk runtime.NakamaModule, logger runtime.Logger, crewID, inviterUserID string) (string, error) {
-	code, err := generateCode(ctx, nk)
-	if err != nil {
-		return "", err
-	}
+	value, _ := json.Marshal(inviteCodeObject{CrewID: crewID, InviterUserID: inviterUserID, Strong: true})
 
-	valueMap := map[string]string{"crew_id": crewID}
-	if inviterUserID != "" {
-		valueMap["inviter_user_id"] = inviterUserID
+	for attempt := 0; attempt < maxCodeAttempts; attempt++ {
+		code, err := randomInviteCode()
+		if err != nil {
+			return "", err
+		}
+		_, err = nk.StorageWrite(ctx, []*runtime.StorageWrite{
+			{
+				Collection:      InviteCodeCollection,
+				Key:             code,
+				UserID:          SystemUserID,
+				Value:           string(value),
+				Version:         "*",
+				PermissionRead:  2,
+				PermissionWrite: 0,
+			},
+		})
+		if err == nil {
+			return code, nil
+		}
+		if !errors.Is(err, runtime.ErrStorageRejectedVersion) {
+			return "", fmt.Errorf("failed to store invite code: %w", err)
+		}
 	}
-	value, _ := json.Marshal(valueMap)
+	return "", fmt.Errorf("failed to generate unique code after %d attempts", maxCodeAttempts)
+}
 
-	_, err = nk.StorageWrite(ctx, []*runtime.StorageWrite{
-		{
-			Collection:      InviteCodeCollection,
-			Key:             strings.ToUpper(code),
-			UserID:          SystemUserID,
-			Value:           string(value),
-			PermissionRead:  2,
-			PermissionWrite: 0,
-		},
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to store invite code: %w", err)
+// randomInviteCode makes a code in the form XXXX-XXXX from the secure random
+// source of the system. The alphabet has 32 characters, so the low five bits
+// of a byte pick each one with the same chance.
+func randomInviteCode() (string, error) {
+	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no I/O/0/1 to avoid confusion
+
+	var random [InviteCodeLength]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", fmt.Errorf("random source failed: %w", err)
 	}
-
-	return code, nil
+	var b strings.Builder
+	for i, r := range random {
+		if i == 4 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(chars[int(r)%len(chars)])
+	}
+	return b.String(), nil
 }
 
 type JoinByInviteCodeRequest struct {
@@ -65,25 +89,38 @@ func normalizeInviteCode(code string) string {
 }
 
 // lookupInviteCode resolves an invite code to its crew and the member who
-// created it. Returns a NOT_FOUND error for unknown or malformed codes.
-func lookupInviteCode(ctx context.Context, nk runtime.NakamaModule, code string) (crewID, inviterUserID string, err error) {
+// created it. Returns a NOT_FOUND error for unknown or malformed codes, and
+// errInviteTooManyTries over the limit of invite_code_limit.go.
+func lookupInviteCode(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, code string) (crewID, inviterUserID string, err error) {
 	if code == "" {
 		return "", "", runtime.NewError("invite code required", 3)
 	}
 
+	userID, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
+	guess, ok := inviteGuesses.take(userID)
+	if !ok {
+		return "", "", errInviteTooManyTries
+	}
 	objects, readErr := nk.StorageRead(ctx, []*runtime.StorageRead{
 		{Collection: InviteCodeCollection, Key: code, UserID: SystemUserID},
 	})
-	if readErr != nil || len(objects) == 0 {
+	if readErr == nil && len(objects) == 0 {
+		if !guess.shared {
+			return "", "", inviteGuesses.refuseShared(logger)
+		}
+		return "", "", runtime.NewError("invalid invite code", 5)
+	}
+	inviteGuesses.giveBack(guess)
+	if readErr != nil {
 		return "", "", runtime.NewError("invalid invite code", 5)
 	}
 
-	var data struct {
-		CrewID        string `json:"crew_id"`
-		InviterUserID string `json:"inviter_user_id"`
-	}
+	var data inviteCodeObject
 	if jsonErr := json.Unmarshal([]byte(objects[0].GetValue()), &data); jsonErr != nil || data.CrewID == "" {
 		return "", "", runtime.NewError("invalid invite code", 5)
+	}
+	if !data.Strong && !guess.shared {
+		return "", "", inviteGuesses.refuseShared(logger)
 	}
 	return data.CrewID, data.InviterUserID, nil
 }
@@ -194,7 +231,7 @@ func JoinByInviteCodeRPC(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	}
 
 	code := normalizeInviteCode(req.Code)
-	crewID, inviterID, err := lookupInviteCode(ctx, nk, code)
+	crewID, inviterID, err := lookupInviteCode(ctx, logger, nk, code)
 	if err != nil {
 		return "", err
 	}
@@ -352,7 +389,7 @@ func ResolveCrewInviteRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 		return "", runtime.NewError("invalid request", 3)
 	}
 
-	crewID, inviterUserID, err := lookupInviteCode(ctx, nk, normalizeInviteCode(req.Code))
+	crewID, inviterUserID, err := lookupInviteCode(ctx, logger, nk, normalizeInviteCode(req.Code))
 	if err != nil {
 		return "", err
 	}
@@ -402,7 +439,7 @@ func ResolveCrewInviteRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 				AvatarSeed:  name,
 			})
 		}
-		rand.Shuffle(len(previews), func(i, j int) {
+		mathrand.Shuffle(len(previews), func(i, j int) {
 			previews[i], previews[j] = previews[j], previews[i]
 		})
 		if len(previews) > 5 {
@@ -471,35 +508,6 @@ func ResolveCrewInviteRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 	}
 	respJSON, _ := json.Marshal(resp)
 	return string(respJSON), nil
-}
-
-const maxCodeAttempts = 5
-
-func generateCode(ctx context.Context, nk runtime.NakamaModule) (string, error) {
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no I/O/0/1 to avoid confusion
-
-	for attempt := 0; attempt < maxCodeAttempts; attempt++ {
-		var b strings.Builder
-		for i := 0; i < InviteCodeLength; i++ {
-			if i == 4 {
-				b.WriteByte('-')
-			}
-			b.WriteByte(chars[r.Intn(len(chars))])
-		}
-		code := b.String()
-
-		objects, err := nk.StorageRead(ctx, []*runtime.StorageRead{
-			{Collection: InviteCodeCollection, Key: code, UserID: SystemUserID},
-		})
-		if err != nil {
-			return "", fmt.Errorf("storage read failed: %w", err)
-		}
-		if len(objects) == 0 {
-			return code, nil
-		}
-	}
-	return "", fmt.Errorf("failed to generate unique code after %d attempts", maxCodeAttempts)
 }
 
 func buildRecapHighlight(ctx context.Context, nk runtime.NakamaModule, logger runtime.Logger, crewID string) string {

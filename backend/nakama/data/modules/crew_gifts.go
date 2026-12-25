@@ -366,10 +366,13 @@ var inviteNamesNotAllowed = map[string]bool{
 // inviteCodeObject is the value of an invite_codes object. A custom name has
 // Custom set. HeldUntil is set when the crew moved to another name: the old
 // name still leads to the crew until then, and after it any crew can take it.
+// Strong marks a code from the secure random source. Such a code resolves
+// also over the shared limit of invite_code_limit.go.
 type inviteCodeObject struct {
 	CrewID        string `json:"crew_id"`
 	InviterUserID string `json:"inviter_user_id,omitempty"`
 	Custom        bool   `json:"custom,omitempty"`
+	Strong        bool   `json:"strong,omitempty"`
 	HeldUntil     int64  `json:"held_until,omitempty"`
 }
 

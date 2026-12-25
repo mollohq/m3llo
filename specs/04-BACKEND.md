@@ -89,6 +89,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `streaming.go` | `StartStreamRPC`, `StopStreamRPC`, `UploadThumbnailRPC`; `CapturePolicy` and `loadCapturePolicy` for the `capture` block (§4.2) |
 | `search_users.go` | `SearchUsersRPC` — friends first, then other matches by display name |
 | `invite_codes.go` | `GenerateInviteCode`, `JoinByInviteCodeRPC` |
+| `invite_code_limit.go` | The limit on lookups of invite codes that do not exist (features/CREW-INVITES.md section 2.1) |
 | `signaling.go` | `GetIceServersRPC`, TURN credential generation (HMAC-SHA1, time-limited) |
 | `voice_channels.go` | Voice channel CRUD via RPCs |
 | `voice_state.go` | Voice state tracking (in-memory `voiceRooms`), join/leave/speaking RPCs, periodic GC via `StartVoiceRoomGC` (30s, prunes members whose presence is offline) |
@@ -557,7 +558,7 @@ Nakama's key-value storage is used for data that doesn't fit built-in models:
 | Collection | Key | Owner | Value | Used by |
 |-----------|-----|-------|-------|---------|
 | `crew_avatars` | `{crew_id}` | System user (`""`) | `{"data":"<base64 JPEG>"}` | `create_crew`, `get_crew_avatar` |
-| `invite_codes` | `{code}` | System user (`""`) | `{"crew_id":"...","inviter_user_id":"..."}`. The scrub of a deleted account removes `inviter_user_id` | `GenerateInviteCode`, `join_by_invite_code`, the scrub |
+| `invite_codes` | `{code}` | System user (`""`) | `{"crew_id":"...","inviter_user_id":"...","strong":true}`. The write of a new code is create-only. The scrub of a deleted account removes `inviter_user_id` | `GenerateInviteCode`, `join_by_invite_code`, the scrub |
 | `thumbnails` | `{stream_id}/latest` | System user (`""`) | `{"data":"<base64 JPEG>"}` | `stream_thumbnail_upload` |
 | `crew_events` | `{crew_id}` | System user (`""`) | Legacy copy of the ledger events, trimmed to 7 days. The truth until the cutover of phase 1a (spec 16 section 3.8) | Every ledger write (dual write); the readers before the cutover |
 | `crew_clips` | `{crew_id}` | System user (`""`) | Legacy copy of the clip metadata, newest 250. The truth until the cutover of phase 1b | `post_clip`, `clip_upload_complete` (dual write); the readers before the cutover |
@@ -737,7 +738,7 @@ The two variables with `EXTRA` are lists with commas. With no client id for a pr
 
 ## 8. Invite Code System
 
-Invite codes are 8-character alphanumeric strings (format: `XXXX-XXXX`), generated server-side when a crew is created. They're stored in Nakama storage with the system user as owner.
+Invite codes are 8-character alphanumeric strings (format: `XXXX-XXXX`), generated server-side from the secure random source when a crew is created and on each `create_invite_code`. They're stored in Nakama storage with the system user as owner. Lookups of codes that do not exist have a limit (features/CREW-INVITES.md section 2.1).
 
 **Flow:**
 1. Creator creates crew → `create_crew` RPC generates code → returns code to client
@@ -766,6 +767,7 @@ error for a banned user and does not add them.
 | Caller is banned | `PERMISSION_DENIED` | 7 |
 | Crew is full | `RESOURCE_EXHAUSTED` | 8 |
 | The add fails for another reason | `INTERNAL` | 13 |
+| Too many lookups of codes that do not exist (features/CREW-INVITES.md section 2.1) | `FAILED_PRECONDITION` | 9 |
 
 The client maps these codes to its text. Keep them stable.
 

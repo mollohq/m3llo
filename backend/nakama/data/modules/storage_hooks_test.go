@@ -227,7 +227,7 @@ func TestRuntimeReadDoesNotPassTheStorageHook(t *testing.T) {
 		&api.ReadStorageObjectsRequest{ObjectIds: []*api.ReadStorageObjectId{objectID(InviteCodeCollection, key, "")}})
 	wantRefused(t, "client read of the invite code", out, out == nil, err)
 
-	crewID, inviterID, err := lookupInviteCode(ctx, nk, key)
+	crewID, inviterID, err := lookupInviteCode(ctx, noopLogger{}, nk, key)
 	if err != nil {
 		t.Fatalf("server read of the invite code: %v", err)
 	}

@@ -42,7 +42,7 @@ func (f *fakeQuestsNk) StorageWrite(ctx context.Context, writes []*runtime.Stora
 		_, exists := f.storage[k]
 		if w.Version == "*" && exists {
 			f.mu.Unlock()
-			return nil, fmt.Errorf("storage write rejected: %s exists", k)
+			return nil, fmt.Errorf("%w: %s exists", runtime.ErrStorageRejectedVersion, k)
 		}
 		if w.Version != "" && w.Version != "*" && w.Version != strconv.Itoa(f.versions[k]) {
 			f.mu.Unlock()

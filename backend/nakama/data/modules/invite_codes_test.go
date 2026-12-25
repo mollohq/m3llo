@@ -11,37 +11,6 @@ import (
 	"github.com/heroiclabs/nakama-common/runtime"
 )
 
-func TestInviteCodeFormat(t *testing.T) {
-	// generateCode now requires ctx+nk for collision check, so we test
-	// the output format indirectly via the constant and charset constraints.
-	// The code is XXXX-XXXX: 4 chars + hyphen + 4 chars = 9 characters.
-	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	code := "ABCD-2345"
-	if len(code) != 9 {
-		t.Errorf("expected 9 chars, got %d", len(code))
-	}
-	if code[4] != '-' {
-		t.Errorf("expected hyphen at position 4, got %c", code[4])
-	}
-	for i, c := range code {
-		if i == 4 {
-			continue
-		}
-		if !strings.ContainsRune(chars, c) {
-			t.Errorf("character %c at position %d not in allowed charset", c, i)
-		}
-	}
-}
-
-func TestInviteCodeLengthConstant(t *testing.T) {
-	// InviteCodeLength=8 generates 8 alphanumeric chars + 1 hyphen = 9 total.
-	// The loop writes a hyphen at i=4, so total output is InviteCodeLength+1.
-	expected := InviteCodeLength + 1
-	if expected != 9 {
-		t.Errorf("expected 9 total chars (8 alpha + 1 hyphen), got %d", expected)
-	}
-}
-
 func TestBuildRecapHighlightFullData(t *testing.T) {
 	recap := WeeklyRecapData{
 		TotalHangoutMin: 420,
