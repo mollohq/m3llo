@@ -4,7 +4,7 @@ The client and the backend are open source, and the SFU is source available. If 
 
 ## Backend
 
-`backend/docker-compose.yml` starts PostgreSQL 15, Nakama 3.22.0 with the m3llo Go modules, and an S3-compatible store (RustFS) for clips, snapshots, chat media and diagnostics.
+`backend/docker-compose.yml` starts PostgreSQL 15, Nakama 3.43.1 with the m3llo Go modules, and an S3-compatible store (RustFS) for clips, snapshots, chat media and diagnostics.
 
 ```bash
 cd backend && docker compose up -d

@@ -15,7 +15,7 @@ import (
 )
 
 // blockEdges is the user_edge table of Nakama for the block tests:
-// edges[source][destination] = state. It does what Nakama 3.21 does
+// edges[source][destination] = state. It does what Nakama does
 // (server/core_friend.go): a block deletes the edge back unless that edge is
 // a block too, and a delete removes the edge of the caller and the edge back
 // unless that one is a block.

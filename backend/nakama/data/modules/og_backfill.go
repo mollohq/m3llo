@@ -166,7 +166,7 @@ func ogBackfillMembers(ctx context.Context, nk runtime.NakamaModule, logger runt
 			ids = append(ids, id)
 		}
 		if len(ids) > 0 {
-			accounts, err := nk.AccountsGetId(ctx, ids)
+			accounts, err := nk.AccountsGetId(ctx, ids, nil)
 			if err != nil {
 				logger.Warn("og backfill: crew %s accounts read failed: %v", crewID, err)
 				return nil, false

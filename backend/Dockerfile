@@ -1,10 +1,10 @@
-FROM heroiclabs/nakama-pluginbuilder:3.22.0 AS builder
+FROM heroiclabs/nakama-pluginbuilder:3.43.1 AS builder
 
 WORKDIR /backend
 COPY nakama/data/modules/ .
 RUN go mod tidy && go build -buildmode=plugin -trimpath -o ./backend.so .
 
-FROM heroiclabs/nakama:3.22.0
+FROM heroiclabs/nakama:3.43.1
 
 COPY --from=builder /backend/backend.so /nakama/data/modules/
 COPY nakama/data/nakama.yml /nakama/data/nakama.yml

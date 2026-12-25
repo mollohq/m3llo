@@ -118,7 +118,7 @@ func bannedAccounts(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 	if len(ids) == 0 {
 		return banned
 	}
-	accounts, err := nk.AccountsGetId(ctx, ids)
+	accounts, err := nk.AccountsGetId(ctx, ids, nil)
 	if err != nil {
 		logger.Warn("admin_media_reports_list: target accounts: %v", err)
 		return banned

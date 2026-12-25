@@ -158,7 +158,7 @@ func (f *fakeGuestNk) UsersGetId(_ context.Context, ids []string, _ []string) ([
 
 // AccountsGetId gives the known users as accounts. A banned account has a
 // disable time, as Nakama gives it.
-func (f *fakeGuestNk) AccountsGetId(_ context.Context, ids []string) ([]*api.Account, error) {
+func (f *fakeGuestNk) AccountsGetId(_ context.Context, ids, _ []string) ([]*api.Account, error) {
 	var out []*api.Account
 	for _, id := range ids {
 		if u, ok := f.users[id]; ok {

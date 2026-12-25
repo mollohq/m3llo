@@ -120,8 +120,8 @@ func BeforeAuthenticateGoogle(ctx context.Context, logger runtime.Logger, db *sq
 	return in, nil
 }
 
-func BeforeLinkGoogle(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AccountGoogle) (*api.AccountGoogle, error) {
-	if err := checkProviderToken(ctx, logger, "LinkGoogle", in.GetToken(), clientIDsFrom(googleClientIDEnv, googleExtraClientIDsEnv), errGoogleToken); err != nil {
+func BeforeLinkGoogle(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.LinkGoogleRequest) (*api.LinkGoogleRequest, error) {
+	if err := checkProviderToken(ctx, logger, "LinkGoogle", in.GetAccount().GetToken(), clientIDsFrom(googleClientIDEnv, googleExtraClientIDsEnv), errGoogleToken); err != nil {
 		return nil, err
 	}
 	return in, nil
@@ -134,8 +134,8 @@ func BeforeAuthenticateApple(ctx context.Context, logger runtime.Logger, db *sql
 	return in, nil
 }
 
-func BeforeLinkApple(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AccountApple) (*api.AccountApple, error) {
-	if err := checkProviderToken(ctx, logger, "LinkApple", in.GetToken(), clientIDsFrom(appleClientIDEnv, appleExtraClientIDsEnv), errAppleToken); err != nil {
+func BeforeLinkApple(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.LinkAppleRequest) (*api.LinkAppleRequest, error) {
+	if err := checkProviderToken(ctx, logger, "LinkApple", in.GetAccount().GetToken(), clientIDsFrom(appleClientIDEnv, appleExtraClientIDsEnv), errAppleToken); err != nil {
 		return nil, err
 	}
 	return in, nil
@@ -244,9 +244,23 @@ func registerSignInHooks(initializer runtime.Initializer) error {
 		func() error { return initializer.RegisterAfterLinkEmail(afterLink(always[*api.AccountEmail]("email"))) },
 		func() error { return initializer.RegisterAfterLinkCustom(afterLink(customProvider)) },
 		func() error {
-			return initializer.RegisterAfterLinkGoogle(afterLink(always[*api.AccountGoogle]("google")))
+			return initializer.RegisterAfterLinkGoogle(afterLink(always[*api.LinkGoogleRequest]("google")))
 		},
-		func() error { return initializer.RegisterAfterLinkApple(afterLink(always[*api.AccountApple]("apple"))) },
+		func() error {
+			return initializer.RegisterAfterLinkApple(afterLink(always[*api.LinkAppleRequest]("apple")))
+		},
+
+		// The three calls that take the name of the provider as text. Each
+		// provider that m3llo uses has a call of its own, with its check.
+		func() error {
+			return initializer.RegisterBeforeAuthenticate(refuseBuiltinCall[*api.AuthenticateRequest]("Authenticate"))
+		},
+		func() error {
+			return initializer.RegisterBeforeLink(refuseBuiltinCall[*api.AccountProvider]("Link"))
+		},
+		func() error {
+			return initializer.RegisterBeforeUnlink(refuseBuiltinCall[*api.AccountProvider]("Unlink"))
+		},
 
 		// The sign-ins that no client uses. Steam has a custom sign-in.
 		func() error {

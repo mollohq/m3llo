@@ -243,7 +243,7 @@ Every RPC validates its input and returns typed Nakama errors (`UNAUTHENTICATED`
 | `AfterDeleteGroup` | `AfterDeleteCrew` | Starts the purge of the crew (spec 16 section 10.3) |
 | `BeforeDeleteAccount` | `BeforeDeleteAccount` | Hands over a crew whose only owner is the user. Writes the scrub record: the names and the crews of the user, and the crews the user is the only member of. Fails the delete (`UNAVAILABLE`, 14) only when a crew with other members cannot be handed over (spec 16 section 10.2) |
 | `AfterDeleteAccount` | `AfterDeleteAccount` | Starts the scrub of the user (spec 16 section 10.2). The scrub purges a crew the user was the only member of |
-| `BeforeLeaveGroup` | `BeforeLeaveGroup` (`builtin_api_hooks.go`) | Refuses a caller who is no member of the crew (§7). Hands over a crew whose only owner is the caller, when it has other members. Refuses the leave (`UNAVAILABLE`, 14) only when such a crew cannot be handed over (spec 16 section 10.1) |
+| `BeforeLeaveGroup` | `BeforeLeaveGroup` (`builtin_api_hooks.go`) | Refuses a caller who is no member of the crew (§7). Hands over a crew whose only owner is the caller, when it has other members. Refuses the leave when such a crew cannot be handed over (`UNAVAILABLE`, 14), and the leave of the only member (`INVALID_ARGUMENT`, 3) (spec 16 section 10.1) |
 
 **Background jobs of the durable store.** `StartLedgerReconcile` and `StartLedgerDeletionJob` run at start and every 5 minutes on each node.
 
@@ -684,6 +684,7 @@ A client gets crew data and changes a crew through the RPCs (§4). Of the built-
 |---|---|
 | Account: sign-in and link | See "Sign-in and link" below |
 | Account: unlink | Refused. No client removes a sign-in from an account |
+| Account: `Authenticate`, `Link` and `Unlink`, which take the name of the provider as text | Refused. Each provider that m3llo uses has a call of its own |
 | Account: session refresh, read, update, delete | Not changed by these hooks. `BeforeUpdateAccount` holds the name rule (§4.4) |
 | `ListUserGroups` | The crews of the caller only |
 | `ListGroups` | With no name: open crews only. With a name: the crew with that full name, when it is open or the caller is a member of it. The wildcards of the name filter are plain characters |
@@ -691,11 +692,11 @@ A client gets crew data and changes a crew through the RPCs (§4). Of the built-
 | `ListGroupUsers` | For the owner, an admin or a member of the crew. The answer has no provider ids |
 | `GetUsers` | By user id. A lookup by username or by a provider id is refused. The answer has no provider ids (Apple, Google, Steam, Facebook, Game Center) |
 | `ListChannelMessages` | The chat of a crew. Nakama checks that the caller is a member of the crew |
-| `LeaveGroup` | For the owner, an admin or a member of the crew. Another caller is refused, with the same answer for a crew that does not exist. The only owner of a crew with other members hands the crew over first: an admin before a member, and among equals the one who joined first (spec 16 section 10.1). The leave is refused with `UNAVAILABLE` (14) when the crew cannot be handed over. Nakama refuses the leave of the only member of a crew (`INVALID_ARGUMENT`, 3). `AfterLeaveCrew` runs after a leave |
+| `LeaveGroup` | For the owner, an admin or a member of the crew. Another caller is refused, with the same answer for a crew that does not exist. The only owner of a crew with other members hands the crew over first: an admin before a member, and among equals the one who joined first (spec 16 section 10.1). The leave is refused with `UNAVAILABLE` (14) when the crew cannot be handed over. The leave of the only member of a crew is refused (`INVALID_ARGUMENT`, 3): Nakama would delete the crew. `AfterLeaveCrew` runs after a leave |
 | `CreateGroup` | An open group with a listed word in its name or its description is refused with `PUBLIC_CREW_WORD` (3) (features/MODERATION.md section 5). The after hooks of `crews.go` run |
 | `KickGroupUsers`, `DeleteGroup` | Not changed. The role rules of Nakama hold, and the after hooks of `crews.go` and `ledger_purge.go` run |
 | Storage | See §6 |
-| Every other call: `UpdateGroup`, `AddGroupUsers`, `BanGroupUsers`, `PromoteGroupUsers`, `DemoteGroupUsers`, friends, stored notifications, leaderboards, tournaments, matches, purchases and subscriptions | Refused |
+| Every other call: `UpdateGroup`, `AddGroupUsers`, `BanGroupUsers`, `PromoteGroupUsers`, `DemoteGroupUsers`, friends, stored notifications, leaderboards, tournaments, matches, parties, matchmaker, purchases and subscriptions | Refused |
 
 | Socket message | Rule |
 |---|---|

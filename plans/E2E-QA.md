@@ -256,12 +256,12 @@ Covered:
 
 ### 8.4 Google (answered in Phase 0)
 
-Nakama 3.22.0 (`social/social.go`, `CheckGoogleToken`) behaves as follows:
+Nakama 3.43.1 (`social/social.go`, `CheckGoogleToken`) behaves as follows:
 
 - It fetches keys from `https://www.googleapis.com/oauth2/v1/certs` with a plain Go `http.Client`.
   The response is a map from key ID to a PEM X.509 certificate.
 - It checks the RS256 signature and the issuer `accounts.google.com`.
-- It requires `sub`, `azp` and `aud`. It does not compare `aud` with a client ID. The before hook of our module does
+- It requires `sub`, `aud` and an expiry time. It does not compare `aud` with a client ID (it can, with `google_auth.client_ids`). The before hook of our module does
   (spec 04 section 7), so Nakama needs `GOOGLE_CLIENT_ID` with the value of the client build.
 
 The fake serves a self-signed certificate at that path and signs its own `id_token`.

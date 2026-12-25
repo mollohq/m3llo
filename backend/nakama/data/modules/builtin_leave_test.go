@@ -37,24 +37,33 @@ func newLeaveNk(members ...leaveMember) *delNk {
 // superadmin of a group.
 var errNakamaLastSuperadmin = runtime.NewError("Cannot leave group when you are the last superadmin.", 3)
 
-// nakamaLeaveGroup is the leave of Nakama 3.21.0 itself, after the before
+// nakamaLeaveGroup is the leave of Nakama 3.43.1 itself, after the before
 // hook: a user with no row gets no error and nothing changes, the last
-// superadmin is refused, and any other row is removed.
+// superadmin is refused when the group has other members, and the only member
+// takes the group along: Nakama deletes it, and runs the after hook of the
+// leave, not the one of the delete. Any other row is removed.
 func nakamaLeaveGroup(nk *delNk, crewID, userID string) error {
-	state, otherOwners := -1, 0
+	state, otherOwners, others := -1, 0, 0
 	for _, m := range nk.members[crewID] {
-		switch {
+		switch s := m.GetState().GetValue(); {
 		case m.GetUser().GetId() == userID:
-			state = int(m.GetState().GetValue())
-		case m.GetState().GetValue() == groupStateSuperadmin:
+			state = int(s)
+		case s == groupStateSuperadmin:
 			otherOwners++
+		case s < groupStateJoinRequest:
+			others++
 		}
 	}
 	if state < 0 {
 		return nil
 	}
 	if state == groupStateSuperadmin && otherOwners == 0 {
-		return errNakamaLastSuperadmin
+		if others > 0 {
+			return errNakamaLastSuperadmin
+		}
+		delete(nk.groups, crewID)
+		delete(nk.members, crewID)
+		return nil
 	}
 	kept := nk.members[crewID][:0:0]
 	for _, m := range nk.members[crewID] {
@@ -286,7 +295,7 @@ func TestBuiltinLeaveOfTheOnlyOwnerHandsTheCrewToTheFirstMember(t *testing.T) {
 	}
 }
 
-func TestBuiltinLeaveOfTheOnlyMemberPassesWithNoPromote(t *testing.T) {
+func TestBuiltinLeaveOfTheOnlyMemberIsRefused(t *testing.T) {
 	const asks, banned = "eeeeeeee-0000-4000-8000-00000000000b", "eeeeeeee-0000-4000-8000-00000000000c"
 	cases := map[string][]leaveMember{
 		"the owner alone":                       {{handOwner, 0}},
@@ -298,11 +307,10 @@ func TestBuiltinLeaveOfTheOnlyMemberPassesWithNoPromote(t *testing.T) {
 			cached := seedCrewStateCache(t, handCrew)
 			var lines []string
 			hookErr, nakamaErr := builtinLeave(t, nk, leaveRecorder{lines: &lines}, handCrew, handOwner)
-			if hookErr != nil {
-				t.Fatalf("leave of the only member: the hook refused it (%v), want the request passed on", hookErr)
-			}
-			if nakamaErr != errNakamaLastSuperadmin {
-				t.Errorf("leave of the only member: Nakama answers %v, want its refusal of the last superadmin", nakamaErr)
+			// The client knows this refusal by its code and its text
+			// (mello-core, leave_crew_tests.rs).
+			if errCode(hookErr) != 3 || !strings.Contains(hookErr.Error(), "last superadmin") || nakamaErr != nil {
+				t.Fatalf("leave of the only member: hook %v, Nakama %v, want the refusal of the last superadmin from the hook", hookErr, nakamaErr)
 			}
 			if len(nk.promotes) != 0 {
 				t.Errorf("promotes = %v, want none", nk.promotes)
@@ -442,5 +450,38 @@ func TestBuiltinLeaveAgainAfterAHandoverMakesNoSecondHandover(t *testing.T) {
 	}
 	if memberState(nk, handCrew, handMem1) != groupStateMember {
 		t.Errorf("the member has state %d, want member", memberState(nk, handCrew, handMem1))
+	}
+}
+
+// Two members leave at the same moment: the before hook of the second still
+// sees the first. Nakama then deletes the crew with the last leave, and runs
+// no after hook of a delete. The data of the crew must go all the same.
+func TestLeaveThatTookTheCrewAlongPurgesTheCrew(t *testing.T) {
+	useScrubInline(t)
+	currentMemChat(t)
+	nk := newLeaveNk(leaveMember{handOwner, 0})
+	if err := nakamaLeaveGroup(nk, handCrew, handOwner); err != nil {
+		t.Fatal(err)
+	}
+	if err := AfterLeaveCrew(ctxWithUser(handOwner), testLogger(), nil, nk, &api.LeaveGroupRequest{GroupId: handCrew}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := readCrewPurgeRecord(context.Background(), nk, handCrew); err != nil || rec == nil {
+		t.Fatalf("purge record = %+v err=%v, want one", rec, err)
+	}
+}
+
+func TestLeaveOfACrewThatStaysPurgesNothing(t *testing.T) {
+	useScrubInline(t)
+	currentMemChat(t)
+	nk := newLeaveNk(leaveMember{handOwner, 0}, leaveMember{handMem1, 2})
+	if err := nakamaLeaveGroup(nk, handCrew, handMem1); err != nil {
+		t.Fatal(err)
+	}
+	if err := AfterLeaveCrew(ctxWithUser(handMem1), testLogger(), nil, nk, &api.LeaveGroupRequest{GroupId: handCrew}); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := readCrewPurgeRecord(context.Background(), nk, handCrew); rec != nil {
+		t.Fatalf("a purge record of a crew that stays: %+v", rec)
 	}
 }

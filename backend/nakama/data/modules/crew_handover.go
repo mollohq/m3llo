@@ -224,7 +224,7 @@ func repairOwnerlessCrew(ctx context.Context, nk runtime.NakamaModule, logger ru
 
 // The membership rows of a deleted account.
 //
-// Nakama 3.21.0 keeps both group_edge rows of a deleted account that was a
+// Nakama keeps both group_edge rows of a deleted account that was a
 // superadmin or an admin of a group that stays: its delete removes only rows
 // with a state above 1 (member, join request), and lowers the member count
 // in every case. The rows that stay name the deleted user. A superadmin row
