@@ -670,6 +670,16 @@ func AfterLeaveCrew(ctx context.Context, logger runtime.Logger, db *sql.DB, nk r
 	crewID := in.GetGroupId()
 	logger.Info("User %s left crew %s", userID, crewID)
 
+	// Two last members can leave at the same moment. The leave of the second
+	// then deletes the crew in Nakama, with no after hook of a delete.
+	if groups, err := nk.GroupsGetId(ctx, []string{crewID}); err == nil && len(groups) == 0 {
+		logger.Info("Crew %s is gone with its last member %s", crewID, userID)
+		cleanupVoiceOnCrewExit(ctx, logger, nk, userID, crewID)
+		endStreamOnCrewExit(ctx, logger, nk, userID, crewID)
+		dropCrewSubscription(userID, crewID)
+		return AfterDeleteCrew(ctx, logger, db, nk, &api.DeleteGroupRequest{GroupId: crewID})
+	}
+
 	// Remove the departing user from voice if they were in this crew's voice.
 	cleanupVoiceOnCrewExit(ctx, logger, nk, userID, crewID)
 	// A stream that the departing user hosts in this crew ends.

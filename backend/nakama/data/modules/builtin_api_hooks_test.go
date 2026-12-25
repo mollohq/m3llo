@@ -589,13 +589,14 @@ func TestBuiltinHooksAreRegistered(t *testing.T) {
 	guarded := []string{"JoinGroup", "LeaveGroup", "ListGroupUsers", "ListUserGroups", "ListGroups", "GetUsers", "ListChannelMessages"}
 	refused := []string{
 		"UpdateGroup", "AddGroupUsers", "BanGroupUsers", "PromoteGroupUsers", "DemoteGroupUsers",
-		"AddFriends", "BlockFriends", "DeleteFriends", "ImportFacebookFriends", "ImportSteamFriends", "ListFriends",
+		"AddFriends", "BlockFriends", "DeleteFriends", "ImportFacebookFriends", "ImportSteamFriends", "ListFriends", "ListFriendsOfFriends",
 		"ListNotifications", "DeleteNotifications",
 		"ListLeaderboardRecords", "ListLeaderboardRecordsAroundOwner", "WriteLeaderboardRecord", "DeleteLeaderboardRecord",
 		"ListTournaments", "ListTournamentRecords", "ListTournamentRecordsAroundOwner", "WriteTournamentRecord", "DeleteTournamentRecord", "JoinTournament",
-		"ListMatches", "ListSubscriptions", "GetSubscription",
+		"ListMatches", "ListParties", "ListSubscriptions", "GetSubscription",
 		"ValidatePurchaseApple", "ValidatePurchaseGoogle", "ValidatePurchaseHuawei", "ValidatePurchaseFacebookInstant",
 		"ValidateSubscriptionApple", "ValidateSubscriptionGoogle",
+		"ValidatePurchase", "ValidatePurchaseSamsung", "ValidateSubscription",
 	}
 	for _, call := range []string{"GetUsers", "ListGroupUsers"} {
 		if !strings.Contains(string(src), "initializer.RegisterAfter"+call+"(") {

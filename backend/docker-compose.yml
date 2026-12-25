@@ -19,7 +19,7 @@ services:
       retries: 5
 
   nakama-build:
-    image: heroiclabs/nakama-pluginbuilder:3.22.0
+    image: heroiclabs/nakama-pluginbuilder:3.43.1
     platform: linux/amd64
     container_name: mello-nakama-build
     volumes:
@@ -78,7 +78,7 @@ services:
         echo "Buckets mello-clips, mello-snapshots, mello-diagnostics and mello-media ready"
 
   nakama:
-    image: heroiclabs/nakama:3.22.0
+    image: heroiclabs/nakama:3.43.1
     platform: linux/amd64
     container_name: mello-nakama
     depends_on:

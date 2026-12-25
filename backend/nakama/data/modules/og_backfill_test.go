@@ -65,7 +65,7 @@ func (f *backfillNk) GroupsList(_ context.Context, _, _ string, _ *int, _ *bool,
 	return out, next, nil
 }
 
-func (f *backfillNk) AccountsGetId(_ context.Context, ids []string) ([]*api.Account, error) {
+func (f *backfillNk) AccountsGetId(_ context.Context, ids, _ []string) ([]*api.Account, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []*api.Account

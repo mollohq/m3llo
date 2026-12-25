@@ -34,6 +34,8 @@ var (
 	errBuiltinNotAMember  = runtime.NewError("not a crew member", 7)
 	errBuiltinInviteOnly  = runtime.NewError("this crew takes members by invite code", 7)
 	errBuiltinInternal    = runtime.NewError("internal error", 13)
+	// The client knows this refusal by its code and its text.
+	errLeaveOnlyMember = runtime.NewError("Cannot leave group when you are the last superadmin.", 3)
 )
 
 // errLeaveHandover is what the client gets when the before hook refuses the
@@ -180,6 +182,10 @@ func BeforeLeaveGroup(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		InvalidateCrewState(crewID)
 		logger.Error("crew_handover_failed user=%s crew=%s: %v. The leave is refused", callerID, crewID, err)
 		return nil, errLeaveHandover
+	case handoverSoleMember:
+		// Nakama would delete the crew. The only member deletes a crew with
+		// delete_crew, which also removes its data.
+		return nil, errLeaveOnlyMember
 	}
 	return in, nil
 }
@@ -469,6 +475,9 @@ func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 			return initializer.RegisterBeforeListFriends(refuseBuiltinCall[*api.ListFriendsRequest]("ListFriends"))
 		},
 		func() error {
+			return initializer.RegisterBeforeListFriendsOfFriends(refuseBuiltinCall[*api.ListFriendsOfFriendsRequest]("ListFriendsOfFriends"))
+		},
+		func() error {
 			return initializer.RegisterBeforeListNotifications(refuseBuiltinCall[*api.ListNotificationsRequest]("ListNotifications"))
 		},
 		func() error {
@@ -510,6 +519,16 @@ func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 			return initializer.RegisterBeforeListMatches(refuseBuiltinCall[*api.ListMatchesRequest]("ListMatches"))
 		},
 		func() error {
+			return initializer.RegisterBeforeListParties(refuseBuiltinCall[*api.ListPartiesRequest]("ListParties"))
+		},
+		func() error {
+			// This call has no request, so its hook has another shape.
+			return initializer.RegisterBeforeGetMatchmakerStats(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule) error {
+				_, err := refuseBuiltinCall[any]("GetMatchmakerStats")(ctx, logger, db, nk, nil)
+				return err
+			})
+		},
+		func() error {
 			return initializer.RegisterBeforeListSubscriptions(refuseBuiltinCall[*api.ListSubscriptionsRequest]("ListSubscriptions"))
 		},
 		func() error {
@@ -533,6 +552,15 @@ func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 		func() error {
 			return initializer.RegisterBeforeValidateSubscriptionGoogle(refuseBuiltinCall[*api.ValidateSubscriptionGoogleRequest]("ValidateSubscriptionGoogle"))
 		},
+		func() error {
+			return initializer.RegisterBeforeValidatePurchase(refuseBuiltinCall[*api.ValidateIAPPurchaseRequest]("ValidatePurchase"))
+		},
+		func() error {
+			return initializer.RegisterBeforeValidatePurchaseSamsung(refuseBuiltinCall[*api.ValidatePurchaseSamsungRequest]("ValidatePurchaseSamsung"))
+		},
+		func() error {
+			return initializer.RegisterBeforeValidateSubscription(refuseBuiltinCall[*api.ValidateIAPSubscriptionRequest]("ValidateSubscription"))
+		},
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -548,7 +576,7 @@ func registerBuiltinAPIHooks(initializer runtime.Initializer) error {
 		"StatusUnfollow", "StatusUpdate",
 		"MatchCreate", "MatchJoin", "MatchLeave", "MatchmakerAdd", "MatchmakerRemove",
 		"PartyCreate", "PartyJoin", "PartyLeave", "PartyPromote", "PartyAccept", "PartyRemove", "PartyClose",
-		"PartyJoinRequestList", "PartyMatchmakerAdd", "PartyMatchmakerRemove",
+		"PartyUpdate", "PartyJoinRequestList", "PartyMatchmakerAdd", "PartyMatchmakerRemove",
 	} {
 		if err := initializer.RegisterBeforeRt(message, refuseBuiltinRt(message)); err != nil {
 			return err

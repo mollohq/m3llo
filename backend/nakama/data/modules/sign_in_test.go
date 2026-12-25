@@ -118,7 +118,7 @@ func TestGoogleAndAppleHooksReadTheClientIDs(t *testing.T) {
 			return out != nil, err
 		},
 		"google link": func(tok string) (bool, error) {
-			out, err := BeforeLinkGoogle(ctxWithUser("user_1"), noopLogger{}, nil, nil, &api.AccountGoogle{Token: tok})
+			out, err := BeforeLinkGoogle(ctxWithUser("user_1"), noopLogger{}, nil, nil, &api.LinkGoogleRequest{Account: &api.AccountGoogle{Token: tok}})
 			return out != nil, err
 		},
 		"apple sign-in": func(tok string) (bool, error) {
@@ -126,7 +126,7 @@ func TestGoogleAndAppleHooksReadTheClientIDs(t *testing.T) {
 			return out != nil, err
 		},
 		"apple link": func(tok string) (bool, error) {
-			out, err := BeforeLinkApple(ctxWithUser("user_1"), noopLogger{}, nil, nil, &api.AccountApple{Token: tok})
+			out, err := BeforeLinkApple(ctxWithUser("user_1"), noopLogger{}, nil, nil, &api.LinkAppleRequest{Account: &api.AccountApple{Token: tok}})
 			return out != nil, err
 		},
 	}
@@ -266,6 +266,7 @@ func TestSignInHooksAreRegistered(t *testing.T) {
 		}
 	}
 	for _, call := range []string{
+		"Authenticate", "Link", "Unlink",
 		"AuthenticateFacebook", "AuthenticateFacebookInstantGame", "AuthenticateGameCenter", "AuthenticateSteam",
 		"LinkFacebook", "LinkFacebookInstantGame", "LinkGameCenter", "LinkSteam",
 		"UnlinkApple", "UnlinkCustom", "UnlinkDevice", "UnlinkEmail", "UnlinkFacebook", "UnlinkFacebookInstantGame", "UnlinkGameCenter", "UnlinkGoogle", "UnlinkSteam",
