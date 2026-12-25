@@ -31,7 +31,8 @@ clipboard, and a fresh install reads it on its first launch (§7.1).
 
 ## 2. Invite Code
 
-Format: `XXXX-XXXX` (alphanumeric, uppercase).
+Format: `XXXX-XXXX` (alphanumeric, uppercase, no I, O, 0 or 1). The characters
+come from the secure random source of the system (`crypto/rand`).
 
 A crew gets its first code at creation time, from the `create_crew` RPC. A crew
 can have many codes. `create_invite_code` writes a new one on every call and
@@ -39,8 +40,12 @@ tags it with the caller's user ID, so a code identifies the member who shared it
 
 Codes are stored in Nakama Storage under the system user in one collection:
 
-- **`invite_codes`** — key is the code. The value holds `crew_id`, and
-  `inviter_user_id` when a member created the code.
+- **`invite_codes`**: the key is the code. The value holds `crew_id`,
+  `inviter_user_id` when a member created the code, and `strong: true` for a
+  code from the secure random source. An older code has no `strong`.
+
+The write of a new code is create-only. A key that exists keeps its crew, and
+the new code gets another key.
 
 There is no crew→code index. A member gets a shareable link by calling
 `create_invite_code`, which returns a fresh code. Only a member of the crew
@@ -50,9 +55,9 @@ PERMISSION_DENIED (7).
 A crew can also have one custom name, a gift of crew quests
 (`CREW-QUESTS.md` section 3.2). It is a key in the same collection, with
 `custom: true`, so `/join/{name}` works where `/join/{code}` does. A name in
-the shape of a generated code is refused, and `generateCode` skips a key that
-exists. When the crew changes its name, the old one keeps `held_until` and
-still leads to the crew for 30 days. The random codes keep working.
+the shape of a generated code is refused. When the crew changes its name, the
+old one keeps `held_until` and still leads to the crew for 30 days. The random
+codes keep working.
 
 Two helpers in `invite_codes.go` own the storage convention:
 
@@ -62,6 +67,27 @@ Two helpers in `invite_codes.go` own the storage convention:
 | `lookupInviteCode` | Resolves a code to `crew_id` and `inviter_user_id` |
 
 Every caller uses them. Do not read the collection directly.
+
+### 2.1 The limit on lookups
+
+**File:** `backend/nakama/data/modules/invite_code_limit.go`
+
+`lookupInviteCode` counts the codes that do not exist, in windows of 10
+minutes. A code that exists and a storage failure do not count. The counts are
+in the memory of the node.
+
+| Limit | Count | Over the limit |
+|---|---|---|
+| One account | 10 | Every lookup of the account is refused |
+| All callers together, with and without a session | 60 | A code with `strong` resolves. Every other code is refused, with the same answer for a code that exists and one that does not |
+
+The refusal is `FAILED_PRECONDITION` (9), "too many join attempts, try again
+later". It is not code 8: a client shows 8 as "This crew is full." The client
+shows 9 as a failure to try again. The invite page of the site shows "not
+found" for a refused page load, and its voice shows "Too many attempts. Wait a
+moment and try again."
+
+The log gets one warning in each window when the shared limit is reached.
 
 ---
 
@@ -87,7 +113,8 @@ Every caller uses them. Do not read the collection directly.
 | `session_snapshots` | Up to 8 image URLs |
 
 **Logic:**
-1. Resolve the code with `lookupInviteCode`. Return `NOT_FOUND` if missing.
+1. Resolve the code with `lookupInviteCode`. Return `NOT_FOUND` if missing,
+   and `FAILED_PRECONDITION` over the limit of §2.1.
 2. Read the group for name, member count and members.
 3. Name the inviter only while the inviter is a member of the crew. The check
    is the one of the inviter block of `guest_crew_feed` (§4.6,
