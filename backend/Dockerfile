@@ -19,12 +19,15 @@ EXPOSE 7350
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["/nakama/nakama", "healthcheck"]
 
+# Nakama writes the database address in its start log. It hides the password
+# only when the address has no scheme, so the scheme of DATABASE_URL
+# (postgresql://) is taken off.
 ENTRYPOINT ["/bin/sh", "-c", "\
     /nakama/nakama migrate up \
-        --database.address=${DATABASE_URL} && \
+        --database.address=${DATABASE_URL#*://} && \
     exec /nakama/nakama \
         --config /nakama/data/nakama.yml \
-        --database.address=${DATABASE_URL} \
+        --database.address=${DATABASE_URL#*://} \
         --socket.server_key=${NAKAMA_SERVER_KEY:-defaultkey} \
         --runtime.http_key=${NAKAMA_HTTP_KEY:-defaulthttpkey} \
         --console.username=${NAKAMA_CONSOLE_USERNAME:-admin} \
