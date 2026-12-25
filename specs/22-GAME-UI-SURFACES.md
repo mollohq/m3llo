@@ -307,7 +307,9 @@ A bundled set cannot cover a catalogue of 137,688 games.
 Icons are 256px. A 256px icon is about 84KB. The backend limit is
 `gameIconMaxBytes = 256 * 1024` in
 `backend/nakama/data/modules/game_icons.go`. An earlier 48KB limit rejected
-these icons. Keep `exe_icon.rs` and this constant in step.
+these icons. Keep `exe_icon.rs` and this constant in step. The backend also
+refuses an icon wider or higher than `gameIconMaxSide` (1024 pixels), and reads
+the size before the pixels.
 
 The icon reaches the UI as `game-runtime-icon` and `game-has-runtime-icon`,
 through `control_bar.slint` and `main.slint`. Surfaces show the `short_name`

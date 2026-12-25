@@ -653,7 +653,7 @@ them is out of date.
 |---|---|
 | `backend/.../presence.go` | `game` field on presence, handled in `presence_update` |
 | `backend/.../crew_state.go` | Computes `active_games` from member presences |
-| `backend/.../game_icons.go` | Icon upload and serve, `gameIconMaxBytes` |
+| `backend/.../game_icons.go` | Icon upload and serve, `gameIconMaxBytes`, `gameIconMaxSide` |
 
 ---
 
