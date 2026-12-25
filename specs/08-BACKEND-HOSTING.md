@@ -126,7 +126,7 @@ databases:
 ```dockerfile
 # backend/Dockerfile
 
-FROM heroiclabs/nakama:3.21.0
+FROM heroiclabs/nakama:3.22.0
 
 # Copy Nakama configuration
 COPY nakama/data/nakama.yml /nakama/data/nakama.yml
@@ -143,13 +143,14 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:7350/healthcheck || exit 1
 
 # Start Nakama
-# Render provides DATABASE_URL, we need to parse it
+# Nakama hides the password in its start log only when the address has no
+# scheme, so the scheme of DATABASE_URL (postgresql://) is taken off
 ENTRYPOINT ["/bin/sh", "-c", "\
     /nakama/nakama migrate up \
-        --database.address=${DATABASE_URL} && \
+        --database.address=${DATABASE_URL#*://} && \
     exec /nakama/nakama \
         --config /nakama/data/nakama.yml \
-        --database.address=${DATABASE_URL} \
+        --database.address=${DATABASE_URL#*://} \
         --socket.server_key=${NAKAMA_SERVER_KEY:-defaultkey} \
         --runtime.http_key=${NAKAMA_HTTP_KEY:-defaulthttpkey} \
         --console.username=${NAKAMA_CONSOLE_USERNAME:-admin} \
@@ -295,7 +296,9 @@ Set these in Render Dashboard → mello-nakama → Environment:
 | `DATABASE_URL` | Auto (from mello-db) | Render injects this |
 | `NAKAMA_SERVER_KEY` | Auto-generated | Used by client to connect |
 | `NAKAMA_HTTP_KEY` | Auto-generated | Used for RPC calls |
-| `MELLO_SERVER_RPC_SECRET` | Manual | The secret of the server-to-server RPCs (spec 04 section 4). Each server-side caller holds the same value |
+| `MELLO_SERVER_RPC_SECRET` | Manual | The secret of the server-to-server RPCs (spec 04 section 4). Each server-side caller holds the same value. With no value those RPCs refuse every call |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_EXTRA_CLIENT_IDS` | Manual | The client IDs whose Google sign-ins the server takes: the desktop app, then a comma list with the iOS app (spec 06a) |
+| `APPLE_CLIENT_ID`, `APPLE_EXTRA_CLIENT_IDS` | Manual | The same for Apple: the Services ID, then a comma list with the iOS bundle ID (spec 06a) |
 | `NAKAMA_CONSOLE_USERNAME` | Manual | Admin console login |
 | `NAKAMA_CONSOLE_PASSWORD` | Auto-generated | Admin console login |
 | `DISCORD_CLIENT_ID` | Manual | From Discord Developer Portal |

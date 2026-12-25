@@ -126,6 +126,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `admin_capture_policy.go` | `AdminCapturePolicyGetRPC`, `AdminCapturePolicySetRPC` — server-to-server read and conditional write of the game capture hook policy (§4.2). Powers the admin Hook policy page. |
 | `discover_curation.go` | `AdminDiscoverCurationGetRPC`, `AdminDiscoverCurationSetRPC`: server-to-server read and conditional write of the Discover curation (§4.3). `readDiscoverCuration` is also read by `DiscoverCrewsRPC`. Powers the admin Discover page. |
 | `storage_hooks.go` | `BeforeReadStorageObjects`, `BeforeListStorageObjects`: what a client can read and list through the storage API (§6) |
+| `sign_in.go` | The checks and the log of every sign-in and link (§7). The custom sign-ins are in `auth.go` |
 | `builtin_api_hooks.go` | The hooks before the group, user, friend and channel calls of Nakama and before the socket messages: what a client can call (§7). `StartJoinRequestSweep` |
 | `dev_seed.go` | Development seed data. A reset also deletes the rows of the crew in the durable store |
 | `dev_seed_gate.go` | `devSeedEnabled`: `dev_seed_state` (`dev_seed.go`) and `dev_seed_chat` (`dev_seed_chat.go`) exist only with `MELLO_ENABLE_DEV_SEED=1` (§4.7) |
@@ -140,7 +141,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 |---|---|
 | Yes | A call with a user session |
 | No (`http_key`) | A call with the HTTP key and no session, or a call with a session. A client calls these RPCs before it has a session |
-| No (`http_key`, server-to-server only) | A call from a server-side caller: the HTTP key, no user session, and the server secret when one is set |
+| No (`http_key`, server-to-server only) | A call from a server-side caller: the HTTP key, no user session, and the server secret |
 
 **Server-to-server RPCs.** The handler of each one starts with `requireServerCaller` (`server_caller.go`).
 
@@ -148,13 +149,14 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 |---|---|
 | A call with a user session | `PERMISSION_DENIED` (7) |
 | `MELLO_SERVER_RPC_SECRET` is set in the environment of Nakama | The request must carry the same value in the header `X-Mello-Server-Secret`. A call with no header, or with another value, gets `PERMISSION_DENIED` (7) and changes nothing. The compare does not show how much of a value is right |
-| `MELLO_SERVER_RPC_SECRET` is not set, or empty | The header is not read |
+| `MELLO_SERVER_RPC_SECRET` is not set, or empty | Every call gets `PERMISSION_DENIED` (7). The start log has a warning that says so |
+| No secret, and `MELLO_SERVER_RPC_OPEN=1` | The header is not read. For a local stack only. Only the value `1` opens the RPCs, and an install with a secret does not read the variable. The start log has a warning |
 | Who holds the secret | The server-side callers. It is not in a client build, in a web page or in a repository. A caller sends the header only when it holds the secret |
 | The RPCs | `admin_dashboard_stats`, `admin_live_snapshot`, `admin_recent_signups`, `admin_capture_policy_get`, `admin_capture_policy_set`, `admin_feed_config_get`, `admin_feed_config_set`, `admin_discover_curation_get`, `admin_discover_curation_set`, `admin_media_reports_list`, `admin_media_takedown`, `admin_media_report_dismiss`, `admin_report_action`, `admin_report_evidence`, `admin_unban_user`, `admin_media_orphans`, `admin_purge_crew`, `admin_scrub_user`, `guest_crew_feed`, `report_invite_step`, `report_clip_share`, `report_crew_media`, `resolve_clip_share` |
 | Never a server-to-server RPC | `discover_crews`, `get_crew_avatar` and `resolve_crew_invite`. Released clients call them with the HTTP key before a session exists, and a client cannot send the secret |
 | The test | `server_caller_test.go` reads the module source. It fails when the list of the RPCs changes without the test, and when one of the three client RPCs gets the check |
 
-Set the variable on a production install. `backend/docker-compose.yml` passes it from `backend/.env` and does not set it: on a local stack the header is not needed.
+Set the secret on every install that other people can reach. `backend/docker-compose.yml` is the local stack: it sets `MELLO_SERVER_RPC_OPEN=1` and passes a secret from `backend/.env` when there is one.
 
 | RPC name | Auth | Description |
 |----------|------|-------------|
@@ -680,7 +682,9 @@ A client gets crew data and changes a crew through the RPCs (§4). Of the built-
 
 | Built-in call | Rule |
 |---|---|
-| Account: sign-in, link, unlink, session refresh, read, update, delete | Not changed by these hooks. `BeforeUpdateAccount` holds the name rule (§4.4) |
+| Account: sign-in and link | See "Sign-in and link" below |
+| Account: unlink | Refused. No client removes a sign-in from an account |
+| Account: session refresh, read, update, delete | Not changed by these hooks. `BeforeUpdateAccount` holds the name rule (§4.4) |
 | `ListUserGroups` | The crews of the caller only |
 | `ListGroups` | With no name: open crews only. With a name: the crew with that full name, when it is open or the caller is a member of it. The wildcards of the name filter are plain characters |
 | `JoinGroup` | An open crew. The join of an invite-only crew is refused and makes no join request (§8) |
@@ -702,6 +706,29 @@ A client gets crew data and changes a crew through the RPCs (§4). Of the built-
 | Every other message: `status_unfollow`, `status_update`, the match, matchmaker and party messages | Refused |
 
 A member of a crew is its owner, an admin or a member. A join request and a ban are rows of the crew too, and are not a membership.
+
+### Sign-in and link
+
+`registerSignInHooks` (`sign_in.go`) registers the hooks. The rules are the same for a sign-in and for a link of that sign-in to an account.
+
+| Sign-in | The server accepts |
+|---|---|
+| Device, email | What Nakama accepts |
+| Google | An id token that Google signed (Nakama checks that) for one of our client ids: `aud`, and `azp` when the token has it, is `GOOGLE_CLIENT_ID` or one of `GOOGLE_EXTRA_CLIENT_IDS` |
+| Apple | An id token that Apple signed (Nakama checks that) for `APPLE_CLIENT_ID` or one of `APPLE_EXTRA_CLIENT_IDS` |
+| Custom, with `provider` = `discord`, `twitch` or `steam` | A token or an OpenID answer that the provider confirms (specs/06-SOCIAL-LOGIN.md). A Steam answer must have each `openid.*` field one time, a signature that covers `claimed_id`, and a `claimed_id` of steamcommunity.com |
+| Custom with no provider or with another one | Nothing. `PERMISSION_DENIED` (7) |
+| Facebook, Facebook Instant Games, Game Center, the Steam ticket of Nakama | Nothing. `PERMISSION_DENIED` (7). No client uses them |
+
+The two variables with `EXTRA` are lists with commas. With no client id for a provider, the server refuses every sign-in of that provider. A Google or Apple token that fails the check gets `UNAUTHENTICATED` (16).
+
+**The log.** The server writes one line for each sign-in and each link that it accepted, and one for each that a check refused. These lines have no token, no name and no email address.
+
+| Line | Fields |
+|---|---|
+| `sign-in:` | `type` (`device`, `email`, `google`, `apple`, `discord`, `twitch`, `steam`), `user`, `created` |
+| `sign-in linked:` | `type`, `user` |
+| `sign-in refused:` | `call`, `caller` (empty before a session), and the reason. For a token of another app the reason has its `aud` or `azp`, which is public |
 
 **Join requests.** A join request is a `group_edge` row with state 3. No client shows a join request or accepts one. `StartJoinRequestSweep` removes the join requests that exist, one time after each start of the module. Before it removes a row it logs the row at Info: crew id, user id and the update time of the row, one line for each row. At the end it logs how many rows it removed.
 

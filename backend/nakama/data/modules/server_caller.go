@@ -13,14 +13,22 @@ import (
 // The check of the server-to-server RPCs (specs/04-BACKEND.md section 4).
 //
 // A server-to-server RPC is called with the HTTP key and no user session.
-// With MELLO_SERVER_RPC_SECRET set, the call must also carry that value in a
-// request header. Only server-side callers hold the value. A client build
-// does not, so a handler that a client calls must never use this check.
+// The call must also carry the value of MELLO_SERVER_RPC_SECRET in a request
+// header. Only server-side callers hold the value. A client build does not,
+// so a handler that a client calls must never use this check.
+//
+// An install with no secret refuses every one of these calls. A local stack
+// opens them with MELLO_SERVER_RPC_OPEN=1. Never set that variable on an
+// install that other people can reach: the HTTP key is in every client build.
 
 const (
 	// serverRPCSecretEnv names the environment variable with the server
-	// secret. Not set or empty: the header is not required.
+	// secret.
 	serverRPCSecretEnv = "MELLO_SERVER_RPC_SECRET"
+	// serverRPCOpenEnv names the variable that opens the RPCs on an install
+	// with no server secret. Only the value 1 does that. An install with a
+	// secret does not read it.
+	serverRPCOpenEnv = "MELLO_SERVER_RPC_OPEN"
 	// serverRPCSecretHeader is the request header that carries the secret.
 	serverRPCSecretHeader = "X-Mello-Server-Secret"
 )
@@ -30,15 +38,19 @@ const (
 // server-to-server RPC, and of no other handler: a handler that a client
 // calls must never get it, because a client cannot send the server secret.
 //
-// It refuses a call with a user session. With serverRPCSecretEnv set, it also
-// refuses a call that does not carry the same value in serverRPCSecretHeader.
+// It refuses a call with a user session, and a call that does not carry the
+// value of serverRPCSecretEnv in serverRPCSecretHeader. With no secret it
+// refuses every call, except on an install with serverRPCOpenEnv=1.
 func requireServerCaller(ctx context.Context, rpc string) error {
 	if uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string); uid != "" {
 		return runtime.NewError(rpc+" is server-to-server only", 7) // PERMISSION_DENIED
 	}
 	want := strings.TrimSpace(os.Getenv(serverRPCSecretEnv))
 	if want == "" {
-		return nil
+		if os.Getenv(serverRPCOpenEnv) == "1" {
+			return nil
+		}
+		return runtime.NewError(rpc+" is closed: this install has no server secret", 7) // PERMISSION_DENIED
 	}
 	if !requestHasServerSecret(ctx, want) {
 		return runtime.NewError(rpc+" needs the server secret", 7) // PERMISSION_DENIED
@@ -68,4 +80,17 @@ func requestHasServerSecret(ctx context.Context, want string) bool {
 		}
 	}
 	return found
+}
+
+// serverCallerWarning is the line for the start log of an install with no
+// server secret. Empty: there is a secret.
+func serverCallerWarning() string {
+	switch {
+	case strings.TrimSpace(os.Getenv(serverRPCSecretEnv)) != "":
+		return ""
+	case os.Getenv(serverRPCOpenEnv) == "1":
+		return serverRPCOpenEnv + "=1: the server-to-server RPCs need no secret. Only for a local stack"
+	default:
+		return serverRPCSecretEnv + " is not set: the server-to-server RPCs refuse every call"
+	}
 }

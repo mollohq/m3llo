@@ -64,13 +64,8 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	// -----------------------------------------------------------------------
 	// Auth hooks
 	// -----------------------------------------------------------------------
-	if err := initializer.RegisterAfterAuthenticateEmail(AfterAuthenticateEmail); err != nil {
-		return err
-	}
-	if err := initializer.RegisterBeforeAuthenticateCustom(BeforeAuthenticateCustom); err != nil {
-		return err
-	}
-	if err := initializer.RegisterBeforeLinkCustom(BeforeLinkCustom); err != nil {
+	// The checks and the log of every sign-in (sign_in.go).
+	if err := registerSignInHooks(initializer); err != nil {
 		return err
 	}
 	if err := initializer.RegisterBeforeUpdateAccount(BeforeUpdateAccount); err != nil {
@@ -206,8 +201,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	}
 
 	// -----------------------------------------------------------------------
-	// RPCs — admin / ops dashboard (server-to-server via http_key)
+	// RPCs — admin / ops dashboard (server-to-server, server_caller.go)
 	// -----------------------------------------------------------------------
+	if warning := serverCallerWarning(); warning != "" {
+		logger.Warn("%s", warning)
+	}
 	if err := initializer.RegisterRpc("admin_dashboard_stats", AdminDashboardStatsRPC); err != nil {
 		return err
 	}

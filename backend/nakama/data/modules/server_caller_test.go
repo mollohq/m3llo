@@ -55,7 +55,55 @@ func unsetServerSecretT(t *testing.T) {
 // requireServerCaller
 // ---------------------------------------------------------------------------
 
-func TestServerCaller_VariableNotSet_AnswersAsBefore(t *testing.T) {
+// An install with no secret answers no server-to-server RPC, except when it
+// says that it is open: a local stack.
+func TestServerCaller_NoSecretIsARefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name, secret, open string
+		pass               bool
+	}{
+		{"nothing set", "", "", false},
+		{"secret is only spaces", "  ", "", false},
+		{"open is 0", "", "0", false},
+		{"open is a word", "", "true", false},
+		{"open", "", "1", true},
+		{"open with a secret", testServerSecret, "1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setServerSecretT(t, tc.secret)
+			t.Setenv("MELLO_SERVER_RPC_OPEN", tc.open)
+			err := requireServerCaller(serverCallCtx(nil), "x")
+			if tc.pass && err != nil {
+				t.Fatalf("%v, want no error", err)
+			}
+			if !tc.pass && errCode(err) != 7 {
+				t.Fatalf("%v, want PERMISSION_DENIED", err)
+			}
+		})
+	}
+}
+
+// The start log says when the server-to-server RPCs are closed or open for
+// want of a secret, and says nothing when there is one.
+func TestServerCaller_TheStartLogNamesTheState(t *testing.T) {
+	for _, tc := range []struct{ name, secret, open, want string }{
+		{"closed", "", "", "MELLO_SERVER_RPC_SECRET is not set: the server-to-server RPCs refuse every call"},
+		{"open", "", "1", "MELLO_SERVER_RPC_OPEN=1: the server-to-server RPCs need no secret"},
+		{"secret", testServerSecret, "", ""},
+		{"secret and open", testServerSecret, "1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setServerSecretT(t, tc.secret)
+			t.Setenv("MELLO_SERVER_RPC_OPEN", tc.open)
+			if got := serverCallerWarning(); !strings.HasPrefix(got, tc.want) || (tc.want == "") != (got == "") {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The stack of the tests is open (TestMain).
+func TestServerCaller_OpenStack_NeedsNoHeader(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		set  func(*testing.T)
@@ -175,7 +223,7 @@ var dashboardRPCs = []struct {
 	{"admin_recent_signups", AdminRecentSignupsRPC},
 }
 
-func TestDashboardRPCs_VariableNotSet_AnswerAsBefore(t *testing.T) {
+func TestDashboardRPCs_OpenStack_AnswerWithNoHeader(t *testing.T) {
 	unsetServerSecretT(t)
 	primeDashboardCaches(t)
 	for _, rpc := range dashboardRPCs {

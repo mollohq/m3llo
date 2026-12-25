@@ -97,6 +97,11 @@ Google requires the client secret even for Desktop app clients. It is not truly 
    - Set as `GOOGLE_CLIENT_ID` in your `backend/.env` and `.cargo/config.toml`
    - Copy the Client Secret and set as `GOOGLE_CLIENT_SECRET` in `.cargo/config.toml`
 
+6. **Tell the backend about every other client ID**
+   - The backend takes a Google sign-in only for the client IDs it knows. With none, it refuses every Google sign-in
+   - The iOS app has its own client ID. Set it as `GOOGLE_EXTRA_CLIENT_IDS` in the backend environment, with commas between two or more
+   - When a sign-in is refused, the Nakama log has a `sign-in refused:` line with the client ID of the token
+
 ### Notes
 
 - In development, Google shows a "This app isn't verified" warning — that's normal
@@ -232,6 +237,8 @@ No client secret needed — we use PKCE.
    APPLE_KEY_ID=XYZ789KEY0                  # Key ID from step 3
    ```
 
+   The iOS app signs in with its bundle ID and not with the Services ID. Set the bundle ID as `APPLE_EXTRA_CLIENT_IDS` in the backend environment, with commas between two or more. The backend refuses an Apple sign-in for any other ID.
+
 6. **Deploy the .p8 key**
    - Store the private key securely on your server (never commit to git)
    - Nakama needs it for server-side token validation
@@ -263,6 +270,7 @@ STEAM_APP_ID=480                        # 480 = Spacewar (dev testing)
 
 # --- Google (P0, cloud only) ---
 GOOGLE_CLIENT_ID=                       # From Google Cloud Console
+GOOGLE_EXTRA_CLIENT_IDS=                # The client ID of the iOS app
 
 # --- Twitch (P0, cloud only) ---
 TWITCH_CLIENT_ID=                       # From Twitch Developer Console
@@ -272,6 +280,7 @@ DISCORD_CLIENT_ID=                      # From Discord Developer Portal
 
 # --- Apple (P1, cloud only) ---
 APPLE_CLIENT_ID=                        # Services ID from Apple Developer
+APPLE_EXTRA_CLIENT_IDS=                 # The bundle ID of the iOS app
 APPLE_TEAM_ID=                          # Team ID
 APPLE_KEY_ID=                           # Key ID for the .p8 key
 

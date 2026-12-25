@@ -810,7 +810,8 @@ Avatar is embedded as a base64 data URI in SVG `<image>` with `rx="16"` for roun
 Shared utility used by both Pages Functions. It calls Nakama RPCs with the HTTP
 key passed as a query parameter (`&http_key=...`). With `MELLO_SERVER_RPC_SECRET`
 set, each call also carries the header `X-Mello-Server-Secret`: `guest_crew_feed`
-and `report_invite_step` are server-to-server RPCs (spec 04 section 4).
+and `report_invite_step` are server-to-server RPCs (spec 04 section 4), and
+Nakama refuses them without the secret, except on a local stack.
 
 | Function | Used by |
 |---|---|
@@ -824,7 +825,7 @@ The `Env` interface:
 |---|---|---|
 | `NAKAMA_BASE_URL` | Required | Nakama address, used server-side |
 | `NAKAMA_HTTP_KEY` | Required, secret | Admin-level. **Never send to a browser** |
-| `MELLO_SERVER_RPC_SECRET` | Optional, secret | The server secret of the Nakama install. Required when Nakama has one. **Never send to a browser** |
+| `MELLO_SERVER_RPC_SECRET` | Required, secret | The server secret of the Nakama install. Only a local stack runs without one. **Never send to a browser** |
 | `NAKAMA_SERVER_KEY` | Optional | Public client key. The browser needs it for device auth |
 | `NAKAMA_PUBLIC_URL` | Optional | Browser-reachable Nakama address, when it differs from `NAKAMA_BASE_URL` |
 

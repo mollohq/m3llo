@@ -33,6 +33,9 @@ const (
 	// an arbitrary file through — the PNG decode below still bounds what this
 	// can be.
 	gameIconMaxBytes = 256 * 1024
+	// Largest width and height. A small file can claim a large image, and the
+	// decode below makes room for all of it.
+	gameIconMaxSide = 1024
 )
 
 var gameIconIDPattern = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
@@ -50,6 +53,14 @@ func validateGameIconUpload(gameID, data string) ([]byte, string) {
 	}
 	if len(raw) > gameIconMaxBytes {
 		return nil, "icon too large"
+	}
+	// The size is in the first bytes of the file. Read it before the pixels.
+	size, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, "icon is not a valid PNG"
+	}
+	if size.Width > gameIconMaxSide || size.Height > gameIconMaxSide {
+		return nil, "icon dimensions too large"
 	}
 	if _, err := png.Decode(bytes.NewReader(raw)); err != nil {
 		return nil, "icon is not a valid PNG"

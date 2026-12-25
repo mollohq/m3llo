@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/png"
 	"testing"
@@ -63,5 +65,38 @@ func TestValidateGameIconUpload_RejectsOversize(t *testing.T) {
 	data := base64.StdEncoding.EncodeToString(buf.Bytes())
 	if _, errStr := validateGameIconUpload("ok-id", data); errStr != "icon too large" {
 		t.Fatalf("expected size rejection, got %q", errStr)
+	}
+}
+
+// pngHeaderBase64 is the start of a PNG that claims the size w x h. It holds
+// no pixels, so only a check of the size can name the size as the fault.
+func pngHeaderBase64(t *testing.T, w, h uint32) string {
+	t.Helper()
+	chunk := append([]byte("IHDR"), make([]byte, 13)...)
+	binary.BigEndian.PutUint32(chunk[4:], w)
+	binary.BigEndian.PutUint32(chunk[8:], h)
+	chunk[12], chunk[13] = 8, 6 // 8 bits for each channel, RGBA
+	out := append([]byte("\x89PNG\r\n\x1a\n"), 0, 0, 0, 13)
+	out = append(out, chunk...)
+	out = binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(chunk))
+	return base64.StdEncoding.EncodeToString(out)
+}
+
+// The size of the image is read before its pixels are.
+func TestValidateGameIconUpload_ChecksTheDimensions(t *testing.T) {
+	for _, tc := range []struct {
+		name, data, want string
+	}{
+		{"what the client sends", pngBase64(t, 256, 256), ""},
+		{"the largest", pngBase64(t, gameIconMaxSide, gameIconMaxSide), ""},
+		{"too wide", pngHeaderBase64(t, gameIconMaxSide+1, 1), "icon dimensions too large"},
+		{"too high", pngHeaderBase64(t, 1, gameIconMaxSide+1), "icon dimensions too large"},
+		{"a size that fits with no pixels", pngHeaderBase64(t, 16, 16), "icon is not a valid PNG"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, got := validateGameIconUpload("ok-id", tc.data); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

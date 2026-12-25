@@ -19,7 +19,8 @@ services:
       - key: NAKAMA_HTTP_KEY
         generateValue: true
       # The secret of the server-to-server RPCs (specs/04-BACKEND.md section 4).
-      # Set it by hand, after every server-side caller holds the same value.
+      # Set it by hand, the same value as every server-side caller holds. With
+      # no value those RPCs refuse every call.
       - key: MELLO_SERVER_RPC_SECRET
         sync: false
       - key: DATABASE_URL
@@ -38,13 +39,20 @@ services:
         sync: false
       - key: STEAM_APP_ID
         sync: false
+      # The client ids whose Google and Apple sign-ins the server takes. The
+      # extra ones are comma lists: the iOS app has its own id with both
+      # (specs/06a-SOCIAL-LOGIN-SETUP.md).
       - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_EXTRA_CLIENT_IDS
         sync: false
       - key: TWITCH_CLIENT_ID
         sync: false
       - key: DISCORD_CLIENT_ID
         sync: false
       - key: APPLE_CLIENT_ID
+        sync: false
+      - key: APPLE_EXTRA_CLIENT_IDS
         sync: false
       - key: APPLE_TEAM_ID
         sync: false
