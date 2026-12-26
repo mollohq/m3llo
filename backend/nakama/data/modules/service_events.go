@@ -85,8 +85,9 @@ type serviceEventsConfig struct {
 	group, gap time.Duration
 	// aliveEvery is the time between two signs of life.
 	aliveEvery time.Duration
-	// timeout is the longest time of one send.
-	timeout time.Duration
+	// timeout is the longest time of one send. lookup is the part of it that
+	// the look at the accounts can take.
+	timeout, lookup time.Duration
 }
 
 type eventKey struct{ kind, detail, userID string }
@@ -370,9 +371,11 @@ func (s *serviceEvents) who(userID string) string {
 }
 
 // resolve finds out which accounts of the batch are new. An account that it
-// cannot read is not new.
+// cannot read is not new. A slow database must not hold the events back.
 func (s *serviceEvents) resolve(ctx context.Context, batch []*pendingEvent) {
 	defer func() { _ = recover() }()
+	ctx, cancel := context.WithTimeout(ctx, s.cfg.lookup)
+	defer cancel()
 	var ids []string
 	for _, e := range batch {
 		if e.userID != "" && !e.resolved {
@@ -425,7 +428,7 @@ func startServiceEvents(ctx context.Context, logger runtime.Logger, nk userReade
 		url: target, key: key,
 		// Render sets it on every deploy.
 		version: serviceVersion(os.Getenv("RENDER_GIT_COMMIT")),
-		group:   time.Second, gap: 5 * time.Second, aliveEvery: time.Minute, timeout: 3 * time.Second,
+		group:   time.Second, gap: 5 * time.Second, aliveEvery: time.Minute, timeout: 3 * time.Second, lookup: time.Second,
 	}, nk, logger)
 	serviceEventSender = s
 	go s.run(ctx)

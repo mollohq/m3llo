@@ -120,7 +120,7 @@ func quickEvents(url string) serviceEventsConfig {
 	return serviceEventsConfig{
 		url: url, key: testEventsKey, version: "f5e765a0",
 		group: 5 * time.Millisecond, gap: 5 * time.Millisecond,
-		aliveEvery: time.Hour, timeout: 300 * time.Millisecond,
+		aliveEvery: time.Hour, timeout: 300 * time.Millisecond, lookup: 50 * time.Millisecond,
 	}
 }
 
@@ -196,6 +196,27 @@ type failingUsers struct{}
 
 func (failingUsers) UsersGetId(context.Context, []string, []string) ([]*api.User, error) {
 	return nil, errors.New("no database")
+}
+
+// slowUsers is a database that gives no answer.
+type slowUsers struct{}
+
+func (slowUsers) UsersGetId(ctx context.Context, _, _ []string) ([]*api.User, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestServiceEventsASlowDatabaseStopsNoEvent(t *testing.T) {
+	r := newEventsReceiver(t)
+	cfg := quickEvents(r.URL)
+	cfg.aliveEvery = 20 * time.Millisecond
+	s := runServiceEvents(t, cfg, slowUsers{}, testLogger())
+	s.note("trap_call", "AddFriends", "user_1")
+	eventually(t, "the event arrives", func() bool { return len(r.events("trap_call")) == 1 })
+	if e := r.events("trap_call")[0]; e.New || e.Who == "" {
+		t.Errorf("event = %+v", e)
+	}
+	eventually(t, "the sign of life arrives", func() bool { return len(r.events("alive")) > 0 })
 }
 
 func TestServiceEventsAnOldOrUnknownAccountIsNotNew(t *testing.T) {
