@@ -392,7 +392,7 @@ cargo build --release --features production
 |----------|-----|
 | WebSocket | `wss://mello-api.onrender.com/ws` |
 | REST API | `https://mello-api.onrender.com/v2` |
-| Admin Console | `https://mello-api.onrender.com` (port 7351 proxied) |
+| Nakama console | None. The admin pages use the RPCs of 04-BACKEND.md §4.8 |
 | Health Check | `https://mello-api.onrender.com/healthcheck` |
 
 ### 9.2 Custom Domain (Optional)
