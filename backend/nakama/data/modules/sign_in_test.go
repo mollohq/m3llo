@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -68,6 +69,74 @@ func TestCustomSignInNeedsAKnownProvider(t *testing.T) {
 			link, err := BeforeLinkCustom(ctxWithUser("user_1"), noopLogger{}, nil, nil, tc.account)
 			if link != nil || errCode(err) != 7 {
 				t.Errorf("link: out=%v err=%v, want no request and PERMISSION_DENIED", link, err)
+			}
+		})
+	}
+}
+
+// ---- Discord: the token must be made for m3llo ----
+
+// discordAnswer is what Discord says about a token: the app that it was made
+// for and the user who gave it.
+func discordAnswer(appID, userID string) string {
+	return fmt.Sprintf(`{"application":{"id":%q,"name":"an app"},"scopes":["identify"],"user":{"id":%q,"username":"dana"}}`, appID, userID)
+}
+
+func TestDiscordTokenMustBeMadeForOurApp(t *testing.T) {
+	const ours, dana = "100000000000000001", "200000000000000002"
+	for _, tc := range []struct {
+		name     string
+		clientID string
+		status   int
+		answer   string
+		pass     bool
+		asked    int
+	}{
+		{"made for our app", ours, 200, discordAnswer(ours, dana), true, 1},
+		{"made for another app", ours, 200, discordAnswer("300000000000000003", dana), false, 1},
+		{"the answer names no app", ours, 200, `{"user":{"id":"200000000000000002","username":"dana"}}`, false, 1},
+		{"the answer names no user", ours, 200, `{"application":{"id":"100000000000000001"},"scopes":["email"]}`, false, 1},
+		{"the user has no id", ours, 200, discordAnswer(ours, ""), false, 1},
+		{"the answer is no JSON", ours, 200, `<html>`, false, 1},
+		{"Discord refuses the token", ours, 401, `{"message":"401: Unauthorized"}`, false, 1},
+		{"no client id is configured", "", 200, discordAnswer(ours, dana), false, 0},
+		{"no client id is configured and no app is named", "", 200, discordAnswer("", dana), false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(discordClientIDEnv, tc.clientID)
+			var asked []string
+			providerAnswersWith(t, func(r *http.Request) (int, string, error) {
+				asked = append(asked, r.URL.String()+" "+r.Header.Get("Authorization"))
+				return tc.status, tc.answer, nil
+			})
+			account := func() *api.AccountCustom {
+				return &api.AccountCustom{Id: "a-token", Vars: map[string]string{"provider": "discord"}}
+			}
+			signIn, signInErr := BeforeAuthenticateCustom(context.Background(), noopLogger{}, nil, nil, &api.AuthenticateCustomRequest{Account: account()})
+			link, linkErr := BeforeLinkCustom(ctxWithUser("user_1"), noopLogger{}, nil, nil, account())
+
+			if tc.pass {
+				if signInErr != nil || signIn.GetAccount().GetId() != "discord_"+dana || signIn.GetUsername() != "dana" {
+					t.Errorf("sign-in: %v, %v, want the account of the user", signIn, signInErr)
+				}
+				if linkErr != nil || link.GetId() != "discord_"+dana {
+					t.Errorf("link: %v, %v, want the account of the user", link, linkErr)
+				}
+			} else {
+				if signIn != nil || errCode(signInErr) != 16 {
+					t.Errorf("sign-in: out=%v err=%v, want no request and UNAUTHENTICATED", signIn, signInErr)
+				}
+				if link != nil || errCode(linkErr) != 16 {
+					t.Errorf("link: out=%v err=%v, want no request and UNAUTHENTICATED", link, linkErr)
+				}
+			}
+			if len(asked) != 2*tc.asked {
+				t.Errorf("Discord was asked %d times, want %d for each of the two", len(asked), tc.asked)
+			}
+			for _, a := range asked {
+				if a != "https://discord.com/api/v10/oauth2/@me Bearer a-token" {
+					t.Errorf("asked %q", a)
+				}
 			}
 		})
 	}

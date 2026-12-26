@@ -140,7 +140,8 @@ func TestPauseTurnsCreateOff(t *testing.T) {
 	t.Setenv(googleClientIDEnv, "google-app")
 	t.Setenv(appleClientIDEnv, "apple-app")
 	ctx := ctxWithUser("")
-	providerAnswers(t, 200, `{"id":"1","username":"a"}`, nil)
+	t.Setenv(discordClientIDEnv, "1")
+	providerAnswers(t, 200, discordAnswer("1", "2"), nil)
 	for name, signIn := range map[string]func(create *wrapperspb.BoolValue) (*wrapperspb.BoolValue, error){
 		"email": func(c *wrapperspb.BoolValue) (*wrapperspb.BoolValue, error) {
 			out, err := BeforeAuthenticateEmail(ctx, testLogger(), nil, nil, &api.AuthenticateEmailRequest{Create: c})

@@ -221,7 +221,7 @@ The client starts a callback server on `127.0.0.1:29405` and opens the system br
 
 | Provider | Browser flow | Who verifies the token | End to end with a fake? |
 |---|---|---|---|
-| Discord | Implicit. Token in the URL fragment. | Go hook calls `discord.com/api/users/@me` | Yes |
+| Discord | Implicit. Token in the URL fragment. | Go hook calls `discord.com/api/v10/oauth2/@me` | Yes |
 | Twitch | Implicit. Token in the URL fragment. | Go hook calls `api.twitch.tv/helix/users` | Yes |
 | Steam | OpenID 2.0 | Go hook posts `check_authentication` to `steamcommunity.com` | Yes |
 | Google | Code + PKCE. The client exchanges the code at `oauth2.googleapis.com`. | Nakama built-in `authenticate/google` checks the `id_token` signature | Probably. Phase 0 confirms (§8.4). |
