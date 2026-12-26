@@ -153,7 +153,7 @@ No client secret needed — we use PKCE.
 
 | Credential | Where it goes |
 |------------|---------------|
-| Client ID (Application ID) | `DISCORD_CLIENT_ID` env var (client) |
+| Client ID (Application ID) | `DISCORD_CLIENT_ID` env var (client and Nakama, the same value) |
 
 ### Steps
 
@@ -176,6 +176,7 @@ No client secret needed — we use PKCE.
 ### Notes
 
 - We use the **implicit flow** (`response_type=token`), so no client secret is needed in the client
+- Nakama takes only a token that was made for `DISCORD_CLIENT_ID`, and refuses Discord sign-in when it is not set
 - Only the `identify` scope is requested — no access to user's servers, messages, etc.
 - Discord is P1 (competitor) — don't give it prominent placement in the UI
 

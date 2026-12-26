@@ -128,7 +128,7 @@ func (f *fake) routes() *http.ServeMux {
 
 	m.HandleFunc("/token", f.googleToken)
 	m.HandleFunc("/oauth2/v1/certs", f.googleCerts)
-	m.HandleFunc("/api/users/@me", f.discordMe)
+	m.HandleFunc("/api/v10/oauth2/@me", f.discordMe)
 	m.HandleFunc("/helix/users", f.twitchUsers)
 	m.HandleFunc("/ISteamUser/GetPlayerSummaries/v2/", f.steamPersona)
 	return m
@@ -331,12 +331,17 @@ func (f *fake) apiGrant(w http.ResponseWriter, r *http.Request, provider string)
 
 // ── Discord and Twitch APIs ──────────────────────────────────────────
 
+// discordMe says which app a token was made for and which user gave it.
 func (f *fake) discordMe(w http.ResponseWriter, r *http.Request) {
 	g, ok := f.apiGrant(w, r, "discord")
 	if !ok {
 		return
 	}
-	writeJSON(w, map[string]string{"id": stableID("discord", g.Identity), "username": g.Identity, "avatar": ""})
+	writeJSON(w, map[string]any{
+		"application": map[string]string{"id": g.ClientID, "name": "mello"},
+		"scopes":      []string{"identify"},
+		"user":        map[string]string{"id": stableID("discord", g.Identity), "username": g.Identity, "avatar": ""},
+	})
 }
 
 func (f *fake) twitchUsers(w http.ResponseWriter, r *http.Request) {

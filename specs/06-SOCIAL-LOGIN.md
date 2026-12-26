@@ -1281,10 +1281,12 @@ import (
     "context"
     "database/sql"
     "encoding/json"
+    "errors"
     "fmt"
     "io"
     "net/http"
     "os"
+    "strings"
 
     "github.com/heroiclabs/nakama-common/api"
     "github.com/heroiclabs/nakama-common/runtime"
@@ -1357,8 +1359,13 @@ func handleTwitchAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, 
 
 // --- Token validation ---
 
+// Asks Discord which app the token was made for and which user gave it.
 func validateDiscordToken(token string) (*DiscordUser, error) {
-    req, err := http.NewRequest("GET", "https://discord.com/api/users/@me", nil)
+    clientID := strings.TrimSpace(os.Getenv("DISCORD_CLIENT_ID"))
+    if clientID == "" {
+        return nil, errors.New("no client id is configured")
+    }
+    req, err := http.NewRequest("GET", "https://discord.com/api/v10/oauth2/@me", nil)
     if err != nil {
         return nil, err
     }
@@ -1375,11 +1382,22 @@ func validateDiscordToken(token string) (*DiscordUser, error) {
         return nil, fmt.Errorf("discord API error: %s", body)
     }
 
-    var user DiscordUser
-    if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
+    var grant struct {
+        Application struct {
+            ID string `json:"id"`
+        } `json:"application"`
+        User DiscordUser `json:"user"`
+    }
+    if err := json.NewDecoder(resp.Body).Decode(&grant); err != nil {
         return nil, err
     }
-    return &user, nil
+    if grant.Application.ID != clientID {
+        return nil, fmt.Errorf("the token is for another app: application=%.40q", grant.Application.ID)
+    }
+    if grant.User.ID == "" {
+        return nil, errors.New("no user data from Discord")
+    }
+    return &grant.User, nil
 }
 
 func validateTwitchToken(token string) (*TwitchUser, error) {
