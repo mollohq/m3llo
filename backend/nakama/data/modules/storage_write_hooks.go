@@ -74,6 +74,7 @@ var (
 func BeforeWriteStorageObjects(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.WriteStorageObjectsRequest) (*api.WriteStorageObjectsRequest, error) {
 	callerID, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	if callerID == "" {
+		noteEvent("trap_call", "WriteStorageObjects", "")
 		return nil, errStorageWriteRefused
 	}
 	objects := in.GetObjects()
@@ -83,12 +84,18 @@ func BeforeWriteStorageObjects(ctx context.Context, logger runtime.Logger, db *s
 	}
 	if len(objects) > clientStorageWriteMaxObjects {
 		logger.Warn("storage write refused: %d objects in one request, caller=%s", len(objects), callerID)
+		noteEvent("trap_call", "WriteStorageObjects", callerID)
 		return nil, errStorageWriteRefused
 	}
 	for _, o := range objects {
 		if err := clientMayWriteObject(ctx, nk, callerID, o); err != nil {
 			// The key is not in the log: a client chooses its text.
 			logger.Warn("storage write refused: collection=%q caller=%s: %v", logText(o.GetCollection()), callerID, err)
+			// The other refusals can come from an app of ours: an old crew, or
+			// a value of an old version.
+			if err == errStorageWriteRefused {
+				noteEvent("trap_call", "WriteStorageObjects", callerID)
+			}
 			return nil, err
 		}
 	}
@@ -101,6 +108,7 @@ func BeforeWriteStorageObjects(ctx context.Context, logger runtime.Logger, db *s
 func BeforeDeleteStorageObjects(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.DeleteStorageObjectsRequest) (*api.DeleteStorageObjectsRequest, error) {
 	callerID, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	logger.Warn("storage delete refused: %d objects, caller=%s", len(in.GetObjectIds()), callerID)
+	noteEvent("trap_call", "DeleteStorageObjects", callerID)
 	return nil, errStorageDeleteRefused
 }
 

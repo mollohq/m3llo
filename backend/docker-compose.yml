@@ -107,6 +107,10 @@ services:
       # reach the install, set a secret: then the second variable is not read.
       - MELLO_SERVER_RPC_SECRET=${MELLO_SERVER_RPC_SECRET:-}
       - MELLO_SERVER_RPC_OPEN=${MELLO_SERVER_RPC_OPEN:-1}
+      # The receiver of the service events (specs/04-BACKEND.md section 11.1).
+      # Without both values Nakama sends nothing.
+      - MELLO_EVENTS_URL=${MELLO_EVENTS_URL:-}
+      - MELLO_EVENTS_KEY=${MELLO_EVENTS_KEY:-}
       - TURN_SECRET=${TURN_SECRET:-}
       - TURN_HOST=${TURN_HOST:-}
       - SFU_JWT_PRIVATE_KEY=${SFU_JWT_PRIVATE_KEY:-}

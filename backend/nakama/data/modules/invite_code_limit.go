@@ -110,6 +110,7 @@ func (l *inviteGuessLimiter) refuseShared(logger runtime.Logger) error {
 	l.mu.Unlock()
 	if first {
 		logger.Warn("invite codes: %d lookups of codes that do not exist in %s. Until the window ends only codes from the secure source resolve", inviteGuessesShared, inviteGuessWindow)
+		noteEvent("invite_codes_limited", "", "")
 	}
 	return errInviteTooManyTries
 }

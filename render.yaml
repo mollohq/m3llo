@@ -23,6 +23,12 @@ services:
       # no value those RPCs refuse every call.
       - key: MELLO_SERVER_RPC_SECRET
         sync: false
+      # The receiver of the service events (specs/04-BACKEND.md section 11.1).
+      # Set both by hand. Without both, Nakama sends nothing.
+      - key: MELLO_EVENTS_URL
+        sync: false
+      - key: MELLO_EVENTS_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: mello-db

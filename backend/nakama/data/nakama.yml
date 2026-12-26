@@ -1,5 +1,9 @@
 name: mello
 
+# On a stop, Nakama gives the module up to 5 seconds to finish. It calls
+# the shutdown function of the module only with a value above 0.
+shutdown_grace_sec: 5
+
 logger:
   level: INFO
   stdout: true

@@ -62,6 +62,7 @@ func BeforeReadStorageObjects(ctx context.Context, logger runtime.Logger, db *sq
 		if !clientMayReadObject(callerID, id) {
 			// The key can be an invite code. It stays out of the log.
 			logger.Warn("storage read refused: collection=%q caller=%s", id.GetCollection(), callerID)
+			noteEvent("trap_call", "ReadStorageObjects", callerID)
 			return nil, errStorageReadRefused
 		}
 	}
@@ -73,5 +74,6 @@ func BeforeReadStorageObjects(ctx context.Context, logger runtime.Logger, db *sq
 func BeforeListStorageObjects(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.ListStorageObjectsRequest) (*api.ListStorageObjectsRequest, error) {
 	callerID, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string)
 	logger.Warn("storage list refused: collection=%q caller=%s", in.GetCollection(), callerID)
+	noteEvent("trap_call", "ListStorageObjects", callerID)
 	return nil, errStorageListRefused
 }

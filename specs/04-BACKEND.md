@@ -828,6 +828,69 @@ Estimated cost: ~$2,000-5,000/mo
 | Database connections | PostgreSQL | >80% pool |
 | API latency (p99) | Nakama | >500ms |
 
+### 11.1 Service events
+
+An install can send small events about itself to a receiver of its own. The code is in `service_events.go`.
+
+| Setting | Value |
+|---|---|
+| `MELLO_EVENTS_URL` | The full address that gets the events |
+| `MELLO_EVENTS_KEY` | The key of the receiver. It goes into the header `Authorization: Bearer` |
+
+Without both settings the server sends nothing. That is the default. Events never go to m3llo from an install of someone else.
+
+One request holds one batch:
+
+```json
+{
+  "v": 1,
+  "service": "nakama",
+  "boot": "9f2c4e1a7b3d5f60",
+  "version": "f5e765a0",
+  "dropped": 0,
+  "events": [
+    {"kind": "start", "n": 1, "at": 1798217384},
+    {"kind": "trap_call", "detail": "AddFriends", "who": "Zk3v9QxT1mLb7RsA", "new": true, "n": 2, "at": 1798217384}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `boot` | A random value for each process |
+| `version` | The commit of the deploy from `RENDER_GIT_COMMIT`, or empty |
+| `dropped` | Events that were lost since the last batch that arrived |
+| `events` | 1 to 200 events. Equal events are one entry with a count |
+| `kind`, `detail` | Words from the code of the server |
+| `who` | A keyed hash of the account id. Empty for a call with no account |
+| `new` | The account is less than 24 hours old |
+| `n`, `at` | How many, and the time of the first in Unix seconds |
+
+| Kind | When | Detail |
+|---|---|---|
+| `start`, `alive`, `stopping` | The process starts, runs (once a minute), and gets the signal to stop | |
+| `trap_call` | A built-in call that no client makes, refused (§7), or a storage call that is refused (§6) | The name of the call. `rt.` and the message for the socket |
+| `refused_server_call` | A server-to-server RPC with no right to call it (§4) | The RPC |
+| `new_account` | A sign-in made an account | The way: `device`, `email`, `google`, `apple`, `discord`, `twitch`, `steam` |
+| `odd_device` | A new account has a device id that no m3llo app makes | `canary` for the signup check, else `other` |
+| `refused_sign_in` | A provider or the server refused the token | The call |
+| `provider_down` | Discord, Twitch or Steam gave no answer about a token | The provider |
+| `invite_codes_limited` | The shared limit on invite code lookups is reached (§8), once in each window | |
+
+Data rule: an event has no name, email, address, message or raw account id. It never has text that a caller sent.
+
+The sender runs in the background. A request from a client never waits for it. It sends one second after the first event, and then at most every 5 seconds. The receiver answers with a 2xx status. After any other answer the sender keeps the events and tries again later, up to 200 entries. It counts what it cannot keep in `dropped`. A batch that gets status 400 is not sent again.
+
+### 11.2 Call log
+
+The server writes which calls an account makes to its own log. It does this for a new account, for 24 hours after the sign-up. It also does it for an account that made a `trap_call` or a `refused_server_call`, for 24 hours after the last one. Other accounts have no line.
+
+```
+calls: account=<account id> ok=crew_feed:3,ListGroups:1 refused=join_by_invite_code:5
+```
+
+There is one line for each account and minute, and only for a minute with calls. A line has the names of the calls and how many. It has no payload, no crew and no name. A sign-in and a `trap_call` have a line of their own at the time of the call. The lines stay in the log of the install. They are not part of the service events. The code is in `call_log.go`.
+
 ---
 
 ## 12. API Reference

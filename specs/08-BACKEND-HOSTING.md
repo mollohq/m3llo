@@ -169,6 +169,10 @@ ENTRYPOINT ["/bin/sh", "-c", "\
 
 name: mello
 
+# On a stop, Nakama gives the module up to 5 seconds to finish. It calls
+# the shutdown function of the module only with a value above 0.
+shutdown_grace_sec: 5
+
 logger:
   level: INFO
   stdout: true
@@ -297,6 +301,7 @@ Set these in Render Dashboard → mello-nakama → Environment:
 | `NAKAMA_SERVER_KEY` | Auto-generated | Used by client to connect |
 | `NAKAMA_HTTP_KEY` | Auto-generated | Used for RPC calls |
 | `MELLO_SERVER_RPC_SECRET` | Manual | The secret of the server-to-server RPCs (spec 04 section 4). Each server-side caller holds the same value. With no value those RPCs refuse every call |
+| `MELLO_EVENTS_URL`, `MELLO_EVENTS_KEY` | Manual (optional) | The receiver of the service events and its key (spec 04 section 11.1). Without both, Nakama sends nothing |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_EXTRA_CLIENT_IDS` | Manual | The client IDs whose Google sign-ins the server takes: the desktop app, then a comma list with the iOS app (spec 06a) |
 | `APPLE_CLIENT_ID`, `APPLE_EXTRA_CLIENT_IDS` | Manual | The same for Apple: the Services ID, then a comma list with the iOS bundle ID (spec 06a) |
 | `NAKAMA_CONSOLE_USERNAME` | Manual | Admin console login |
