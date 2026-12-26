@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -59,6 +60,7 @@ func BeforeAuthenticateCustom(ctx context.Context, logger runtime.Logger, db *sq
 	default:
 		// Only a provider that confirms the token gives the id of an account.
 		logger.Warn("sign-in refused: call=AuthenticateCustom: provider=%.40q is not known", provider)
+		noteEvent("refused_sign_in", "AuthenticateCustom", "")
 		return nil, errSignInRefused
 	}
 }
@@ -67,6 +69,7 @@ func handleDiscordAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest,
 	user, err := validateDiscordToken(token)
 	if err != nil {
 		logger.Error("Discord validation failed: %v", err)
+		noteProviderError("AuthenticateCustom", "discord", "", err)
 		return nil, runtime.NewError("Invalid Discord token", 16)
 	}
 
@@ -83,6 +86,7 @@ func handleTwitchAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, 
 	user, err := validateTwitchToken(token)
 	if err != nil {
 		logger.Error("Twitch validation failed: %v", err)
+		noteProviderError("AuthenticateCustom", "twitch", "", err)
 		return nil, runtime.NewError("Invalid Twitch token", 16)
 	}
 
@@ -99,6 +103,7 @@ func handleSteamAuth(logger runtime.Logger, in *api.AuthenticateCustomRequest, t
 	user, err := validateSteamOpenID(token)
 	if err != nil {
 		logger.Error("Steam validation failed: %v", err)
+		noteProviderError("AuthenticateCustom", "steam", "", err)
 		return nil, runtime.NewError("Invalid Steam sign-in", 16)
 	}
 
@@ -125,6 +130,7 @@ func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		user, err := validateDiscordToken(token)
 		if err != nil {
 			logger.Error("Discord validation failed (link): %v", err)
+			noteProviderError("LinkCustom", "discord", builtinCaller(ctx), err)
 			return nil, runtime.NewError("Invalid Discord token", 16)
 		}
 		in.Id = fmt.Sprintf("discord_%s", user.ID)
@@ -133,6 +139,7 @@ func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		user, err := validateTwitchToken(token)
 		if err != nil {
 			logger.Error("Twitch validation failed (link): %v", err)
+			noteProviderError("LinkCustom", "twitch", builtinCaller(ctx), err)
 			return nil, runtime.NewError("Invalid Twitch token", 16)
 		}
 		in.Id = fmt.Sprintf("twitch_%s", user.ID)
@@ -141,12 +148,14 @@ func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 		user, err := validateSteamOpenID(token)
 		if err != nil {
 			logger.Error("Steam validation failed (link): %v", err)
+			noteProviderError("LinkCustom", "steam", builtinCaller(ctx), err)
 			return nil, runtime.NewError("Invalid Steam sign-in", 16)
 		}
 		in.Id = fmt.Sprintf("steam_%s", user.ID)
 		logger.Info("Steam link for user: %s (%s)", user.PersonaName, user.ID)
 	default:
 		logger.Warn("sign-in refused: call=LinkCustom caller=%s: provider=%.40q is not known", builtinCaller(ctx), provider)
+		noteEvent("refused_sign_in", "LinkCustom", builtinCaller(ctx))
 		return nil, errSignInRefused
 	}
 
@@ -157,6 +166,24 @@ func BeforeLinkCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk
 // Token validation helpers
 // ---------------------------------------------------------------------------
 
+// errProviderDown says that a provider gave no answer about a token. It says
+// nothing about the token.
+var errProviderDown = errors.New("the provider gave no answer")
+
+// providerIsDown says if a status is about the provider and not the token.
+func providerIsDown(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
+}
+
+// noteProviderError notes a custom sign-in that a provider did not confirm.
+func noteProviderError(call, provider, userID string, err error) {
+	if errors.Is(err, errProviderDown) {
+		noteEvent("provider_down", provider, "")
+		return
+	}
+	noteEvent("refused_sign_in", call, userID)
+}
+
 func validateDiscordToken(token string) (*DiscordUser, error) {
 	req, err := http.NewRequest("GET", "https://discord.com/api/users/@me", nil)
 	if err != nil {
@@ -166,12 +193,15 @@ func validateDiscordToken(token string) (*DiscordUser, error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errProviderDown, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		body, _ := io.ReadAll(resp.Body)
+		if providerIsDown(resp.StatusCode) {
+			return nil, fmt.Errorf("%w: status %d: %s", errProviderDown, resp.StatusCode, body)
+		}
 		return nil, fmt.Errorf("discord API error: %s", body)
 	}
 
@@ -192,12 +222,15 @@ func validateTwitchToken(token string) (*TwitchUser, error) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errProviderDown, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		body, _ := io.ReadAll(resp.Body)
+		if providerIsDown(resp.StatusCode) {
+			return nil, fmt.Errorf("%w: status %d: %s", errProviderDown, resp.StatusCode, body)
+		}
 		return nil, fmt.Errorf("twitch API error: %s", body)
 	}
 
@@ -232,9 +265,12 @@ func validateSteamOpenID(token string) (*SteamUser, error) {
 	values.Set("openid.mode", "check_authentication")
 	resp, err := http.PostForm("https://steamcommunity.com/openid/login", values)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errProviderDown, err)
 	}
 	defer resp.Body.Close()
+	if providerIsDown(resp.StatusCode) {
+		return nil, fmt.Errorf("%w: status %d", errProviderDown, resp.StatusCode)
+	}
 	body, _ := io.ReadAll(resp.Body)
 	if !strings.Contains(string(body), "is_valid:true") {
 		return nil, fmt.Errorf("steam openid verification rejected")

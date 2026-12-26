@@ -108,6 +108,7 @@ func checkTokenAudience(token string, allowed []string) error {
 func checkProviderToken(ctx context.Context, logger runtime.Logger, call, token string, allowed []string, refusal error) error {
 	if err := checkTokenAudience(token, allowed); err != nil {
 		logger.Warn("sign-in refused: call=%s caller=%s: %v", call, builtinCaller(ctx), err)
+		noteEvent("refused_sign_in", call, builtinCaller(ctx))
 		return refusal
 	}
 	return nil
@@ -182,6 +183,41 @@ func steamIDFromOpenID(values url.Values) (string, error) {
 // the account and if the account is new.
 func logSignIn(ctx context.Context, logger runtime.Logger, kind string, out *api.Session) {
 	logger.Info("sign-in: type=%s user=%s created=%t", kind, builtinCaller(ctx), out.GetCreated())
+	if out.GetCreated() {
+		noteEvent("new_account", kind, builtinCaller(ctx))
+	}
+}
+
+// The device ids that our apps make: 32 hex characters (desktop), ios_ and a
+// UUID (iOS), a UUID or lounge- and a time (web lounge).
+var (
+	appDeviceID    = regexp.MustCompile(`^(?:[0-9a-f]{32}|(?:ios_)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|lounge-[0-9]+-[0-9a-f]*)$`)
+	canaryDeviceID = regexp.MustCompile(`^canary-[0-9a-f]{32}$`)
+)
+
+// deviceIDForm says who made a device id: "" for one of our apps, "canary"
+// for the signup check (tools/canary), "other" for the rest.
+func deviceIDForm(id string) string {
+	switch {
+	case appDeviceID.MatchString(id):
+		return ""
+	case canaryDeviceID.MatchString(id):
+		return "canary"
+	default:
+		return "other"
+	}
+}
+
+// AfterAuthenticateDevice logs a sign-in with a device id. The id of a new
+// account stays out of the log and out of the event.
+func AfterAuthenticateDevice(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, out *api.Session, in *api.AuthenticateDeviceRequest) error {
+	logSignIn(ctx, logger, "device", out)
+	if out.GetCreated() {
+		if form := deviceIDForm(in.GetAccount().GetId()); form != "" {
+			noteEvent("odd_device", form, builtinCaller(ctx))
+		}
+	}
+	return nil
 }
 
 // logSignInLinked writes one line for each sign-in added to an account.
@@ -225,9 +261,7 @@ func registerSignInHooks(initializer runtime.Initializer) error {
 		func() error { return initializer.RegisterBeforeLinkApple(BeforeLinkApple) },
 
 		// One log line for each sign-in and each link.
-		func() error {
-			return initializer.RegisterAfterAuthenticateDevice(afterSignIn(always[*api.AuthenticateDeviceRequest]("device")))
-		},
+		func() error { return initializer.RegisterAfterAuthenticateDevice(AfterAuthenticateDevice) },
 		func() error { return initializer.RegisterAfterAuthenticateEmail(AfterAuthenticateEmail) },
 		func() error {
 			return initializer.RegisterAfterAuthenticateCustom(afterSignIn(func(in *api.AuthenticateCustomRequest) string { return customProvider(in.GetAccount()) }))
