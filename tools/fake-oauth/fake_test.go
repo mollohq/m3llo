@@ -109,16 +109,19 @@ func TestDiscordApproveReturnsTheStateAndAUsableToken(t *testing.T) {
 		t.Fatalf("fragment: %v", frag)
 	}
 
-	req, _ := http.NewRequest("GET", srv.URL+"/api/users/@me", nil)
+	req, _ := http.NewRequest("GET", srv.URL+"/api/v10/oauth2/@me", nil)
 	req.Header.Set("Authorization", "Bearer "+frag.Get("access_token"))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var user map[string]string
-	_ = json.NewDecoder(resp.Body).Decode(&user)
-	if resp.StatusCode != 200 || user["username"] != "dana" || user["id"] != stableID("discord", "dana") {
-		t.Fatalf("users/@me: %d %v", resp.StatusCode, user)
+	var got struct {
+		Application struct{ ID string }
+		User        struct{ ID, Username string }
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&got)
+	if resp.StatusCode != 200 || got.Application.ID != "cid" || got.User.Username != "dana" || got.User.ID != stableID("discord", "dana") {
+		t.Fatalf("oauth2/@me: %d %+v", resp.StatusCode, got)
 	}
 }
 
@@ -145,7 +148,7 @@ func TestRejectTokenApprovesButTheAPIRefuses(t *testing.T) {
 	srv, _ := newTestServer(t)
 	scriptNext(t, srv.URL, OutcomeRejectToken, "dana")
 	token := fragment(t, consent(t, srv.URL, implicitForm("discord", "s1", "dana", "approve"))).Get("access_token")
-	req, _ := http.NewRequest("GET", srv.URL+"/api/users/@me", nil)
+	req, _ := http.NewRequest("GET", srv.URL+"/api/v10/oauth2/@me", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, _ := http.DefaultClient.Do(req)
 	if token == "" || resp.StatusCode != http.StatusUnauthorized {

@@ -43,9 +43,16 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 // providerAnswers puts an answer in front of every provider for one test.
 func providerAnswers(t *testing.T, status int, body string, err error) {
 	t.Helper()
+	providerAnswersWith(t, func(*http.Request) (int, string, error) { return status, body, err })
+}
+
+// providerAnswersWith is providerAnswers with an answer for each request.
+func providerAnswersWith(t *testing.T, answer func(*http.Request) (int, string, error)) {
+	t.Helper()
 	old := http.DefaultClient
 	t.Cleanup(func() { http.DefaultClient = old })
 	http.DefaultClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		status, body, err := answer(r)
 		if err != nil {
 			return nil, err
 		}
@@ -60,6 +67,7 @@ func TestSignInEvents(t *testing.T) {
 	log := testLogger()
 	t.Setenv(googleClientIDEnv, testDesktopClientID)
 	t.Setenv(appleClientIDEnv, testDesktopClientID)
+	t.Setenv(discordClientIDEnv, "1")
 	t.Setenv("STEAM_WEB_API_KEY", "")
 
 	created := func(yes bool) *api.Session { return &api.Session{Created: yes} }
@@ -110,7 +118,11 @@ func TestSignInEvents(t *testing.T) {
 		{name: "Discord is down", status: 503, do: func() { custom("discord", "evil-token") }, want: []string{"provider_down discord  1"}},
 		{name: "Discord has too many calls", status: 429, do: func() { link("discord", "evil-token") }, want: []string{"provider_down discord  1"}},
 		{name: "Discord cannot be reached", err: noNetwork, do: func() { custom("discord", "evil-token") }, want: []string{"provider_down discord  1"}},
-		{name: "Discord accepts", status: 200, body: `{"id":"1","username":"a"}`, do: func() { custom("discord", "t") }},
+		{name: "Discord accepts", status: 200, body: discordAnswer("1", "2"), do: func() { custom("discord", "t") }},
+		{name: "Discord token of another app", status: 200, body: discordAnswer("3", "2"), do: func() { custom("discord", "evil-token") },
+			want: []string{"refused_sign_in AuthenticateCustom  1"}},
+		{name: "Discord link with a token of another app", status: 200, body: discordAnswer("3", "2"), do: func() { link("discord", "evil-token") },
+			want: []string{"refused_sign_in LinkCustom " + user + " 1"}},
 		{name: "Twitch refuses", status: 401, do: func() { custom("twitch", "evil-token") }, want: []string{"refused_sign_in AuthenticateCustom  1"}},
 		{name: "Twitch gives no user", status: 200, body: `{"data":[]}`, do: func() { custom("twitch", "evil-token") }, want: []string{"refused_sign_in AuthenticateCustom  1"}},
 		{name: "Twitch is down", status: 500, do: func() { link("twitch", "evil-token") }, want: []string{"provider_down twitch  1"}},
@@ -143,6 +155,7 @@ func TestSignInEventsHaveNoCallerText(t *testing.T) {
 	serviceEventSender = runServiceEvents(t, quickEvents(r.URL), newFakeGuestNk(), testLogger())
 	t.Cleanup(func() { serviceEventSender = nil })
 	providerAnswers(t, 401, "", nil)
+	t.Setenv(discordClientIDEnv, "1")
 	ctx := ctxWithUser("11111111-1111-4111-8111-111111111111")
 	_ = AfterAuthenticateDevice(ctx, testLogger(), nil, nil, &api.Session{Created: true}, &api.AuthenticateDeviceRequest{Account: &api.AccountDevice{Id: "evil-device"}})
 	_, _ = BeforeAuthenticateCustom(ctx, testLogger(), nil, nil, &api.AuthenticateCustomRequest{Account: &api.AccountCustom{Id: "evil-token", Vars: map[string]string{"provider": "discord"}}})

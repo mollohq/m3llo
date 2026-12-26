@@ -15,7 +15,7 @@
 //
 // Backend side (the same handlers, also on -https, default :443):
 //
-//	GET  /api/users/@me                        Discord user
+//	GET  /api/v10/oauth2/@me                   Discord app and user
 //	GET  /helix/users                          Twitch user
 //	POST /openid/login                         Steam check_authentication
 //	GET  /ISteamUser/GetPlayerSummaries/v2/    Steam persona

@@ -797,11 +797,12 @@ A member of a crew is its owner, an admin or a member. A join request and a ban 
 | Device, email | What Nakama accepts |
 | Google | An id token that Google signed (Nakama checks that) for one of our client ids: `aud`, and `azp` when the token has it, is `GOOGLE_CLIENT_ID` or one of `GOOGLE_EXTRA_CLIENT_IDS` |
 | Apple | An id token that Apple signed (Nakama checks that) for `APPLE_CLIENT_ID` or one of `APPLE_EXTRA_CLIENT_IDS` |
-| Custom, with `provider` = `discord`, `twitch` or `steam` | A token or an OpenID answer that the provider confirms (specs/06-SOCIAL-LOGIN.md). A Steam answer must have each `openid.*` field one time, a signature that covers `claimed_id`, and a `claimed_id` of steamcommunity.com |
+| Custom, with `provider` = `discord` | A token that Discord confirms and that was made for `DISCORD_CLIENT_ID`. Discord names the app of a token (`GET /oauth2/@me`) |
+| Custom, with `provider` = `twitch` or `steam` | A token or an OpenID answer that the provider confirms (specs/06-SOCIAL-LOGIN.md). A Steam answer must have each `openid.*` field one time, a signature that covers `claimed_id`, and a `claimed_id` of steamcommunity.com |
 | Custom with no provider or with another one | Nothing. `PERMISSION_DENIED` (7) |
 | Facebook, Facebook Instant Games, Game Center, the Steam ticket of Nakama | Nothing. `PERMISSION_DENIED` (7). No client uses them |
 
-The two variables with `EXTRA` are lists with commas. With no client id for a provider, the server refuses every sign-in of that provider. A Google or Apple token that fails the check gets `UNAUTHENTICATED` (16).
+The two variables with `EXTRA` are lists with commas. With no client id for Google, Apple or Discord, the server refuses every sign-in of that provider. A token that fails the check gets `UNAUTHENTICATED` (16).
 
 **A pause of new accounts (§4.9).** Everybody with an account signs in as usual.
 

@@ -23,16 +23,18 @@ import (
 // sign-in that names its provider: Discord, Twitch or Steam (auth.go). These
 // hooks refuse every other way. For Google and Apple, Nakama checks that the
 // provider made the token. It does not check for which app. That check is
-// here.
+// here. For Discord the check is in auth.go.
 
-// Client ids of the apps whose Google and Apple tokens the server takes. The
-// first variable holds one id. The second holds more, with commas between
-// them: the iOS app has its own id with both providers.
+// Client ids of the apps whose Google, Apple and Discord tokens the server
+// takes. The first variable of Google and Apple holds one id. The second holds
+// more, with commas between them: the iOS app has its own id with both
+// providers. All our apps have the same Discord id.
 const (
 	googleClientIDEnv       = "GOOGLE_CLIENT_ID"
 	googleExtraClientIDsEnv = "GOOGLE_EXTRA_CLIENT_IDS"
 	appleClientIDEnv        = "APPLE_CLIENT_ID"
 	appleExtraClientIDsEnv  = "APPLE_EXTRA_CLIENT_IDS"
+	discordClientIDEnv      = "DISCORD_CLIENT_ID"
 )
 
 // maxProviderTokenBytes is far above the size of a Google or Apple id token.
