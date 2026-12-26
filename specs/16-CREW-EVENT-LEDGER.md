@@ -1124,6 +1124,8 @@ The client calls `DELETE /v2/account` of Nakama. Two hooks run:
 | `BeforeDeleteAccount` | Hands over each crew whose only owner is the user (see below). Writes the scrub record: the names and the crews of the user, and the crews the user is the only member of. After the delete none of them can be read. Deletes nothing. Fails the delete only when a crew with other members cannot be handed over |
 | `AfterDeleteAccount` | Marks the record and starts the scrub in a goroutine. Never fails |
 
+`admin_delete_user` (specs/04-BACKEND.md section 4.9) deletes an account from the server. Nakama runs no hook for it, so the call runs the steps of both hooks itself: `prepareAccountDelete` before the delete and `finishAccountDelete` after it. When a crew cannot be handed over, the call answers `UNAVAILABLE` (14) with a text for the operator, and deletes nothing.
+
 The scrub record is `ledger_user_scrub/{user_id}`, system-owned, with no client read. Every write of the record carries its storage version. One scrub of a user runs at a time in a process.
 
 **The crew of an only owner.** Nakama deletes a group when its last superadmin deletes the account, also when the group has other members. No delete-group hook runs. So `BeforeDeleteAccount` acts before Nakama does (`crew_handover.go`). The same handover runs before the leave of an only owner (section 10.1):
@@ -1234,7 +1236,9 @@ Media of the user:
 
 ### 10.3 Crew deleted
 
-`delete_crew` and the `AfterDeleteGroup` hook (`AfterDeleteCrew`) start the purge (`purgeCrewData`). The scrub of an account starts it for a crew the user was the only member of (section 10.2).
+`delete_crew`, `admin_delete_crew` (specs/04-BACKEND.md section 4.9) and the `AfterDeleteGroup` hook (`AfterDeleteCrew`) start the purge (`purgeCrewData`). The scrub of an account starts it for a crew the user was the only member of (section 10.2).
+
+Before the purge the three end what is live in the crew (`endCrewLive`): everybody in its voice rooms leaves, web guests too, the stream ends, and the pushes of the crew stop. This runs only when the group is read and is gone.
 
 The purge record is `ledger_crew_purge/{crew_id}`, system-owned. It is written before anything is deleted, and it is kept for good. It is the proof that the crew was a crew of this install: a bucket can be shared with another install.
 

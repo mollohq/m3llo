@@ -33,6 +33,8 @@ A social sign-in provider turns on only when its client ID is set in the backend
 ## Service events
 The backend can send small events about itself to a receiver of your own, for example that it started or refused a call. It is off by default, and nothing goes to us. Set `MELLO_EVENTS_URL` and `MELLO_EVENTS_KEY` in `backend/.env` to turn it on. The format is in [`specs/04-BACKEND.md`](../specs/04-BACKEND.md) section 11.1.
 
+Your receiver can also answer with an action: ban an account that is less than a day old, or pause new accounts for up to 30 minutes. Both are off until you turn them on with the admin call `admin_account_guard_set`. You can pause new accounts yourself with `admin_new_accounts_pause`. People who have an account sign in as usual during a pause. The admin calls are in section 4.9 of the same spec.
+
 ## Before you expose it
 
 The compose file is a development stack. Change these first:

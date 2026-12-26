@@ -210,6 +210,7 @@ All server to server only (`requireServerCaller`).
 | `admin_report_action` | `{report_id, action, reason, actor}` | `{removed, closed}` |
 | `admin_report_evidence` | `{report_id}` | The evidence object: `{"avatar": {format, data}}`. NOT_FOUND (5) when the report has none |
 | `admin_unban_user` | `{user_id, reason, actor}` | `{"success": true}` |
+| `admin_ban_user`, `admin_delete_user`, `admin_crew_members`, `admin_kick_crew_member`, `admin_delete_crew` | specs/04-BACKEND.md section 4.9 | The actions with no report |
 | `admin_media_takedown`, `admin_media_report_dismiss` | As before | Takedown is for `banner`, `emoji` and `clip` (a share). Dismiss closes a report of any kind |
 | `admin_dashboard_stats` | As before | Adds `reports_open`: the reports with no status |
 
@@ -221,7 +222,7 @@ The actions of `admin_report_action`:
 | `delete_clip` | `crew_clip` | Ends a live share of the clip for good, deletes the clip row and the entry of the clips document, deletes the video and the poster. A recap that counted the clip keeps its count |
 | `clear_avatar` | `user`, `crew` | Deletes the avatar object of the person or of the crew. The apps draw the default |
 | `rename_crew` | `crew` | Gives the crew its id as name. The owner can pick a new name |
-| `ban_user` | `user`, `message`, `crew_clip`, `block` | Bans the account of the target user (`nk.UsersBanId`): no sign-in |
+| `ban_user` | `user`, `message`, `crew_clip`, `block` | Bans the account of the target user as `admin_ban_user` does, with the ban record (specs/04-BACKEND.md section 4.9): no sign-in |
 
 Each action closes the report and every open report of the same target with
 the status `taken_down` and the action. An action on a report of another
