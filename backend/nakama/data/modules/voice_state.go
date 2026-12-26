@@ -131,6 +131,22 @@ func GetCrewVoiceSnapshots(ctx context.Context, nk runtime.NakamaModule, crewID 
 	return snapshots
 }
 
+// crewVoiceUsers returns everybody in the voice of a crew, web guests too.
+func crewVoiceUsers(crewID string) []string {
+	voiceRoomsMu.RLock()
+	defer voiceRoomsMu.RUnlock()
+	var ids []string
+	for _, room := range voiceRooms {
+		if room.CrewID != crewID {
+			continue
+		}
+		for id := range room.Members {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // GetVoiceSnapshot returns the legacy single-crew snapshot (picks the first active channel).
 // Kept for backward compatibility during migration.
 func GetVoiceSnapshot(crewID string) *VoiceSnapshot {

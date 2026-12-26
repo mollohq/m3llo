@@ -382,6 +382,21 @@ func protoTime(t *timestamppb.Timestamp) string {
 const adminUserMatch = `id != $1
 		AND position(lower($2::text) IN lower(username || ' ' || COALESCE(display_name, '') || ' ' || id::text)) > 0`
 
+// adminUserColumns are the columns of an AdminUserRow, from users u.
+// scanAdminUser reads them.
+const adminUserColumns = `u.id, u.username, COALESCE(u.display_name, ''), COALESCE(u.avatar_url, ''), u.edge_count, u.create_time, u.disable_time > to_timestamp(0)`
+
+func scanAdminUser(rows *sql.Rows, more ...any) (AdminUserRow, error) {
+	var u AdminUserRow
+	var created time.Time
+	into := append([]any{&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created, &u.Banned}, more...)
+	if err := rows.Scan(into...); err != nil {
+		return u, err
+	}
+	u.Created = adminTime(created)
+	return u, nil
+}
+
 func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order string) (*AdminUsers, error) {
 	out := &AdminUsers{Users: []AdminUserRow{}}
 	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE `+adminUserMatch, systemUserID, req.Query).Scan(&out.Total)
@@ -389,8 +404,8 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, username, COALESCE(display_name, ''), COALESCE(avatar_url, ''), edge_count, create_time, disable_time > to_timestamp(0)
-		FROM users
+		SELECT `+adminUserColumns+`
+		FROM users u
 		WHERE `+adminUserMatch+`
 		ORDER BY `+order+`
 		LIMIT $3 OFFSET $4`, systemUserID, req.Query, req.PageSize, req.offset(),
@@ -400,12 +415,10 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var u AdminUserRow
-		var created time.Time
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created, &u.Banned); err != nil {
+		u, err := scanAdminUser(rows)
+		if err != nil {
 			return nil, err
 		}
-		u.Created = adminTime(created)
 		out.Users = append(out.Users, u)
 	}
 	return out, rows.Err()

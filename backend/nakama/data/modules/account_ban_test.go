@@ -68,6 +68,12 @@ func (n *operatorNk) AccountDeleteId(_ context.Context, id string, recorded bool
 	return nil
 }
 
+// ChannelMessagesList gives an empty chat. A sidebar push reads it 400 ms
+// after a voice change.
+func (n *operatorNk) ChannelMessagesList(context.Context, string, int, bool, string) ([]*api.ChannelMessage, string, string, error) {
+	return nil, "", "", nil
+}
+
 func (n *operatorNk) banRecord(t *testing.T, userID string) *accountBan {
 	t.Helper()
 	raw, ok := n.storage[fakeStorageKey(accountBansCollection, accountBanKey, userID)]

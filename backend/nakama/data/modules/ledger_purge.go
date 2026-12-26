@@ -578,10 +578,10 @@ func deleteObjectsUnder(ctx context.Context, c *s3.Client, bucket, prefix, owner
 	}
 }
 
-// startCrewPurge records that a crew is gone and starts its purge. The delete
-// of the crew calls it after the group is deleted. It does not fail the
-// delete: a purge that fails stays in its record, and the deletion job and
-// admin_purge_crew run it again.
+// startCrewPurge ends what is live in a crew that is gone, records that it is
+// gone, and starts its purge. The delete of the crew calls it after the group
+// is deleted. It does not fail the delete: a purge that fails stays in its
+// record, and the deletion job and admin_purge_crew run it again.
 func startCrewPurge(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) {
 	if !validPurgeCrewID(crewID) {
 		logger.Error("crew_purge_failed crew=%s: the crew id is not a group id", crewID)
@@ -599,6 +599,7 @@ func startCrewPurge(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 		logger.Error("crew_purge_refused crew=%s: the crew still exists", crewID)
 		return
 	}
+	endCrewLive(ctx, logger, nk, crewID)
 	if _, err := ensureCrewPurgeRecord(ctx, nk, crewID); err != nil {
 		// Without the record nothing is deleted: the documents stay as the
 		// proof for admin_purge_crew.

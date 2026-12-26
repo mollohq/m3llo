@@ -582,6 +582,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("admin_delete_user", AdminDeleteUserRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("admin_crew_members", AdminCrewMembersRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_kick_crew_member", AdminKickCrewMemberRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_delete_crew", AdminDeleteCrewRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("admin_unban_user", AdminUnbanUserRPC); err != nil {
 		return err
 	}
