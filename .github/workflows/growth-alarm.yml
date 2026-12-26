@@ -33,7 +33,7 @@ jobs:
         env:
           NAKAMA_HTTP_KEY: ${{ secrets.NAKAMA_HTTP_KEY }}
           MELLO_SERVER_RPC_SECRET: ${{ secrets.MELLO_SERVER_RPC_SECRET }}
-          NAKAMA_HOST: mello-api-1iiv.onrender.com
+          NAKAMA_HOST: core.m3llo.app
         run: |
           set -euo pipefail
 
