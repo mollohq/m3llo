@@ -1,70 +1,73 @@
 # Translating m3llo
 
-This guide is for a volunteer translator. The design of the translations is in
-`specs/features/LOCALIZATION.md`.
+Translate m3llo on **[i18n.m3llo.app](https://i18n.m3llo.app)**. Do not open a
+pull request. This repository takes pull requests from collaborators only.
+
+This guide gives the rules for a good translation. The design of the
+translations is in `specs/features/LOCALIZATION.md`.
 
 ## 1. What is translated
 
-| Part | File | State |
-|---|---|---|
-| The client UI | `client/translations/mello-client.pot` (the template), one `.po` per language | About 1,060 messages |
-| Device push text | `backend/nakama/data/modules/push_text.go`, one table per language, keyed by name | All eight tables are complete: English and the seven languages. Each translated table is a best-try draft. It waits for a native review of the "check" rows. |
-| The web site | Not in this repository | Later |
+| Part | Where you translate it |
+|---|---|
+| The client UI | On the translation site |
+| Device push text | On the translation site |
+| The web site | Not on the translation site |
 
 Languages: `zh-CN` (Simplified Chinese), `es` (Spanish), `pt-BR`
 (Brazilian Portuguese), `de` (German), `ja` (Japanese), `fr` (French) and
-`sv` (Swedish). All seven catalogues and glossary tables are complete. Each
-is a best-try draft. It waits for a native review of the "check" rows
-(section 5).
+`sv` (Swedish).
 
-## 2. Translate the client
+Each language started as a best-try draft. The site shows the state of each
+string: "Draft" or "Reviewed". A draft string needs a native speaker most.
 
-1. Copy `client/translations/mello-client.pot` to
-   `client/translations/<lang>/LC_MESSAGES/mello-client.po`. The folder name
-   is the language tag: `zh-CN`, `pt-BR`, `de`.
-2. In the header, set `Language: <lang>` and the `Plural-Forms:` line of the
-   language. Chinese: `nplurals=1; plural=0;`.
-3. Translate each `msgstr`. Use Poedit or a text editor. An empty `msgstr`
-   shows the English text.
+## 2. Translate on the site
+
+1. Sign in with your m3llo account. The site does not make an account. If you
+   do not have one, make it in the app first.
+2. Select your language. Then select a string.
+3. Write your text and select **Suggest**. The first time, you accept the
+   contributor agreement.
+
+You can also:
+
+- Vote for the suggestion of another person.
+- Add a comment to a string.
+- Select **Needs context** to ask what a string means.
+- Select **Propose a language** if your language is not on the site. You
+  translate ten strings as a start.
+
+## 3. Rules for each string
 
 - Keep each placeholder: `{}`, `{0}`, `{1}`, `{n}`. You can move `{0}` and
   `{1}` in the sentence. Do not change their numbers.
-- Keep the `msgctxt` lines. A context (`verb`, `noun`, `unit`, `format`)
-  tells which meaning of the English word the message has.
-- Read the `#.` comment above a message. It tells what the values are.
-- A plural has `msgstr[0]`, `msgstr[1]` and more. Fill as many forms as the
-  language has. Chinese has one form.
+- Push text has `%s` and `%d`. Keep each one. Use `%[2]s ... %[1]s` to change
+  the order.
+- Push text has a length limit: 64 characters for a title, 178 for a body.
+- Fill each plural form that the site shows. Chinese and Japanese have one.
+- Read the note at a string. It tells what the values are, or which meaning
+  of the English word the string has.
 - An upper-case label stays upper case in a script with case.
-- Keep `\n` line breaks. Slint shows a `#, fuzzy` translation too, so leave
-  the `msgstr` empty when you are not sure.
+- Keep the line breaks.
+- When you are not sure, do not guess. Select **Needs context**.
 
 Keep as they are: `m3llo`, `head2head`, a game title with no official local name (League of Legends is 英雄联盟, TFT is 云顶之弈),
 `GameName#TAG`, `@` handles, URLs, keyboard key names (`F9`, `Enter`), units
 (`fps`, `MB`, `ms`) and the names of other services (Riot, Steam, GIPHY).
 
-Push text: add each key of the English table to the table of your language.
-Keep each `%s` and `%d`. Use `%[2]s ... %[1]s` to change the order.
+The site checks the placeholders and the length of a push text.
 
-## 3. Check your work
+## 4. What happens to your suggestion
 
-| Check | Command | What it does |
-|---|---|---|
-| Build | `cargo build -p mello-client` | Bundles each catalog. A `.po` file that does not parse, or a bad `Plural-Forms` line, stops the build. |
-| Run in your language | `MELLO_LANG=<lang> cargo run -p mello-client` | Starts the app in that language (`client/src/locale.rs`). |
-| Layout | `./scripts/l10n-pseudo-shots.sh <out-dir>` | Renders each panel preview in English and in the pseudo language `qps`. It shows text that is too long for its box. It needs `slint-viewer` 1.18.1. |
-| Push tables | `go test ./...` in `backend/nakama/data/modules` | Checks that a filled table has all the keys and fits the limits (title 64 characters, body 178). |
+1. We review it. We look at the meaning, the glossary words, the register, and
+   text that does not fit in the app.
+2. The site makes the pull request with the approved text. Its credits line
+   has your m3llo display name.
+3. Client text comes with the next release of the app. Push text comes with
+   the next update of the server.
 
-Check each placeholder yourself. In the app, look at the screens with long
-text.
-
-## 4. Send your translation
-
-Open a pull request with the one `.po` file. Add the push table in
-`push_text.go` if you filled it.
-
-The reviewer looks at the header (`Language`, `Plural-Forms`), each
-placeholder and `msgctxt`, the glossary words, the register, and text that
-does not fit in the app or in the layout render.
+To add a language to the source by hand, a collaborator follows section 10 of
+`specs/features/LOCALIZATION.md`.
 
 ## 5. Glossary
 

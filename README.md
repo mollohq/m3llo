@@ -77,7 +77,7 @@ We hang out on m3llo itself.
 
 # For developers
 
-The rest of this README is for people who want to build m3llo from source, contribute, or run their own instance.
+The rest of this README is for people who want to read the code, build m3llo from source, or run their own instance.
 
 ## Guiding principles
 
@@ -156,24 +156,19 @@ Deep dives live in [`/specs`](./specs). Start with [`00-ARCHITECTURE.md`](./spec
 
 ## Contributing
 
-Contributions are welcome.
+**Open source, code by invitation.** The code is public under Apache 2.0. Read it, fork it, run your own instance. Pull requests are open to collaborators only.
 
-**AI-assisted contributions are welcome.** We use AI tooling ourselves. Just make sure the output follows CLAUDE.md, comes with a proper spec, and you've actually read and understood what you're submitting. We review the result, not the method.
+We are a very small team. A clear no up front beats a pull request that waits for weeks.
 
-**Before opening a PR, read [CLAUDE.md](./CLAUDE.md).** It covers how the codebase is structured, what the agents expect, and how we work. Ignoring it wastes everyone's time.
+This is what helps us most:
 
-**Every new feature needs a spec.** Look at [`/specs`](./specs) to see the format. A spec doesn't have to be long, but it needs to cover what, why, and the key constraints. No spec, no merge.
+- **Bugs:** open an [issue](https://github.com/mollohq/m3llo/issues). Tell us your platform, your version, and the steps that show the bug.
+- **Ideas:** open an [issue](https://github.com/mollohq/m3llo/issues), or tell us in the [m3llo crew](https://m3llo.app/join/LAWK-N24N).
+- **Translations:** suggest and vote on [i18n.m3llo.app](https://i18n.m3llo.app). You need a m3llo account, not a pull request. The glossary and the style rules are in [TRANSLATING.md](./TRANSLATING.md).
+- **Self-hosting:** tell us what broke, or what the docs miss.
+- **Code:** start with an issue. If we want help with a change, we invite you.
 
-- Bugs: open an [issue](https://github.com/mollohq/m3llo/issues)
-- Ideas: start a [discussion](https://github.com/mollohq/m3llo/discussions)
-- Code: PRs welcome, read specs first
-- Docs: always needed
-
-Run the gate before you push.
-
-```bash
-./scripts/check.sh
-```
+To see how we work, read [CLAUDE.md](./CLAUDE.md) and [`/specs`](./specs). If you run a fork, `./scripts/check.sh` is the gate that we run on every change.
 
 ---
 
