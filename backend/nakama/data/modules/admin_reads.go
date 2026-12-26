@@ -86,6 +86,7 @@ type AdminUserRow struct {
 	Online      bool   `json:"online"`
 	Friends     int    `json:"friends"`
 	Created     string `json:"created"`
+	Banned      bool   `json:"banned"`
 }
 
 // AdminUsers is the answer of admin_users. Total counts every page.
@@ -119,6 +120,7 @@ type AdminAccount struct {
 	Wallet    string        `json:"wallet"`
 	Devices   []AdminDevice `json:"devices"`
 	Providers []string      `json:"providers"`
+	Ban       *accountBan   `json:"ban"`
 }
 
 // AdminUserCrew is a crew of a user, with the role of the user in it.
@@ -228,7 +230,11 @@ func AdminUserRPC(ctx context.Context, logger runtime.Logger, _ *sql.DB, nk runt
 	if err != nil {
 		return "", adminReadFailed(logger, "admin_user", err)
 	}
-	return adminReadAnswer(AdminUserRead{Account: adminAccount(accounts[0]), Crews: crews})
+	account := adminAccount(accounts[0])
+	if account.Banned {
+		account.Ban = readAccountBan(ctx, nk, req.UserID, accounts[0].GetDisableTime().AsTime())
+	}
+	return adminReadAnswer(AdminUserRead{Account: account, Crews: crews})
 }
 
 // AdminCrewsRPC gives one page of the crews, or the crews with the given ids. A
@@ -383,7 +389,7 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, username, COALESCE(display_name, ''), COALESCE(avatar_url, ''), edge_count, create_time
+		SELECT id, username, COALESCE(display_name, ''), COALESCE(avatar_url, ''), edge_count, create_time, disable_time > to_timestamp(0)
 		FROM users
 		WHERE `+adminUserMatch+`
 		ORDER BY `+order+`
@@ -396,7 +402,7 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 	for rows.Next() {
 		var u AdminUserRow
 		var created time.Time
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created, &u.Banned); err != nil {
 			return nil, err
 		}
 		u.Created = adminTime(created)
@@ -434,6 +440,7 @@ func adminAccount(a *api.Account) AdminAccount {
 		AdminUserRow: AdminUserRow{
 			ID: u.GetId(), Username: u.GetUsername(), DisplayName: u.GetDisplayName(), AvatarURL: u.GetAvatarUrl(),
 			Online: u.GetOnline(), Friends: int(u.GetEdgeCount()), Created: protoTime(u.GetCreateTime()),
+			Banned: a.GetDisableTime().GetSeconds() > 0,
 		},
 		Updated: protoTime(u.GetUpdateTime()), Location: u.GetLocation(), Timezone: u.GetTimezone(), Metadata: u.GetMetadata(),
 		Email: a.GetEmail(), CustomID: a.GetCustomId(), Wallet: a.GetWallet(),

@@ -143,7 +143,7 @@ func AdminReportActionRPC(ctx context.Context, logger runtime.Logger, db *sql.DB
 		if r.TargetUserID == "" {
 			return "", runtime.NewError("the report names no user", 3)
 		}
-		err = nk.UsersBanId(ctx, []string{r.TargetUserID})
+		err = banAccount(ctx, logger, nk, r.TargetUserID, accountBan{By: banByAdmin, Reason: base.Reason})
 		removed = err == nil
 	}
 	if err != nil {
@@ -338,6 +338,10 @@ func AdminUnbanUserRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 	if err := nk.UsersUnbanId(ctx, []string{req.UserID}); err != nil {
 		logger.Error("admin_unban_user: %v", err)
 		return "", runtime.NewError("unban failed", 13)
+	}
+	// A record that stays says nothing: only a banned account shows it.
+	if err := nk.StorageDelete(ctx, []*runtime.StorageDelete{{Collection: accountBansCollection, Key: accountBanKey, UserID: req.UserID}}); err != nil {
+		logger.Warn("admin_unban_user: user=%s: the record of the ban is not deleted: %v", req.UserID, err)
 	}
 	logger.Info("admin_unban_user: user=%s actor=%s", req.UserID, strings.TrimSpace(req.Actor))
 	return `{"success":true}`, nil

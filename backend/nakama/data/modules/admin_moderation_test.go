@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/heroiclabs/nakama-common/api"
 	"github.com/heroiclabs/nakama-common/rtapi"
 	"github.com/heroiclabs/nakama-common/runtime"
 )
@@ -48,6 +49,19 @@ func (n *adminModNk) UsersUnbanId(_ context.Context, ids []string) error {
 		delete(n.fakeGuestNk.banned, id)
 	}
 	return nil
+}
+
+// UserGroupsList gives the crews that have the user as a member.
+func (n *adminModNk) UserGroupsList(_ context.Context, userID string, _ int, _ *int, _ string) ([]*api.UserGroupList_UserGroup, string, error) {
+	var out []*api.UserGroupList_UserGroup
+	for id, members := range n.members {
+		for _, m := range members {
+			if m.GetUser().GetId() == userID {
+				out = append(out, &api.UserGroupList_UserGroup{Group: n.groups[id], State: m.GetState()})
+			}
+		}
+	}
+	return out, "", nil
 }
 
 func newAdminModNk(t *testing.T) (*adminModNk, *fakeCrewMessages) {

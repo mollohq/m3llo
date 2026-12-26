@@ -387,6 +387,7 @@ func TestClientPreSessionRPCs_NeverNeedTheHeader(t *testing.T) {
 // serverOnlyRPCs are the RPCs for our own servers. Each one starts with
 // requireServerCaller. Add an RPC here when it gets the check.
 var serverOnlyRPCs = []string{
+	"admin_ban_user",
 	"admin_capture_policy_get",
 	"admin_capture_policy_set",
 	"admin_crew_records",
