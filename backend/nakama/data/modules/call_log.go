@@ -225,7 +225,8 @@ type callCounter struct {
 }
 
 // wrap gives an initializer that counts every RPC, the built-in calls that a
-// client may make and every realtime message with a before hook.
+// client may make and every realtime message with a before hook. A sign-in and
+// a refused call have a line of their own.
 func (l *callLog) wrap(initializer runtime.Initializer) runtime.Initializer {
 	if l == nil {
 		return initializer
@@ -271,6 +272,30 @@ func (c callCounter) RegisterBeforeGetUsers(fn beforeHook[*api.GetUsersRequest])
 
 func (c callCounter) RegisterBeforeListChannelMessages(fn beforeHook[*api.ListChannelMessagesRequest]) error {
 	return c.Initializer.RegisterBeforeListChannelMessages(counted(c.log, "ListChannelMessages", fn))
+}
+
+func (c callCounter) RegisterBeforeKickGroupUsers(fn beforeHook[*api.KickGroupUsersRequest]) error {
+	return c.Initializer.RegisterBeforeKickGroupUsers(counted(c.log, "KickGroupUsers", fn))
+}
+
+func (c callCounter) RegisterBeforeUpdateAccount(fn beforeHook[*api.UpdateAccountRequest]) error {
+	return c.Initializer.RegisterBeforeUpdateAccount(counted(c.log, "UpdateAccount", fn))
+}
+
+func (c callCounter) RegisterBeforeDeleteAccount(fn func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule) error) error {
+	return c.Initializer.RegisterBeforeDeleteAccount(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule) error {
+		err := fn(ctx, logger, db, nk)
+		c.log.note(builtinCaller(ctx), "DeleteAccount", err == nil)
+		return err
+	})
+}
+
+// The delete of a group has no before hook. It counts after it was done.
+func (c callCounter) RegisterAfterDeleteGroup(fn func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *api.DeleteGroupRequest) error) error {
+	return c.Initializer.RegisterAfterDeleteGroup(func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.DeleteGroupRequest) error {
+		c.log.note(builtinCaller(ctx), "DeleteGroup", true)
+		return fn(ctx, logger, db, nk, in)
+	})
 }
 
 func (c callCounter) RegisterBeforeReadStorageObjects(fn beforeHook[*api.ReadStorageObjectsRequest]) error {

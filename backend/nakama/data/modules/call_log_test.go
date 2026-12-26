@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +153,19 @@ type keepingInitializer struct {
 	rpc    map[string]func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, string) (string, error)
 	rt     map[string]func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *rtapi.Envelope) (*rtapi.Envelope, error)
 	groups func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *api.ListGroupsRequest) (*api.ListGroupsRequest, error)
+
+	deleteAccount func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule) error
+	deletedGroup  func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *api.DeleteGroupRequest) error
+}
+
+func (k *keepingInitializer) RegisterBeforeDeleteAccount(fn func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule) error) error {
+	k.deleteAccount = fn
+	return nil
+}
+
+func (k *keepingInitializer) RegisterAfterDeleteGroup(fn func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *api.DeleteGroupRequest) error) error {
+	k.deletedGroup = fn
+	return nil
 }
 
 func (k *keepingInitializer) RegisterRpc(id string, fn func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, string) (string, error)) error {
@@ -220,20 +235,79 @@ func TestCallLogWrapKeepsTheAnswer(t *testing.T) {
 	}
 }
 
-// Every built-in call that a client may make counts under its own name. A
-// typed test of ten hooks says no more than the source does.
+// Every built-in call that a client may make counts under its own name. The
+// list comes from the source of the module, so a new hook cannot be missed.
+// Sign-in and link have lines of their own (sign_in.go).
 func TestCallLogCountsTheBuiltinCalls(t *testing.T) {
-	src, err := os.ReadFile("call_log.go")
+	counts, err := os.ReadFile("call_log.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range []string{
-		"CreateGroup", "JoinGroup", "LeaveGroup", "ListGroupUsers", "ListUserGroups", "ListGroups",
-		"GetUsers", "ListChannelMessages", "ReadStorageObjects", "WriteStorageObjects",
-	} {
-		if !strings.Contains(string(src), "c.Initializer.RegisterBefore"+call+`(counted(c.log, "`+call+`", fn))`) {
-			t.Errorf("%s does not count", call)
+	registered := regexp.MustCompile(`initializer\.RegisterBefore(\w+)\(Before\w+\)`)
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
 		}
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range registered.FindAllStringSubmatch(string(src), -1) {
+			call := m[1]
+			if strings.HasPrefix(call, "Authenticate") || strings.HasPrefix(call, "Link") {
+				continue
+			}
+			// These two are always refused, and that has a line of its own.
+			if call == "ListStorageObjects" || call == "DeleteStorageObjects" {
+				continue
+			}
+			found++
+			if !strings.Contains(string(counts), "c.Initializer.RegisterBefore"+call+"(counted(c.log, \""+call+"\", fn))") &&
+				!strings.Contains(string(counts), "c.log.note(builtinCaller(ctx), \""+call+"\"") {
+				t.Errorf("%s does not count", call)
+			}
+		}
+	}
+	if found < 13 {
+		t.Errorf("the test found only %d hooks", found)
+	}
+}
+
+func TestCallLogCountsWhatDeletes(t *testing.T) {
+	l, lines, _ := newTestCallLog()
+	l.watch(callLogUser)
+	k := &keepingInitializer{}
+	in := l.wrap(k)
+	refusal := runtime.NewError("no", 7)
+	ctx := ctxWithUser(callLogUser)
+
+	var answer error
+	if err := in.RegisterBeforeDeleteAccount(func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule) error { return answer }); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.RegisterAfterDeleteGroup(func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *api.DeleteGroupRequest) error {
+		return answer
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, answer = range []error{nil, refusal} {
+		if err := k.deleteAccount(ctx, nil, nil, nil); err != answer {
+			t.Errorf("delete account = %v, want %v", err, answer)
+		}
+		if err := k.deletedGroup(ctx, nil, nil, nil, &api.DeleteGroupRequest{}); err != answer {
+			t.Errorf("delete group = %v, want %v", err, answer)
+		}
+	}
+	l.flush()
+	// After the delete of a group the call was made, whatever our hook says.
+	want := []string{"info calls: account=" + callLogUser + " ok=DeleteAccount:1,DeleteGroup:2 refused=DeleteAccount:1"}
+	if got := lines(); !reflect.DeepEqual(got, want) {
+		t.Errorf("log = %q, want %q", got, want)
 	}
 }
 

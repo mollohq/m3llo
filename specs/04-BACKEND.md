@@ -889,7 +889,7 @@ The server writes which calls an account makes to its own log. It does this for 
 calls: account=<account id> ok=crew_feed:3,ListGroups:1 refused=join_by_invite_code:5
 ```
 
-There is one line for each account and minute, and only for a minute with calls. A line has the names of the calls and how many. It has no payload, no crew and no name. A `trap_call` has a line of its own at the time of the call. The lines stay in the log of the install. They are not part of the service events. The code is in `call_log.go`.
+There is one line for each account and minute, and only for a minute with calls. A line has the names of the calls and how many. It has no payload, no crew and no name. A sign-in and a `trap_call` have a line of their own at the time of the call. The lines stay in the log of the install. They are not part of the service events. The code is in `call_log.go`.
 
 ---
 
