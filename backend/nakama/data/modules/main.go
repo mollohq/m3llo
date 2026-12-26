@@ -61,6 +61,13 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		logger.Warn("Snapshots S3 not configured (SNAPSHOTS_S3_BUCKET / S3_ENDPOINT not set)")
 	}
 
+	// The events about this install, for a receiver of its own
+	// (service_events.go). Off by default. The hooks use the sender, so it
+	// comes before them.
+	if err := startServiceEvents(ctx, logger, nk, initializer); err != nil {
+		return err
+	}
+
 	// -----------------------------------------------------------------------
 	// Auth hooks
 	// -----------------------------------------------------------------------
