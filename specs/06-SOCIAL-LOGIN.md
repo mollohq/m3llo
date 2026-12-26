@@ -303,7 +303,7 @@ The signed `openid.return_to` value contains `state`. The backend does not compa
 
 ### 5.7 Known Limits
 
-- The port is fixed at 29405. One flow can wait at a time. Section 5.9 gives the result of a second request.
+- The port is fixed at 29405. One flow waits at a time. A second click on the same provider and intent opens the waiting flow's browser page again. Another provider or intent stops the waiting flow and starts a new one (§5.9).
 - Discord and Twitch use the implicit flow, so they have no PKCE. The token passes through the browser.
 
 ### 5.8 Errors
@@ -354,8 +354,10 @@ A flow waits for the user for up to 120 s. The core command loop must not wait w
 
 1. `Command::Auth<Provider>` and `Command::Link<Provider>` start the flow on a blocking thread and return at once. `BrowserFlows` in `mello-core/src/client/browser_flow.rs` keeps the waiting flow.
 2. The loop takes the outcome in its `select!`. It then exchanges the Google code, and signs in or links as before. Link uses `link_or_switch` (Google: `link_or_switch_google`).
-3. While a flow waits, a second sign-in or link request is ignored. The core logs `[auth] <Provider> <sign-in|link> ignored: the <Provider> <sign-in|link> still waits for the browser`. The waiting flow continues. The port is fixed, and a stopped flow cannot give its port to a new flow at once.
-4. Logout, account delete and loop shutdown stop the waiting flow with `FlowCancel`. The flow returns `Aborted` at once and releases the port. An identity that arrives before the stop is discarded.
+3. While a flow waits, a second request for the same provider and intent opens the browser again at the same authorize URL. No new flow starts and no new callback server binds. The flow keeps its 120 s timeout. The core logs `[auth] reopening the browser for the waiting <Provider> <sign-in|link>`. A request before the flow sets its page starts no browser page; the flow opens the browser once when it is ready.
+4. A request for another provider or the other intent stops the waiting flow with `FlowCancel` and starts the new one. The old outcome is discarded. The old `tiny_http` listener closes on its accept thread, so the new flow retries the bind on port 29405 for up to 1 s while the port returns `AddrInUse`. Another bind error, or a port still in use after 1 s, fails the new flow with `ServerStart`.
+5. If the browser does not open again, the waiting flow stops and the app reports the browser failure.
+6. Logout, account delete and loop shutdown stop the waiting flow with `FlowCancel`. The flow returns `Aborted` at once and releases the port. An identity that arrives before the stop is discarded.
 
 ---
 
@@ -1576,7 +1578,8 @@ For setup instructions on obtaining these credentials, see [06a-SOCIAL-LOGIN-SET
 - [ ] Callback with a missing or wrong `state` is rejected and the flow continues to wait
 - [ ] A refusal at the provider with the correct `state` ends the flow at once: "You cancelled the <Provider> sign-in."
 - [ ] The command loop handles commands and voice ticks while a flow waits
-- [ ] A second sign-in or link request while a flow waits is ignored
+- [ ] A second click on the same provider and intent opens the browser again at the waiting flow, with no new callback bind
+- [ ] A click on another provider or intent stops the waiting flow and starts the new one
 - [ ] Request to a path other than the callback is rejected and the flow continues to wait
 - [ ] Steam `return_to` carries `state`, and the forwarded query has no `state` pair
 - [ ] Session persists across restarts
