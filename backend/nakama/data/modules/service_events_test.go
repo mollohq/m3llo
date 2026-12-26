@@ -50,6 +50,7 @@ type eventsReceiver struct {
 	*httptest.Server
 	mu       sync.Mutex
 	status   int
+	body     string // of an answer with status 200
 	accepted []sentBatch
 	largest  int
 	requests int
@@ -71,10 +72,13 @@ func newEventsReceiver(t *testing.T) *eventsReceiver {
 		defer r.mu.Unlock()
 		r.requests++
 		r.largest = max(r.largest, len(b.Events))
-		if r.status == http.StatusNoContent {
+		if r.status == http.StatusNoContent || r.status == http.StatusOK {
 			r.accepted = append(r.accepted, b)
 		}
 		w.WriteHeader(r.status)
+		if r.status == http.StatusOK {
+			_, _ = io.WriteString(w, r.body)
+		}
 	}))
 	t.Cleanup(r.Close)
 	return r
@@ -84,6 +88,13 @@ func (r *eventsReceiver) answer(status int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.status = status
+}
+
+// reply answers status 200 with a body from now on.
+func (r *eventsReceiver) reply(body string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.status, r.body = http.StatusOK, body
 }
 
 func (r *eventsReceiver) batches() []sentBatch {

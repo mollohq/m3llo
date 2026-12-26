@@ -72,15 +72,16 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		}
 	}()
 
+	// The pause of new accounts and its switches (account_guard.go). The
+	// sign-in hooks and the service events ask it, so it comes first.
+	if err := startAccountGuard(ctx, logger, nk); err != nil {
+		return err
+	}
+
 	// The events about this install, for a receiver of its own
 	// (service_events.go). Off by default. The hooks use the sender, so it
 	// comes before them.
 	if err := startServiceEvents(ctx, logger, nk, initializer); err != nil {
-		return err
-	}
-	// The pause of new accounts and its switches (account_guard.go). The
-	// sign-in hooks ask it.
-	if err := startAccountGuard(ctx, logger, nk); err != nil {
 		return err
 	}
 

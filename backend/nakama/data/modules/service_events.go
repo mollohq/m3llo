@@ -34,6 +34,9 @@ import (
 // time. It has no name, email, address or message. An account is a keyed hash
 // of its id, so the receiver can count accounts and cannot look one up.
 //
+// The receiver can answer a batch with actions for the account guard
+// (account_guard.go). The guard decides what it does with them.
+//
 // The sender works in the background. A call from a player never waits for
 // it, and an event that cannot be sent is counted and dropped at some point.
 
@@ -52,6 +55,8 @@ const (
 	serviceEventsReserved = 5
 	// serviceEventsMaxCount is the highest count of one event.
 	serviceEventsMaxCount = 1_000_000
+	// serviceEventsAnswer is the most bytes of an answer that are read.
+	serviceEventsAnswer = 64 << 10
 	// newAccountAge is how long an account counts as new.
 	newAccountAge = 24 * time.Hour
 )
@@ -274,9 +279,16 @@ type eventLine struct {
 	At     int64  `json:"at"`
 }
 
+// eventGuard tells the receiver which actions this install carries out.
+type eventGuard struct {
+	Block bool `json:"block"`
+	Pause bool `json:"pause"`
+}
+
 type eventBatch struct {
 	V       int         `json:"v"`
 	Service string      `json:"service"`
+	Guard   eventGuard  `json:"guard"`
 	Boot    string      `json:"boot"`
 	Version string      `json:"version"`
 	Dropped int64       `json:"dropped"`
@@ -301,7 +313,8 @@ func (s *serviceEvents) send(ctx context.Context) (ok bool) {
 	}()
 
 	s.resolve(ctx, batch)
-	out := eventBatch{V: 1, Service: "nakama", Boot: s.boot, Version: s.cfg.version, Dropped: dropped}
+	switches := guard.state()
+	out := eventBatch{V: 1, Service: "nakama", Guard: eventGuard{Block: switches.Block, Pause: switches.Pause}, Boot: s.boot, Version: s.cfg.version, Dropped: dropped}
 	for _, e := range batch {
 		out.Events = append(out.Events, eventLine{Kind: e.kind, Detail: e.detail, Who: s.who(e.userID), New: e.isNew, N: e.n, At: e.at})
 	}
@@ -309,7 +322,7 @@ func (s *serviceEvents) send(ctx context.Context) (ok bool) {
 	if err != nil {
 		panic(err)
 	}
-	status, err := s.post(ctx, body)
+	status, answer, err := s.post(ctx, body)
 	switch {
 	case err != nil:
 		s.putBack(batch)
@@ -332,6 +345,11 @@ func (s *serviceEvents) send(ctx context.Context) (ok bool) {
 		s.failing = false
 		s.logger.Info("service events: the receiver answers again")
 	}
+	// The batch has arrived, whatever the actions do. After stop there is no
+	// time for one.
+	if s.live.Err() == nil {
+		guard.apply(s.live, readActions(answer), s.who)
+	}
 	return true
 }
 
@@ -344,20 +362,22 @@ func (s *serviceEvents) failed(why string) {
 	}
 }
 
-func (s *serviceEvents) post(ctx context.Context, body []byte) (int, error) {
+// post sends one body and gives the status and the answer. An answer that is
+// too long or not complete comes cut: it is no valid JSON then.
+func (s *serviceEvents) post(ctx context.Context, body []byte) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.url, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+s.cfg.key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-	return resp.StatusCode, nil
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, serviceEventsAnswer))
+	return resp.StatusCode, answer, nil
 }
 
 // who is the name of an account in the events: a keyed hash of its id.

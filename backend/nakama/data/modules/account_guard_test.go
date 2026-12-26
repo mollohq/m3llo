@@ -346,7 +346,7 @@ func TestGuardStateIsForTheServer(t *testing.T) {
 		t.Fatal("the state is not closed for clients")
 	}
 	main := read("main.go")
-	if at, hooks := strings.Index(main, "startAccountGuard("), strings.Index(main, "registerSignInHooks("); at < 0 || at > hooks {
-		t.Fatal("the guard does not start before the first hook")
+	if at, events := strings.Index(main, "startAccountGuard("), strings.Index(main, "startServiceEvents("); at < 0 || at > events {
+		t.Fatal("the guard does not start before the service events and the hooks")
 	}
 }
