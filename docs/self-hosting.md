@@ -30,6 +30,9 @@ Build from source, see [`specs/05-GETTING-STARTED.md`](../specs/05-GETTING-START
 ## Sign-in
 A social sign-in provider turns on only when its client ID is set in the backend environment. The IDs are listed in `backend/.env.example`. Without them, sign-in is email and password. The backend takes a Google or Apple sign-in only for the client IDs you set there. If you build the iOS app, add its IDs as `GOOGLE_EXTRA_CLIENT_IDS` and `APPLE_EXTRA_CLIENT_IDS`.
 
+## Service events
+The backend can send small events about itself to a receiver of your own, for example that it started or refused a call. It is off by default, and nothing goes to us. Set `MELLO_EVENTS_URL` and `MELLO_EVENTS_KEY` in `backend/.env` to turn it on. The format is in [`specs/04-BACKEND.md`](../specs/04-BACKEND.md) section 11.1.
+
 ## Before you expose it
 
 The compose file is a development stack. Change these first:
