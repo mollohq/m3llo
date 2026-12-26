@@ -389,6 +389,8 @@ func TestClientPreSessionRPCs_NeverNeedTheHeader(t *testing.T) {
 var serverOnlyRPCs = []string{
 	"admin_capture_policy_get",
 	"admin_capture_policy_set",
+	"admin_crew_records",
+	"admin_crews",
 	"admin_dashboard_stats",
 	"admin_discover_curation_get",
 	"admin_discover_curation_set",
@@ -405,6 +407,8 @@ var serverOnlyRPCs = []string{
 	"admin_report_evidence",
 	"admin_scrub_user",
 	"admin_unban_user",
+	"admin_user",
+	"admin_users",
 	"guest_crew_feed",
 	"report_clip_share",
 	"report_crew_media",

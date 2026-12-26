@@ -88,16 +88,6 @@ services:
       - key: MEDIA_S3_PUBLIC_URL
         sync: false
 
-  - type: web
-    name: mello-console
-    runtime: docker
-    repo: https://github.com/mollohq/mello
-    branch: main
-    rootDir: backend/console-proxy
-    dockerfilePath: ./Dockerfile
-    region: frankfurt
-    plan: starter
-
 databases:
   - name: mello-db
     region: frankfurt
