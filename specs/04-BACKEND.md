@@ -560,18 +560,18 @@ The operator of an install acts on accounts and crews with these RPCs. All are s
 | `admin_delete_user` | `{user_id, username, reason, actor}` | `{"success":true}`. FAILED_PRECONDITION (9) when `username` is not the username of the account |
 | `admin_crew_members` | `{crew_id}` | `{members, total}`. A member has the fields of `admin_users` (§4.8) and `role`. The owner is first, then the admins, then the members, each with the oldest account first. At most 500. A join request and a ban are no membership |
 | `admin_kick_crew_member` | `{crew_id, user_id, reason, actor}` | `{"success":true}`. FAILED_PRECONDITION (9) for the owner, NOT_FOUND (5) for a person who is no member |
-| `admin_delete_crew` | `{crew_id, name, reason, actor}` | `{"success":true}`. NOT_FOUND (5) for an unknown crew. FAILED_PRECONDITION (9) when `name` is not the name of the crew |
+| `admin_delete_crew` | `{crew_id, name, reason, actor}` | `{"success":true}`. NOT_FOUND (5) for an unknown crew. FAILED_PRECONDITION (9) when `name` is not the name of the crew. INTERNAL (13) with `run admin_purge_crew` when the crew is gone and its purge could not be recorded: then nothing else deletes the data |
 | `admin_account_guard_get` | `{}` | The state (below) and `banned`: the 200 newest bans, `{id, username, display_name, avatar_url, created, by, reason, banned_at}` |
 | `admin_account_guard_set` | `{block, pause, actor}`, both switches | The state |
 | `admin_new_accounts_pause` | `{on, actor}` | The state |
 
-**Ban.** Nakama refuses every sign-in of a banned account and ends its sessions. The server also takes the account out of voice and ends its streams. The crews of the account do not change. The record `account_bans/ban` of the account has `{by, reason, at}`. `by` is `admin` or `system`. An unban deletes the record. A ban with no record has `by` and `reason` empty.
+**Ban.** Nakama refuses every sign-in of a banned account and ends its sessions. The server also takes away its seat in voice, ends its streams and shows it as offline. The crews of the account do not change. The record `account_bans/ban` of the account has `{by, reason, at}`. `by` is `admin` or `system`. An unban deletes the record. A ban with no record has `by` and `reason` empty.
 
 **Delete of an account.** It is final. It runs the same steps as a person who deletes the account in the app (spec 16 section 10.2): a crew with other members gets a new owner, a crew with no other member goes too, and the scrub removes the traces of the account. When a crew cannot be handed over, nothing is deleted and the answer is UNAVAILABLE (14).
 
 **Kick.** It does what `kick_crew_member` does. The person can join again with an invite.
 
-**Removal of a crew.** It is final and does what `delete_crew` does: the voice, the stream and the pushes of the crew end, web guests leave too, and the purge removes everything of the crew (spec 16 section 10.3).
+**Removal of a crew.** It is final and does what `delete_crew` does: everybody loses the seat in its voice rooms, web guests too, the stream and the pushes of the crew end, and the purge removes everything of the crew (spec 16 section 10.3).
 
 **The account guard.** The state is one object, `account_guard/state`, system-owned. No client can read it.
 
@@ -808,7 +808,7 @@ The two variables with `EXTRA` are lists with commas. With no client id for a pr
 | Sign-in during a pause | The server |
 |---|---|
 | Device with an account | Accepts it |
-| Device with no account | Refuses it with `UNAVAILABLE` (14, HTTP 503) and the text "New accounts are closed for a short time. Try again later." The clients show this text |
+| Device with no account | Refuses it with `UNAVAILABLE` (14, HTTP 503) and the text "New accounts are closed for a short time. Try again later." An app can show this text. The desktop app and the web lounge show their own text for a failed sign-in |
 | Device, when the look at the devices fails | Lets it go on with `create` false |
 | Email, Google, Apple, custom | Sets `create` to false. A person with no account gets the answer of Nakama for an unknown account. The clients never make an account in these ways |
 
@@ -984,7 +984,7 @@ The sender runs in the background. A request from a client never waits for it. I
 
 | Action | The server | Limits |
 |---|---|---|
-| `block` | Bans the account with this `who`, with `by` = `system` and `why` as the reason | Only an account that is less than 24 hours old. At most 20 in one hour. An account that has a ban, or that this process banned before, is left alone. So an unban by the operator holds |
+| `block` | Bans the account with this `who`, with `by` = `system` and `why` as the reason | Only an account that is less than 24 hours old. At most 20 in one hour. An account that has a ban is left alone. So is an account that this process banned before: when the operator unbans it, the server does not ban it again until a restart |
 | `pause` | Pauses new accounts for `minutes` | At most 30 minutes. A pause that runs is not made longer. None starts within 60 minutes after the operator ended one |
 
 - A `block` over the limit is refused, and a pause of 30 minutes starts when its switch is on.

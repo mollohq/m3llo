@@ -46,7 +46,7 @@ const (
 )
 
 var (
-	// The apps show this text to the person as it is.
+	// The text is for a person: an app can show it as it is.
 	errNewAccountsPaused = runtime.NewError("New accounts are closed for a short time. Try again later.", 14) // UNAVAILABLE
 
 	errAutoPauseHeld = errors.New("the operator ended a pause a short time ago")

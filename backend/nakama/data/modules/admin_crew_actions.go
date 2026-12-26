@@ -178,8 +178,13 @@ func AdminDeleteCrewRPC(ctx context.Context, logger runtime.Logger, _ *sql.DB, n
 	if req.Name != groups[0].GetName() {
 		return "", runtime.NewError("the name is not the one of the crew", 9) // FAILED_PRECONDITION
 	}
-	if err := removeCrew(ctx, logger, nk, req.CrewID); err != nil {
+	purged, err := removeCrew(ctx, logger, nk, req.CrewID)
+	if err != nil {
 		return "", err
+	}
+	if !purged {
+		logger.Error("admin_delete_crew: crew=%s actor=%s: the crew is gone, its data is not", req.CrewID, req.Actor)
+		return "", runtime.NewError("the crew is gone, but its data is not deleted: run admin_purge_crew", 13) // INTERNAL
 	}
 	logger.Info("admin_delete_crew: crew=%s actor=%s", req.CrewID, req.Actor)
 	return `{"success":true}`, nil

@@ -433,7 +433,8 @@ func DeleteCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 		return "", runtime.NewError("only the crew owner can delete", 7)
 	}
 
-	if err := removeCrew(ctx, logger, nk, req.CrewID); err != nil {
+	// The crew is gone also when its purge has no record. That is in the log.
+	if _, err := removeCrew(ctx, logger, nk, req.CrewID); err != nil {
 		return "", err
 	}
 
@@ -442,22 +443,21 @@ func DeleteCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 }
 
 // removeCrew deletes a crew for its owner and for the operator. The caller has
-// checked the rights.
-func removeCrew(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) error {
+// checked the rights. purged is false when the crew is gone and nothing will
+// delete its data.
+func removeCrew(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) (purged bool, err error) {
 	if err := nk.GroupDelete(ctx, crewID); err != nil {
 		logger.Error("Failed to delete crew %s: %v", crewID, err)
-		return runtime.NewError("failed to delete crew", 13)
+		return false, runtime.NewError("failed to delete crew", 13)
 	}
 	InvalidateCrewState(crewID)
 	// Everything of the crew goes with it (specs/16-CREW-EVENT-LEDGER.md section 10).
-	startCrewPurge(ctx, logger, nk, crewID)
-	return nil
+	return startCrewPurge(ctx, logger, nk, crewID) == nil, nil
 }
 
 // endCrewLive ends the voice, the stream and the pushes of a crew that is
 // gone. Voice goes by the rooms and not by the members: a web guest is no
-// member. The group is gone, so nobody can take a seat again. It runs before the
-// purge: the end of a voice session and of a stream writes to the feed.
+// member.
 func endCrewLive(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) {
 	for _, userID := range crewVoiceUsers(crewID) {
 		voiceLeaveInternal(ctx, logger, nk, userID)

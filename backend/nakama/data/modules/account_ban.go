@@ -89,6 +89,7 @@ func banAccount(ctx context.Context, logger runtime.Logger, nk runtime.NakamaMod
 		return err
 	}
 	endVoiceAndStreams(ctx, logger, nk, userID)
+	showOffline(ctx, logger, nk, userID)
 	ban.At = adminTime(time.Now())
 	value, _ := json.Marshal(ban)
 	if _, err := nk.StorageWrite(ctx, []*runtime.StorageWrite{{
@@ -104,7 +105,8 @@ func banAccount(ctx context.Context, logger runtime.Logger, nk runtime.NakamaMod
 // it hosts. A web guest is in the voice of a crew and is no member of it, so
 // the voice part does not look at the crews.
 func endVoiceAndStreams(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, userID string) {
-	voiceLeaveInternal(ctx, logger, nk, userID)
+	// The sessions of the account end too, and that writes "offline".
+	voiceLeaveInternal(ctx, logger, nk, userID, voiceLeaveInternalOpts{skipPresenceWrite: true})
 	forgetGuestSession(userID)
 	crews, err := adminUserCrews(ctx, nk, userID)
 	if err != nil {
@@ -114,6 +116,23 @@ func endVoiceAndStreams(ctx context.Context, logger runtime.Logger, nk runtime.N
 	for _, c := range crews {
 		endStreamOnCrewExit(ctx, logger, nk, userID, c.ID)
 	}
+}
+
+// showOffline writes "offline" for a banned account. The end of its sessions
+// writes it too, but the end of a stream can write the old status after that,
+// and a person with no session has nothing that writes it.
+func showOffline(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, userID string) {
+	p, err := ReadPresence(ctx, nk, userID)
+	if err == nil && p.Status == StatusOffline {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	p = &UserPresence{UserID: userID, Status: StatusOffline, LastSeen: now, Activity: &Activity{Type: ActivityNone}, UpdatedAt: now}
+	if err := WritePresence(ctx, nk, p); err != nil {
+		logger.Warn("user=%s: the presence is not written, the account can show as online: %v", userID, err)
+		return
+	}
+	NotifyPresenceChanged(ctx, logger, nk, userID, p)
 }
 
 // AdminBanUserRPC bans one account. {user_id, reason, actor} ->

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -259,15 +261,16 @@ func SubscribeSidebarRPC(ctx context.Context, logger runtime.Logger, db *sql.DB,
 
 // getSubscribersForCrew returns all users subscribed to a crew (active or sidebar).
 func getSubscribersForCrew(crewID string) []*UserSubscription {
+	// A copy: the map of the crew changes while others come and go.
 	crewSubscribersMu.RLock()
-	userIDs := crewSubscribers[crewID]
+	userIDs := slices.Collect(maps.Keys(crewSubscribers[crewID]))
 	crewSubscribersMu.RUnlock()
 
 	subscriptionsMu.RLock()
 	defer subscriptionsMu.RUnlock()
 
 	subs := make([]*UserSubscription, 0, len(userIDs))
-	for uid := range userIDs {
+	for _, uid := range userIDs {
 		if sub, ok := subscriptions[uid]; ok {
 			subs = append(subs, sub)
 		}
@@ -675,21 +678,15 @@ var sidebar = &sidebarBatcher{}
 
 // FlushSidebarUpdates sends batched sidebar updates to all subscribers.
 func FlushSidebarUpdates(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule) {
-	subscriptionsMu.RLock()
-	// Collect all subscriptions snapshot
-	allSubs := make([]*UserSubscription, 0, len(subscriptions))
-	for _, sub := range subscriptions {
-		allSubs = append(allSubs, sub)
-	}
-	subscriptionsMu.RUnlock()
-
 	// Group by user (deduplicate across sessions)
 	type userSidebar struct {
 		userID  string
 		crewIDs []string
 	}
 	userMap := make(map[string]*userSidebar)
-	for _, sub := range allSubs {
+	// All under the lock: the crews of a person change while others push.
+	subscriptionsMu.RLock()
+	for _, sub := range subscriptions {
 		if len(sub.SidebarCrews) == 0 {
 			continue
 		}
@@ -702,6 +699,7 @@ func FlushSidebarUpdates(ctx context.Context, logger runtime.Logger, nk runtime.
 			us.crewIDs = append(us.crewIDs, cid)
 		}
 	}
+	subscriptionsMu.RUnlock()
 
 	for _, us := range userMap {
 		// Deduplicate crew IDs

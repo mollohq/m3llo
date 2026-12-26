@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/heroiclabs/nakama-common/api"
+	"github.com/heroiclabs/nakama-common/runtime"
 )
 
 // The crew actions of the operator (admin_crew_actions.go), and the end of a
@@ -31,6 +32,8 @@ type crewNk struct {
 	kickErr, groupDeleteErr error
 	kickedBy                []string
 	groupDeletes            int
+	// afterDelete runs when a group is deleted.
+	afterDelete func()
 }
 
 func (n *crewNk) GroupUsersKick(ctx context.Context, callerID, groupID string, ids []string) error {
@@ -45,6 +48,9 @@ func (n *crewNk) GroupDelete(ctx context.Context, id string) error {
 	n.groupDeletes++
 	if n.groupDeleteErr != nil {
 		return n.groupDeleteErr
+	}
+	if n.afterDelete != nil {
+		defer n.afterDelete()
 	}
 	return n.operatorNk.GroupDelete(ctx, id)
 }
@@ -396,6 +402,102 @@ func TestDeleteCrewThatFails(t *testing.T) {
 		t.Fatalf("the owner: %v, want INTERNAL", err)
 	}
 	wantCrewLive(t, nk, *purges)
+}
+
+// goneCallerNk is a store that refuses a request whose caller is gone, as the
+// database does.
+type goneCallerNk struct{ *crewNk }
+
+func (n *goneCallerNk) GroupsGetId(ctx context.Context, ids []string) ([]*api.Group, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return n.crewNk.GroupsGetId(ctx, ids)
+}
+
+func (n *goneCallerNk) StorageRead(ctx context.Context, reads []*runtime.StorageRead) ([]*api.StorageObject, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return n.crewNk.StorageRead(ctx, reads)
+}
+
+func (n *goneCallerNk) StorageWrite(ctx context.Context, writes []*runtime.StorageWrite) ([]*api.StorageObjectAck, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return n.crewNk.StorageWrite(ctx, writes)
+}
+
+func (n *goneCallerNk) StorageDelete(ctx context.Context, deletes []*runtime.StorageDelete) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return n.crewNk.StorageDelete(ctx, deletes)
+}
+
+func TestDeleteCrewGoesOnWhenTheCallerIsGone(t *testing.T) {
+	crew, purges := liveCrew(t)
+	ctx, gone := context.WithCancel(ctxWithUser(mcOwner))
+	crew.afterDelete = gone // the owner closes the app
+	if _, err := DeleteCrewRPC(ctx, testLogger(), nil, &goneCallerNk{crew}, `{"crew_id":"`+opCrew+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	wantCrewEnded(t, crew, *purges)
+}
+
+// The record is the order for the purge. It is there before anything that
+// takes time, so a stop of Nakama in between loses nothing.
+func TestThePurgeIsRecordedBeforeTheCrewEnds(t *testing.T) {
+	nk, _ := liveCrew(t)
+	recorded := false
+	crewPurgeAsync = func(func()) {
+		rec, err := readCrewPurgeRecord(context.Background(), nk, opCrew)
+		recorded = err == nil && rec != nil && seatsTaken(opRoom) == 1
+	}
+	if _, err := DeleteCrewRPC(ctxWithUser(mcOwner), testLogger(), nil, nk, `{"crew_id":"`+opCrew+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if !recorded {
+		t.Fatal("there is no record of the purge when the end of the crew starts")
+	}
+}
+
+// Without the record nothing is deleted, and the operator hears of it.
+func TestDeleteCrewWithNoPurgeRecord(t *testing.T) {
+	unsetServerSecretT(t)
+	for name, fail := range map[string]func(*crewNk){
+		"the record is not written": func(nk *crewNk) { nk.failWrite[CrewPurgeCollection] = true },
+		"the group is not read":     func(nk *crewNk) { nk.groupErr = errors.New("database down") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			nk, _ := liveCrew(t)
+			nk.put("crew_profile", opCrew, SystemUserID, map[string]string{"about": "x"})
+			nk.afterDelete = func() { fail(nk) }
+			_, err := opRPC(t, AdminDeleteCrewRPC, nk, removePayload(opCrew, opCrewIs))
+			if errCode(err) != 13 || !strings.Contains(err.Error(), "admin_purge_crew") {
+				t.Fatalf("%v, want INTERNAL and what to do", err)
+			}
+			if nk.groupDeletes != 1 {
+				t.Fatalf("%d deletes of the crew, want 1", nk.groupDeletes)
+			}
+			if !nk.has("crew_profile", opCrew) {
+				t.Error("data of the crew was deleted with no record of it")
+			}
+		})
+	}
+}
+
+// The app of the owner has nothing to do about it.
+func TestTheOwnerDeletesACrewWithNoPurgeRecord(t *testing.T) {
+	nk, _ := liveCrew(t)
+	nk.failWrite[CrewPurgeCollection] = true
+	if out, err := DeleteCrewRPC(ctxWithUser(mcOwner), testLogger(), nil, nk, `{"crew_id":"`+opCrew+`"}`); err != nil || out != `{"success":true}` {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if seatsTaken(opRoom) != 0 || subscribedTo(opCrew, opUser) {
+		t.Error("the voice and the pushes of a crew that is gone go on")
+	}
 }
 
 // ---------------------------------------------------------------------------

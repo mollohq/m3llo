@@ -214,6 +214,52 @@ func TestBanEndsVoiceAndStreams(t *testing.T) {
 	wantStreamEnded(t, nk.delNk, crew, sessionID, ended)
 }
 
+// endedNk ends the sessions of a banned account, as Nakama does: the end of
+// the last session writes the presence.
+type endedNk struct {
+	*operatorNk
+	sessionEnds bool
+}
+
+func (n *endedNk) UsersBanId(ctx context.Context, ids []string) error {
+	if err := n.operatorNk.UsersBanId(ctx, ids); err != nil || !n.sessionEnds {
+		return err
+	}
+	return WritePresence(ctx, n, &UserPresence{UserID: ids[0], Status: StatusOffline, Activity: &Activity{Type: ActivityNone}})
+}
+
+func TestABannedPersonIsOffline(t *testing.T) {
+	const crew = "op-crew-presence"
+	for name, sessionEnds := range map[string]bool{"the session ends first": true, "no session ends": false} {
+		t.Run(name, func(t *testing.T) {
+			nk := &endedNk{operatorNk: &operatorNk{delNk: hostStreamCrew(t, crew)}, sessionEnds: sessionEnds}
+			hostStarts(t, nk.delNk, crew, "")
+			seatInVoice("op-channel-2", crew, VoiceMemberState{UserID: mcHost, Username: "Host", JoinedAt: 1})
+			_ = WritePresence(context.Background(), nk, &UserPresence{UserID: mcHost, Status: StatusOnline, Activity: &Activity{Type: ActivityNone}})
+			if err := banAccount(context.Background(), testLogger(), nk, mcHost, accountBan{By: "admin", Reason: "spam"}); err != nil {
+				t.Fatal(err)
+			}
+			if p, err := ReadPresence(context.Background(), nk, mcHost); err != nil || p.Status != StatusOffline {
+				t.Fatalf("presence = %+v, %v, want offline", p, err)
+			}
+		})
+	}
+}
+
+// The last sign of life of a person who is offline stays as it is.
+func TestABanKeepsLastSeen(t *testing.T) {
+	nk := newOperatorNk()
+	nk.addMember(opCrew, opUser, "Kim")
+	const seen = "2026-03-02T09:29:59Z"
+	_ = WritePresence(context.Background(), nk, &UserPresence{UserID: opUser, Status: StatusOffline, LastSeen: seen})
+	if err := banAccount(context.Background(), testLogger(), nk, opUser, accountBan{By: "admin", Reason: "spam"}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := ReadPresence(context.Background(), nk, opUser); p.LastSeen != seen {
+		t.Fatalf("last seen = %q, want %q", p.LastSeen, seen)
+	}
+}
+
 func TestReportBanWritesTheRecord(t *testing.T) {
 	nk, _ := newAdminModNk(t)
 	id := reportAs(t, nk, "ida", reportBody("message", `,"message_id":"`+modMsg+`"`))

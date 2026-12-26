@@ -1238,7 +1238,12 @@ Media of the user:
 
 `delete_crew`, `admin_delete_crew` (specs/04-BACKEND.md section 4.9) and the `AfterDeleteGroup` hook (`AfterDeleteCrew`) start the purge (`purgeCrewData`). The scrub of an account starts it for a crew the user was the only member of (section 10.2).
 
-Before the purge the three end what is live in the crew (`endCrewLive`): everybody in its voice rooms leaves, web guests too, the stream ends, and the pushes of the crew stop. This runs only when the group is read and is gone.
+The start does these steps. It goes on when the caller is gone.
+
+1. It reads the group. When the group exists, or the read fails, it stops.
+2. It writes the purge record.
+3. In the background it ends what is live in the crew (`endCrewLive`): everybody loses the seat in its voice rooms, web guests too, the stream ends, and the pushes of the crew stop.
+4. In the background it runs the purge. Without a record it does not.
 
 The purge record is `ledger_crew_purge/{crew_id}`, system-owned. It is written before anything is deleted, and it is kept for good. It is the proof that the crew was a crew of this install: a bucket can be shared with another install.
 
