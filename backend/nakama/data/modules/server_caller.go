@@ -43,6 +43,7 @@ const (
 // refuses every call, except on an install with serverRPCOpenEnv=1.
 func requireServerCaller(ctx context.Context, rpc string) error {
 	if uid, _ := ctx.Value(runtime.RUNTIME_CTX_USER_ID).(string); uid != "" {
+		noteEvent("refused_server_call", rpc, uid)
 		return runtime.NewError(rpc+" is server-to-server only", 7) // PERMISSION_DENIED
 	}
 	want := strings.TrimSpace(os.Getenv(serverRPCSecretEnv))
@@ -53,6 +54,7 @@ func requireServerCaller(ctx context.Context, rpc string) error {
 		return runtime.NewError(rpc+" is closed: this install has no server secret", 7) // PERMISSION_DENIED
 	}
 	if !requestHasServerSecret(ctx, want) {
+		noteEvent("refused_server_call", rpc, "")
 		return runtime.NewError(rpc+" needs the server secret", 7) // PERMISSION_DENIED
 	}
 	return nil

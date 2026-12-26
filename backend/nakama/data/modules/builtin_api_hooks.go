@@ -408,6 +408,7 @@ func refuseBuiltinCall[T any](call string) func(context.Context, runtime.Logger,
 	return func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in T) (T, error) {
 		var none T
 		logger.Warn("built-in call refused: call=%s caller=%s", call, builtinCaller(ctx))
+		noteEvent("trap_call", call, builtinCaller(ctx))
 		return none, errBuiltinCallRefused
 	}
 }
@@ -416,6 +417,7 @@ func refuseBuiltinCall[T any](call string) func(context.Context, runtime.Logger,
 func refuseBuiltinRt(message string) func(context.Context, runtime.Logger, *sql.DB, runtime.NakamaModule, *rtapi.Envelope) (*rtapi.Envelope, error) {
 	return func(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *rtapi.Envelope) (*rtapi.Envelope, error) {
 		logger.Warn("realtime message refused: message=%s caller=%s", message, builtinCaller(ctx))
+		noteEvent("trap_call", "rt."+message, builtinCaller(ctx))
 		return nil, errBuiltinCallRefused
 	}
 }
