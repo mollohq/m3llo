@@ -7,10 +7,14 @@
 //! [`BrowserFlows::finished`] in its `select!` and then completes the sign-in
 //! or link with the result.
 //!
-//! The callback server has one fixed port, so one flow can wait at a time. A
-//! start request while a flow waits is ignored with a log line. The waiting
-//! flow continues. A cancelled flow cannot give its port to a new flow at
-//! once: the old listener closes on a thread that the app cannot join.
+//! The callback server has one fixed port, so one flow can wait at a time.
+//! A second click on the same provider and intent opens the browser again at
+//! the flow that waits; no new callback server binds (#100). A click on
+//! another provider or intent stops the waiting flow and starts the new one.
+//! The old listener closes on a tiny_http thread that the app cannot join, so
+//! the OAuth flow retries the port while the old listener closes.
+
+use std::sync::Arc;
 
 use tokio::task::{JoinError, JoinHandle};
 
@@ -120,32 +124,104 @@ struct Pending {
     task: JoinHandle<FlowResult>,
 }
 
+/// What [`BrowserFlows::start`] did with a sign-in or link request.
+#[derive(Debug)]
+pub enum FlowStart {
+    /// Started a new flow on a blocking thread.
+    Started,
+    /// Stopped the flow that waited and started this one.
+    Replaced,
+    /// Opened the browser again at the waiting flow. No new flow started.
+    Reopened,
+    /// The matching flow still starts. Its browser page is not open yet, so
+    /// there is nothing to reopen. The flow opens the browser when it is ready.
+    Starting,
+    /// The browser page of the matching flow did not open again. The flow was
+    /// stopped, so the caller can report the error.
+    ReopenFailed(OAuthError),
+}
+
+type BrowserOpener = Arc<dyn Fn(&str) -> Result<(), OAuthError> + Send + Sync>;
+
 /// The browser flow that waits now, if any. Owned by the command loop.
-#[derive(Default)]
 pub struct BrowserFlows {
     pending: Option<Pending>,
+    open_browser: BrowserOpener,
+}
+
+impl Default for BrowserFlows {
+    fn default() -> Self {
+        Self {
+            pending: None,
+            open_browser: Arc::new(crate::oauth::open_browser),
+        }
+    }
 }
 
 impl BrowserFlows {
     /// Start `run` on a blocking thread and return at once. `run` gets the
     /// flow's cancel handle.
     ///
-    /// While a flow waits, a new request is ignored and this returns `false`.
+    /// With a flow waiting:
+    /// - Same provider and intent: open the waiting flow's browser page again.
+    ///   No new flow starts and no new callback server binds.
+    /// - Another provider or intent: stop the waiting flow and start `run`.
+    ///   The new flow retries the callback port while the old listener closes.
+    ///
     /// Must be called inside a Tokio runtime.
-    pub fn start<F>(&mut self, provider: SocialProvider, intent: FlowIntent, run: F) -> bool
+    pub fn start<F>(&mut self, provider: SocialProvider, intent: FlowIntent, run: F) -> FlowStart
     where
         F: FnOnce(&FlowCancel) -> FlowResult + Send + 'static,
     {
         if let Some(waiting) = &self.pending {
+            if waiting.provider == provider
+                && waiting.intent == intent
+                && !waiting.cancel.is_cancelled()
+            {
+                let Some(url) = waiting.cancel.browser_url() else {
+                    log::info!(
+                        "[auth] {} {} still starts; the browser page is not open yet",
+                        provider.label(),
+                        intent.describe(),
+                    );
+                    return FlowStart::Starting;
+                };
+                log::info!(
+                    "[auth] reopening the browser for the waiting {} {}",
+                    provider.label(),
+                    intent.describe(),
+                );
+                if let Err(error) = (self.open_browser)(&url) {
+                    log::warn!(
+                        "[auth] could not open the browser again for the {} {}: {}",
+                        provider.label(),
+                        intent.describe(),
+                        error
+                    );
+                    if let Some(waiting) = self.pending.take() {
+                        waiting.cancel.cancel();
+                    }
+                    return FlowStart::ReopenFailed(error);
+                }
+                return FlowStart::Reopened;
+            }
+        }
+
+        // Another provider or intent waits, or the waiting flow was stopped
+        // and its outcome is not taken yet. Drop its result and start anew.
+        let replaced = if let Some(waiting) = self.pending.take() {
             log::info!(
-                "[auth] {} {} ignored: the {} {} still waits for the browser",
+                "[auth] {} {} replaces the waiting {} {}",
                 provider.label(),
                 intent.describe(),
                 waiting.provider.label(),
                 waiting.intent.describe(),
             );
-            return false;
-        }
+            waiting.cancel.cancel();
+            true
+        } else {
+            false
+        };
 
         let cancel = FlowCancel::default();
         let flow_cancel = cancel.clone();
@@ -161,7 +237,24 @@ impl BrowserFlows {
             cancel,
             task,
         });
-        true
+        if replaced {
+            FlowStart::Replaced
+        } else {
+            FlowStart::Started
+        }
+    }
+
+    /// Use `open` instead of the system browser, so a test can record the
+    /// pages that open again.
+    #[cfg(test)]
+    fn with_browser<F>(open: F) -> Self
+    where
+        F: Fn(&str) -> Result<(), OAuthError> + Send + Sync + 'static,
+    {
+        Self {
+            pending: None,
+            open_browser: Arc::new(open),
+        }
     }
 
     /// True while a flow waits.
@@ -172,7 +265,7 @@ impl BrowserFlows {
 
     /// Stop the waiting flow, if any. Its outcome still arrives through
     /// [`BrowserFlows::finished`], always as [`OAuthError::Aborted`]. Until
-    /// then, the flow holds the port, and new start requests are ignored.
+    /// then, the flow holds the port, and a new start request replaces it.
     pub fn cancel(&self) {
         if let Some(waiting) = &self.pending {
             log::info!(
@@ -228,6 +321,9 @@ mod tests {
     use std::time::Duration;
 
     const LIMIT: Duration = Duration::from_secs(10);
+    const PAGE_URL: &str = "https://provider.test/authorize?state=page";
+
+    type BrowserLog = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
     /// A flow that waits until the test sends it a result, like a user who
     /// has not finished in the browser yet.
@@ -241,6 +337,59 @@ mod tests {
         })
     }
 
+    /// Browser flows whose opener records every URL it receives.
+    fn recording_browser() -> (BrowserFlows, BrowserLog) {
+        let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let log = std::sync::Arc::clone(&opened);
+        let flows = BrowserFlows::with_browser(move |url| {
+            log.lock().expect("browser log").push(url.to_string());
+            Ok(())
+        });
+        (flows, opened)
+    }
+
+    fn opened_pages(opened: &BrowserLog) -> Vec<String> {
+        opened.lock().expect("browser log").clone()
+    }
+
+    /// A flow that sets its browser page, signals that it waits, and then
+    /// returns the result that the test sends.
+    fn page_flow() -> (
+        mpsc::Receiver<()>,
+        mpsc::Sender<FlowResult>,
+        impl FnOnce(&FlowCancel) -> FlowResult + Send + 'static,
+    ) {
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let flow = move |cancel: &FlowCancel| {
+            cancel.set_browser_url(PAGE_URL.into());
+            ready_tx.send(()).expect("the test listens");
+            release_rx
+                .recv_timeout(LIMIT)
+                .expect("the test sends a result")
+        };
+        (ready_rx, release_tx, flow)
+    }
+
+    /// A flow that waits until the app cancels it, like the real callback
+    /// wait. It sends its cancel handle when it starts to wait.
+    fn cancellable_flow() -> (
+        mpsc::Receiver<FlowCancel>,
+        impl FnOnce(&FlowCancel) -> FlowResult + Send + 'static,
+    ) {
+        let (handle_tx, handle_rx) = mpsc::channel();
+        let flow = move |cancel: &FlowCancel| {
+            cancel.set_browser_url(PAGE_URL.into());
+            handle_tx.send(cancel.clone()).expect("the test listens");
+            let deadline = std::time::Instant::now() + LIMIT;
+            while !cancel.is_cancelled() && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Err(OAuthError::Aborted)
+        };
+        (handle_rx, flow)
+    }
+
     #[tokio::test]
     async fn start_returns_while_the_flow_still_waits() {
         // #88: the command handler returns while the user is in the browser,
@@ -248,7 +397,8 @@ mod tests {
         let mut flows = BrowserFlows::default();
         let (release, flow) = gated_flow();
 
-        assert!(flows.start(SocialProvider::Discord, FlowIntent::Link, flow));
+        let started = flows.start(SocialProvider::Discord, FlowIntent::Link, flow);
+        assert!(matches!(started, FlowStart::Started), "{started:?}");
         assert!(flows.is_waiting());
 
         // The flow has not ended: `finished` does not complete yet.
@@ -272,20 +422,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_second_start_while_one_waits_is_ignored() {
-        let mut flows = BrowserFlows::default();
-        let (release, first) = gated_flow();
-        assert!(flows.start(SocialProvider::Google, FlowIntent::SignIn, first));
+    async fn a_second_click_on_the_same_provider_reopens_the_waiting_browser_page() {
+        // #100: a closed browser tab must not leave the button dead for 120 s.
+        let (mut flows, opened) = recording_browser();
+        let (ready, release, first) = page_flow();
+        let first = flows.start(SocialProvider::Google, FlowIntent::SignIn, first);
+        assert!(matches!(first, FlowStart::Started), "{first:?}");
+        ready
+            .recv_timeout(LIMIT)
+            .expect("the flow reached the browser wait");
 
         let second_ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&second_ran);
-        let started = flows.start(SocialProvider::Twitch, FlowIntent::Link, move |_| {
+        let second = flows.start(SocialProvider::Google, FlowIntent::SignIn, move |_| {
             flag.store(true, std::sync::atomic::Ordering::SeqCst);
             Ok(Credential::Token("second".into()))
         });
-        assert!(!started, "the second request must be ignored");
+        assert!(matches!(second, FlowStart::Reopened), "{second:?}");
+        assert_eq!(
+            opened_pages(&opened),
+            vec![PAGE_URL.to_string()],
+            "the waiting flow's page opens again"
+        );
+        assert!(
+            !second_ran.load(std::sync::atomic::Ordering::SeqCst),
+            "the second click must not start a new flow"
+        );
 
-        // The first flow is the one that reports.
         release
             .send(Ok(Credential::Token("first".into())))
             .expect("flow thread listens");
@@ -298,12 +461,152 @@ mod tests {
             outcome.result.expect("no panic").expect("flow ok"),
             Credential::Token("first".into())
         );
-        assert!(!second_ran.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!flows.is_waiting());
+    }
 
-        // With no flow waiting, a new request starts.
-        assert!(flows.start(SocialProvider::Twitch, FlowIntent::Link, |_| {
-            Ok(Credential::Token("third".into()))
-        }));
+    #[tokio::test]
+    async fn a_same_provider_click_before_the_page_opens_keeps_the_waiting_flow() {
+        // A quick double-click can arrive before the flow sets its page. The
+        // first flow opens the browser once it is ready; no second flow starts.
+        let (mut flows, opened) = recording_browser();
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<FlowResult>();
+        let first = move |_: &FlowCancel| {
+            started_tx.send(()).expect("the test listens");
+            release_rx
+                .recv_timeout(LIMIT)
+                .expect("the test sends a result")
+        };
+        let first = flows.start(SocialProvider::Twitch, FlowIntent::Link, first);
+        assert!(matches!(first, FlowStart::Started), "{first:?}");
+        started_rx.recv_timeout(LIMIT).expect("the flow started");
+
+        let second = flows.start(SocialProvider::Twitch, FlowIntent::Link, |_| {
+            Ok(Credential::Token("second".into()))
+        });
+        assert!(matches!(second, FlowStart::Starting), "{second:?}");
+        assert!(
+            opened_pages(&opened).is_empty(),
+            "no page opens before the flow sets it"
+        );
+
+        release_tx
+            .send(Ok(Credential::Token("first".into())))
+            .expect("flow thread listens");
+        let outcome = tokio::time::timeout(LIMIT, flows.finished())
+            .await
+            .expect("the outcome arrives");
+        assert_eq!(outcome.provider, SocialProvider::Twitch);
+        assert_eq!(outcome.intent, FlowIntent::Link);
+        assert_eq!(
+            outcome.result.expect("no panic").expect("flow ok"),
+            Credential::Token("first".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_click_on_another_provider_stops_the_waiting_flow_and_starts_the_new_one() {
+        let (mut flows, opened) = recording_browser();
+        let (first_cancel_rx, first) = cancellable_flow();
+        let first_start = flows.start(SocialProvider::Google, FlowIntent::SignIn, first);
+        assert!(matches!(first_start, FlowStart::Started), "{first_start:?}");
+        let first_cancel = first_cancel_rx
+            .recv_timeout(LIMIT)
+            .expect("the first flow waits");
+        assert!(!first_cancel.is_cancelled());
+
+        let (release_tx, release_rx) = mpsc::channel::<FlowResult>();
+        let second = flows.start(SocialProvider::Discord, FlowIntent::SignIn, move |_| {
+            release_rx
+                .recv_timeout(LIMIT)
+                .expect("the test sends the second result")
+        });
+        assert!(matches!(second, FlowStart::Replaced), "{second:?}");
+        assert!(
+            first_cancel.is_cancelled(),
+            "the first flow must be stopped"
+        );
+        assert!(
+            opened_pages(&opened).is_empty(),
+            "another provider must not reopen the old browser page"
+        );
+
+        release_tx
+            .send(Ok(Credential::Token("discord".into())))
+            .expect("flow thread listens");
+        let outcome = tokio::time::timeout(LIMIT, flows.finished())
+            .await
+            .expect("the new flow reports");
+        assert_eq!(outcome.provider, SocialProvider::Discord);
+        assert_eq!(outcome.intent, FlowIntent::SignIn);
+        assert_eq!(
+            outcome.result.expect("no panic").expect("flow ok"),
+            Credential::Token("discord".into())
+        );
+        assert!(!flows.is_waiting());
+    }
+
+    #[tokio::test]
+    async fn the_other_intent_for_the_same_provider_starts_a_new_flow() {
+        // A sign-in flow cannot complete a link request. The new intent
+        // replaces it, like another provider.
+        let (mut flows, opened) = recording_browser();
+        let (first_cancel_rx, first) = cancellable_flow();
+        let first_start = flows.start(SocialProvider::Google, FlowIntent::SignIn, first);
+        assert!(matches!(first_start, FlowStart::Started), "{first_start:?}");
+        let first_cancel = first_cancel_rx
+            .recv_timeout(LIMIT)
+            .expect("the first flow waits");
+
+        let second = flows.start(SocialProvider::Google, FlowIntent::Link, |_| {
+            Ok(Credential::Token("linked".into()))
+        });
+        assert!(matches!(second, FlowStart::Replaced), "{second:?}");
+        assert!(
+            first_cancel.is_cancelled(),
+            "the first flow must be stopped"
+        );
+        assert!(
+            opened_pages(&opened).is_empty(),
+            "a link request must not reopen the sign-in page"
+        );
+
+        let outcome = tokio::time::timeout(LIMIT, flows.finished())
+            .await
+            .expect("the new flow reports");
+        assert_eq!(outcome.provider, SocialProvider::Google);
+        assert_eq!(outcome.intent, FlowIntent::Link);
+    }
+
+    #[tokio::test]
+    async fn a_failed_reopen_stops_the_waiting_flow_and_reports_the_error() {
+        let mut flows =
+            BrowserFlows::with_browser(|_| Err(OAuthError::Browser("no browser".into())));
+        let (ready, release, first) = page_flow();
+        let first = flows.start(SocialProvider::Steam, FlowIntent::SignIn, first);
+        assert!(matches!(first, FlowStart::Started), "{first:?}");
+        ready
+            .recv_timeout(LIMIT)
+            .expect("the flow reached the browser wait");
+
+        let second = flows.start(SocialProvider::Steam, FlowIntent::SignIn, |_| {
+            panic!("a failed reopen must not start a new flow")
+        });
+        assert!(
+            matches!(
+                &second,
+                FlowStart::ReopenFailed(OAuthError::Browser(message)) if message == "no browser"
+            ),
+            "{second:?}"
+        );
+        assert!(!flows.is_waiting(), "the stopped flow is removed");
+
+        // Let the stopped flow thread end; its outcome is not delivered.
+        release
+            .send(Err(OAuthError::Aborted))
+            .expect("flow thread listens");
+        let polled = tokio::time::timeout(Duration::from_millis(50), flows.finished()).await;
+        assert!(polled.is_err(), "a stopped flow reports nothing");
     }
 
     #[tokio::test]

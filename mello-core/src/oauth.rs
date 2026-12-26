@@ -8,6 +8,12 @@ use rand::Rng;
 use sha2::{Digest, Sha256};
 use tiny_http::{Header, Method, Request, Response, Server};
 
+/// How long a new flow retries the callback bind while the old tiny_http
+/// accept thread closes its listener.
+const BIND_RETRY_LIMIT: Duration = Duration::from_secs(1);
+/// The delay between callback bind attempts.
+const BIND_RETRY_STEP: Duration = Duration::from_millis(10);
+
 const REDIRECT_PORT: u16 = 29405;
 pub const REDIRECT_URI: &str = "http://localhost:29405/callback";
 
@@ -53,7 +59,10 @@ fn rebase(real: &str, base: &str) -> String {
 /// Open the system browser. In a test build with `MELLO_E2E_BROWSER_FILE` set,
 /// write the URL to that file instead: the e2e driver opens it in a headless
 /// browser, so a test never opens the developer's real browser.
-fn open_browser(url: &str) -> Result<(), OAuthError> {
+///
+/// The command loop calls this again when the user clicks the provider of a
+/// waiting flow (#100).
+pub(crate) fn open_browser(url: &str) -> Result<(), OAuthError> {
     #[cfg(feature = "e2e-oauth")]
     if let Some(path) = std::env::var_os("MELLO_E2E_BROWSER_FILE").filter(|p| !p.is_empty()) {
         return std::fs::write(path, url).map_err(|e| OAuthError::Browser(e.to_string()));
@@ -123,11 +132,13 @@ pub enum OAuthMode {
     OpenIDQuery,
 }
 
-/// Stops a waiting [`OAuthFlow`] from another thread.
+/// Controls a waiting [`OAuthFlow`] from another thread.
 ///
-/// The app uses it when the flow result is no longer wanted, for example at
-/// logout. The flow then returns [`OAuthError::Aborted`] at once and releases
-/// the callback port. Clones share one flag.
+/// The app uses it to stop the flow when the result is no longer wanted, for
+/// example at logout. The flow then returns [`OAuthError::Aborted`] at once
+/// and releases the callback port. It also holds the browser page of the
+/// waiting flow, so a second click on the same provider can open that page
+/// again without a new callback server. Clones share one state.
 #[derive(Clone, Default)]
 pub struct FlowCancel(Arc<CancelState>);
 
@@ -136,6 +147,9 @@ struct CancelState {
     cancelled: AtomicBool,
     /// The callback server while the flow waits. `cancel` wakes its wait.
     server: Mutex<Option<Arc<Server>>>,
+    /// The browser page of the waiting flow. Set before the browser opens and
+    /// cleared when the flow ends.
+    browser_url: Mutex<Option<String>>,
 }
 
 impl FlowCancel {
@@ -170,6 +184,29 @@ impl FlowCancel {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+
+    fn lock_browser_url(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.0
+            .browser_url
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Record the browser page that the waiting flow opened.
+    pub(crate) fn set_browser_url(&self, url: String) {
+        *self.lock_browser_url() = Some(url);
+    }
+
+    /// Forget the browser page when the flow ends, so a late click cannot open
+    /// a page whose callback server is gone.
+    pub(crate) fn clear_browser_url(&self) {
+        *self.lock_browser_url() = None;
+    }
+
+    /// The browser page the waiting flow opened, if any.
+    pub(crate) fn browser_url(&self) -> Option<String> {
+        self.lock_browser_url().clone()
+    }
 }
 
 /// Blocking OAuth flow using a localhost callback server.
@@ -189,21 +226,40 @@ impl OAuthFlow {
         mode: OAuthMode,
         cancel: &FlowCancel,
     ) -> Result<String, OAuthError> {
+        Self::execute_on(REDIRECT_PORT, auth_url, state, mode, cancel, &open_browser)
+    }
+
+    /// [`OAuthFlow::execute`] with the callback port and browser opener
+    /// replaced, so tests can drive it without port 29405 or a real browser.
+    fn execute_on(
+        port: u16,
+        auth_url: &str,
+        state: &str,
+        mode: OAuthMode,
+        cancel: &FlowCancel,
+        open: &dyn Fn(&str) -> Result<(), OAuthError>,
+    ) -> Result<String, OAuthError> {
         if cancel.is_cancelled() {
             return Err(OAuthError::Aborted);
         }
-        let server = Arc::new(
-            Server::http(format!("127.0.0.1:{REDIRECT_PORT}"))
-                .map_err(|e| OAuthError::ServerStart(e.to_string()))?,
-        );
-
+        let server = Arc::new(bind_callback_server(port, cancel, BIND_RETRY_LIMIT)?);
         cancel.attach(Arc::clone(&server));
-        let result = open_browser(&provider_url(auth_url)).and_then(|()| {
+        // Cancel can arrive between the first check and the attach. Do not
+        // open a browser for a flow that is already stopped.
+        if cancel.is_cancelled() {
+            cancel.detach();
+            return Err(OAuthError::Aborted);
+        }
+        // Also clears and detaches if the flow panics, so a late click cannot
+        // open a page whose callback server is gone.
+        let _guard = FlowGuard { cancel };
+
+        let url = provider_url(auth_url);
+        cancel.set_browser_url(url.clone());
+        open(&url).and_then(|()| {
             log::info!("[oauth] browser opened, waiting for callback");
             Self::wait(&server, state, &mode, callback_timeout(), cancel)
-        });
-        cancel.detach();
-        result
+        })
     }
 
     /// Serve requests until one completes the flow, `timeout` elapses, or
@@ -414,6 +470,60 @@ impl OAuthFlow {
         }
 
         Some((request, raw_query, pairs))
+    }
+}
+
+/// Clears the browser page and detaches the callback server when the flow
+/// ends, including on a panic.
+struct FlowGuard<'a> {
+    cancel: &'a FlowCancel,
+}
+
+impl Drop for FlowGuard<'_> {
+    fn drop(&mut self) {
+        self.cancel.clear_browser_url();
+        self.cancel.detach();
+    }
+}
+
+/// Bind the localhost callback server on `port`.
+///
+/// tiny_http closes its listener on its accept thread, after the old flow
+/// thread has returned. A new flow that replaces the old one can therefore
+/// see `AddrInUse` for a short time (#100). Retry that error for up to
+/// `retry`, and stop early when `cancel` stops the flow.
+fn bind_callback_server(
+    port: u16,
+    cancel: &FlowCancel,
+    retry: Duration,
+) -> Result<Server, OAuthError> {
+    let addr = format!("127.0.0.1:{port}");
+    let deadline = Instant::now() + retry;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(OAuthError::Aborted);
+        }
+        match Server::http(&addr) {
+            Ok(server) => return Ok(server),
+            Err(e) if is_address_in_use(e.as_ref()) && Instant::now() < deadline => {
+                std::thread::sleep(BIND_RETRY_STEP);
+            }
+            Err(e) => return Err(OAuthError::ServerStart(e.to_string())),
+        }
+    }
+}
+
+/// True when `error` or one of its sources is an `AddrInUse` IO error.
+fn is_address_in_use(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
+    let mut source: &(dyn std::error::Error + 'static) = error;
+    loop {
+        if let Some(io) = source.downcast_ref::<std::io::Error>() {
+            return io.kind() == std::io::ErrorKind::AddrInUse;
+        }
+        match source.source() {
+            Some(next) => source = next,
+            None => return false,
+        }
     }
 }
 
@@ -1097,5 +1207,134 @@ mod tests {
             &FlowCancel::default(),
         );
         assert!(matches!(result, Err(OAuthError::Timeout)));
+    }
+
+    #[test]
+    fn bind_retries_while_the_previous_listener_closes() {
+        // #100: tiny_http closes the old listener on its accept thread after
+        // the flow thread returns. The new flow retries the bind.
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("hold a local port");
+        let port = held.local_addr().expect("listener address").port();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(held);
+        });
+
+        let started = Instant::now();
+        let server = bind_callback_server(port, &FlowCancel::default(), Duration::from_secs(2))
+            .expect("the bind succeeds after the old listener closes");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(50),
+            "the bind succeeded while the port was held: {elapsed:?}"
+        );
+        drop(server);
+        release.join().expect("release thread");
+    }
+
+    #[test]
+    fn bind_gives_up_with_server_start_when_the_port_stays_taken() {
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("hold a local port");
+        let port = held.local_addr().expect("listener address").port();
+
+        let started = Instant::now();
+        let error = bind_callback_server(port, &FlowCancel::default(), Duration::from_millis(80))
+            .err()
+            .expect("a busy port fails");
+        assert!(matches!(error, OAuthError::ServerStart(_)), "{error:?}");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(50),
+            "the bind gave up before the retry limit: {elapsed:?}"
+        );
+        drop(held);
+    }
+
+    #[test]
+    fn bind_stops_when_the_flow_is_cancelled_while_the_port_is_taken() {
+        let held = std::net::TcpListener::bind("127.0.0.1:0").expect("hold a local port");
+        let port = held.local_addr().expect("listener address").port();
+        let cancel = FlowCancel::default();
+        let canceler = {
+            let cancel = cancel.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                cancel.cancel();
+            })
+        };
+
+        let started = Instant::now();
+        let error = bind_callback_server(port, &cancel, Duration::from_secs(30))
+            .err()
+            .expect("cancelled");
+        assert!(matches!(error, OAuthError::Aborted), "{error:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "the bind waited for the port after the cancel: {:?}",
+            started.elapsed()
+        );
+        canceler.join().expect("cancel thread");
+        drop(held);
+    }
+
+    #[test]
+    fn execute_publishes_the_browser_page_and_clears_it_when_the_flow_ends() {
+        let cancel = FlowCancel::default();
+        let flow_cancel = cancel.clone();
+        let url = "https://provider.test/authorize?state=abc";
+        let (opened_tx, opened_rx) = std::sync::mpsc::channel();
+        let flow = std::thread::spawn(move || {
+            let open = move |url: &str| {
+                opened_tx.send(url.to_string()).expect("the test listens");
+                Ok(())
+            };
+            OAuthFlow::execute_on(0, url, STATE, OAuthMode::Implicit, &flow_cancel, &open)
+        });
+
+        let opened = opened_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the browser opens");
+        assert_eq!(opened, provider_url(url));
+        assert_eq!(cancel.browser_url().as_deref(), Some(opened.as_str()));
+
+        cancel.cancel();
+        let result = flow.join().expect("flow thread");
+        assert!(matches!(result, Err(OAuthError::Aborted)), "{result:?}");
+        assert_eq!(
+            cancel.browser_url(),
+            None,
+            "a finished flow must not reopen its dead callback page"
+        );
+    }
+
+    #[test]
+    fn execute_clears_the_browser_page_when_the_browser_opener_panics() {
+        let cancel = FlowCancel::default();
+        let flow_cancel = cancel.clone();
+        let (opened_tx, opened_rx) = std::sync::mpsc::channel();
+        let flow = std::thread::spawn(move || {
+            let open = move |url: &str| -> Result<(), OAuthError> {
+                opened_tx.send(url.to_string()).expect("the test listens");
+                panic!("the browser opener panicked");
+            };
+            OAuthFlow::execute_on(
+                0,
+                "https://provider.test/authorize",
+                STATE,
+                OAuthMode::Implicit,
+                &flow_cancel,
+                &open,
+            )
+        });
+
+        opened_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the browser opens");
+        assert!(flow.join().is_err(), "the opener panic propagates");
+        assert_eq!(
+            cancel.browser_url(),
+            None,
+            "a panicked flow must not reopen its dead callback page"
+        );
     }
 }

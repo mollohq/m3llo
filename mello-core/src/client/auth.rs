@@ -1,4 +1,4 @@
-use super::browser_flow::{Credential, FlowIntent, FlowOutcome, SocialProvider};
+use super::browser_flow::{Credential, FlowIntent, FlowOutcome, FlowStart, SocialProvider};
 use crate::events::{AuthFailure, Event};
 use crate::oauth::OAuthError;
 use crate::presence::PresenceStatus;
@@ -252,8 +252,10 @@ impl super::Client {
     /// Start a browser sign-in or link, and return at once (#88).
     ///
     /// The flow runs on its own thread. The loop keeps handling commands and
-    /// voice ticks, and `on_browser_flow_finished` completes the flow. While
-    /// a flow waits, a new request is ignored with a log line.
+    /// voice ticks, and `on_browser_flow_finished` completes the flow. A
+    /// second request for the same provider and intent opens the browser
+    /// again at the waiting flow (#100). Another provider or intent stops the
+    /// waiting flow and starts the new one.
     pub(super) fn start_browser_flow(&mut self, provider: SocialProvider, intent: FlowIntent) {
         let label = provider.label();
         let Some(client_id) = provider.client_id(self.nakama.config()) else {
@@ -261,9 +263,13 @@ impl super::Client {
             self.send_flow_failure(intent, AuthFailure::NotConfigured(label.to_string()));
             return;
         };
-        self.browser_flows.start(provider, intent, move |cancel| {
+        let start = self.browser_flows.start(provider, intent, move |cancel| {
             provider.run(&client_id, cancel)
         });
+        if let FlowStart::ReopenFailed(error) = start {
+            log::warn!("[auth] {} browser did not open again: {}", label, error);
+            self.send_flow_failure(intent, flow_failure_reason(provider, &error));
+        }
     }
 
     /// Complete a browser flow with its outcome: sign in, or link.
