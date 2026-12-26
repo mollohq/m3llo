@@ -72,6 +72,12 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		}
 	}()
 
+	// The pause of new accounts and its switches (account_guard.go). The
+	// sign-in hooks and the service events ask it, so it comes first.
+	if err := startAccountGuard(ctx, logger, nk); err != nil {
+		return err
+	}
+
 	// The events about this install, for a receiver of its own
 	// (service_events.go). Off by default. The hooks use the sender, so it
 	// comes before them.
@@ -574,6 +580,30 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_report_evidence", AdminReportEvidenceRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_ban_user", AdminBanUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_delete_user", AdminDeleteUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_crew_members", AdminCrewMembersRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_kick_crew_member", AdminKickCrewMemberRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_delete_crew", AdminDeleteCrewRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_account_guard_get", AdminAccountGuardGetRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_account_guard_set", AdminAccountGuardSetRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_new_accounts_pause", AdminNewAccountsPauseRPC); err != nil {
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_unban_user", AdminUnbanUserRPC); err != nil {

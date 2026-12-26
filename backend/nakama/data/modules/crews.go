@@ -433,18 +433,43 @@ func DeleteCrewRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk ru
 		return "", runtime.NewError("only the crew owner can delete", 7)
 	}
 
-	if err := nk.GroupDelete(ctx, req.CrewID); err != nil {
-		logger.Error("Failed to delete crew %s: %v", req.CrewID, err)
-		return "", runtime.NewError("failed to delete crew", 13)
+	// The crew is gone also when its purge has no record. That is in the log.
+	if _, err := removeCrew(ctx, logger, nk, req.CrewID); err != nil {
+		return "", err
 	}
-
-	InvalidateCrewState(req.CrewID)
-
-	// Everything of the crew goes with it (specs/16-CREW-EVENT-LEDGER.md section 10).
-	startCrewPurge(ctx, logger, nk, req.CrewID)
 
 	logger.Info("User %s deleted crew %s", userID, req.CrewID)
 	return `{"success":true}`, nil
+}
+
+// removeCrew deletes a crew for its owner and for the operator. The caller has
+// checked the rights. purged is false when the crew is gone and nothing will
+// delete its data.
+func removeCrew(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) (purged bool, err error) {
+	if err := nk.GroupDelete(ctx, crewID); err != nil {
+		logger.Error("Failed to delete crew %s: %v", crewID, err)
+		return false, runtime.NewError("failed to delete crew", 13)
+	}
+	InvalidateCrewState(crewID)
+	// Everything of the crew goes with it (specs/16-CREW-EVENT-LEDGER.md section 10).
+	return startCrewPurge(ctx, logger, nk, crewID) == nil, nil
+}
+
+// endCrewLive ends the voice, the stream and the pushes of a crew that is
+// gone. Voice goes by the rooms and not by the members: a web guest is no
+// member.
+func endCrewLive(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) {
+	for _, userID := range crewVoiceUsers(crewID) {
+		voiceLeaveInternal(ctx, logger, nk, userID)
+		forgetGuestSession(userID)
+	}
+	if meta := readStreamMeta(ctx, nk, crewID); meta != nil {
+		endStreamOnCrewExit(ctx, logger, nk, meta.StreamerID, crewID)
+	}
+	// Last: the members get the ends above as pushes.
+	for _, sub := range getSubscribersForCrew(crewID) {
+		dropCrewSubscription(sub.UserID, crewID)
+	}
 }
 
 func ChangeCrewRoleRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
@@ -569,33 +594,43 @@ func KickCrewMemberRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, n
 		return "", runtime.NewError("admins cannot kick other admins", 7)
 	}
 
-	// A ban removes the membership as a kick does and sets the state banned
-	// (4) on the edge, which the joins refuse.
-	if req.Ban {
-		if err := nk.GroupUsersBan(ctx, callerID, req.CrewID, []string{req.UserID}); err != nil {
-			logger.Error("Failed to ban user %s from crew %s: %v", req.UserID, req.CrewID, err)
-			return "", runtime.NewError("failed to kick user", 13)
-		}
-	} else if err := nk.GroupUsersKick(ctx, callerID, req.CrewID, []string{req.UserID}); err != nil {
-		logger.Error("Failed to kick user %s from crew %s: %v", req.UserID, req.CrewID, err)
-		return "", runtime.NewError("failed to kick user", 13)
+	if err := removeCrewMember(ctx, logger, nk, callerID, req.CrewID, req.UserID, req.Ban); err != nil {
+		return "", err
 	}
-
-	// Remove the kicked user from voice if they were in this crew's voice.
-	cleanupVoiceOnCrewExit(ctx, logger, nk, req.UserID, req.CrewID)
-	// A stream that the kicked user hosts in this crew ends.
-	endStreamOnCrewExit(ctx, logger, nk, req.UserID, req.CrewID)
-	// The pushes of the crew end with the membership.
-	dropCrewSubscription(req.UserID, req.CrewID)
-
-	// A kick writes the same member_left event as a leave. GroupUsersKick of
-	// the runtime runs no hook, so the RPC writes it.
-	recordMemberLeft(ctx, logger, nk, req.CrewID, req.UserID)
-
-	InvalidateCrewState(req.CrewID)
 
 	logger.Info("User %s kicked %s from crew %s (ban=%v)", callerID, req.UserID, req.CrewID, req.Ban)
 	return `{"success":true}`, nil
+}
+
+// removeCrewMember is the work that a kick by a crew admin and a kick by the
+// operator share. The caller has checked the rights. An empty callerID is the
+// operator.
+func removeCrewMember(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, callerID, crewID, userID string, ban bool) error {
+	// A ban removes the membership as a kick does and sets the state banned
+	// (4) on the edge, which the joins refuse.
+	if ban {
+		if err := nk.GroupUsersBan(ctx, callerID, crewID, []string{userID}); err != nil {
+			logger.Error("Failed to ban user %s from crew %s: %v", userID, crewID, err)
+			return runtime.NewError("failed to kick user", 13)
+		}
+	} else if err := nk.GroupUsersKick(ctx, callerID, crewID, []string{userID}); err != nil {
+		logger.Error("Failed to kick user %s from crew %s: %v", userID, crewID, err)
+		return runtime.NewError("failed to kick user", 13)
+	}
+
+	// Remove the kicked user from voice if they were in this crew's voice.
+	cleanupVoiceOnCrewExit(ctx, logger, nk, userID, crewID)
+	// A stream that the kicked user hosts in this crew ends.
+	endStreamOnCrewExit(ctx, logger, nk, userID, crewID)
+	// The pushes of the crew end with the membership.
+	dropCrewSubscription(userID, crewID)
+
+	// A kick writes the same member_left event as a leave. GroupUsersKick of
+	// the runtime runs no hook, so it is written here.
+	recordMemberLeft(ctx, logger, nk, crewID, userID)
+
+	InvalidateCrewState(crewID)
+	return nil
 }
 
 func GetCrewAvatarRPC(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {

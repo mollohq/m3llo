@@ -232,9 +232,9 @@ func readRPC[T any](t *testing.T, fn rpcHandler, db *sql.DB, nk runtime.NakamaMo
 func usersDB() *scriptedDB {
 	return &scriptedDB{scripts: []scriptedRows{
 		{match: "SELECT COUNT(*)", columns: 1, rows: [][]driver.Value{{int64(41)}}},
-		{match: "FROM users", columns: 6, rows: [][]driver.Value{
-			{readUserB, "newest", "Newest One", "/avatars/b", int64(3), readMadeAt},
-			{readUserA, "older", "", "", int64(0), readMadeAt.Add(-time.Hour)},
+		{match: "FROM users", columns: 7, rows: [][]driver.Value{
+			{readUserB, "newest", "Newest One", "/avatars/b", int64(3), readMadeAt, true},
+			{readUserA, "older", "", "", int64(0), readMadeAt.Add(-time.Hour), false},
 		}},
 	}}
 }
@@ -248,7 +248,7 @@ func TestAdminUsers_GivesOnePageAndTheTotal(t *testing.T) {
 
 	got := readRPC[AdminUsers](t, AdminUsersRPC, db.open(t), nk, `{"query":"  One ","sort":"name","page":3,"page_size":2}`)
 	want := AdminUsers{Total: 41, Users: []AdminUserRow{
-		{ID: readUserB, Username: "newest", DisplayName: "Newest One", AvatarURL: "/avatars/b", Online: true, Friends: 3, Created: "2026-12-24T18:30:00Z"},
+		{ID: readUserB, Username: "newest", DisplayName: "Newest One", AvatarURL: "/avatars/b", Online: true, Friends: 3, Created: "2026-12-24T18:30:00Z", Banned: true},
 		{ID: readUserA, Username: "older", Created: "2026-12-24T17:30:00Z"},
 	}}
 	if !reflect.DeepEqual(got, want) {
@@ -297,7 +297,7 @@ func TestAdminUsers_NoUserIsAnEmptyList(t *testing.T) {
 	unsetServerSecretT(t)
 	db := &scriptedDB{scripts: []scriptedRows{
 		{match: "SELECT COUNT(*)", columns: 1, rows: [][]driver.Value{{int64(0)}}},
-		{match: "FROM users", columns: 6},
+		{match: "FROM users", columns: 7},
 	}}
 	out, err := AdminUsersRPC(serverCallCtx(nil), testLogger(), db.open(t), newFakeGuestNk(), `{"query":"nobody"}`)
 	if err != nil || out != `{"users":[],"total":0}` {

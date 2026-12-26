@@ -255,7 +255,7 @@ func TestSignInHooksAreRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	for _, call := range []string{"AuthenticateCustom", "LinkCustom", "AuthenticateGoogle", "LinkGoogle", "AuthenticateApple", "LinkApple"} {
+	for _, call := range []string{"AuthenticateDevice", "AuthenticateEmail", "AuthenticateCustom", "LinkCustom", "AuthenticateGoogle", "LinkGoogle", "AuthenticateApple", "LinkApple"} {
 		if !strings.Contains(src, "initializer.RegisterBefore"+call+"(Before"+call+")") {
 			t.Errorf("no check before %s", call)
 		}

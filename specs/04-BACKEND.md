@@ -125,6 +125,8 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `admin_media_reports.go` | `AdminMediaReportsListRPC`, `AdminMediaTakedownRPC`, `AdminMediaReportDismissRPC`: server-to-server list and handling of media reports. A report of kind `clip` is a shared clip: the takedown ends its link |
 | `admin_live_snapshot.go` | `AdminLiveSnapshotRPC` — server-to-server snapshot of non-empty voice rooms (channel, crew, members) plus active streams (`stream_meta` scan). Powers the admin Live view. |
 | `admin_reads.go` | `AdminUsersRPC`, `AdminUserRPC`, `AdminCrewsRPC`, `AdminCrewRecordsRPC`: server-to-server reads of users, crews and crew records (§4.8). They only read. Power the admin user and crew pages and the crew funnel |
+| `account_ban.go`, `admin_account_delete.go`, `admin_crew_actions.go` | The operator actions (§4.9): ban, delete, crew members, kick, removal of a crew |
+| `account_guard.go` | The pause of new accounts, the two switches, and the actions that a receiver of the service events can ask for (§4.9, §11.1) |
 | `admin_capture_policy.go` | `AdminCapturePolicyGetRPC`, `AdminCapturePolicySetRPC` — server-to-server read and conditional write of the game capture hook policy (§4.2). Powers the admin Hook policy page. |
 | `discover_curation.go` | `AdminDiscoverCurationGetRPC`, `AdminDiscoverCurationSetRPC`: server-to-server read and conditional write of the Discover curation (§4.3). `readDiscoverCuration` is also read by `DiscoverCrewsRPC`. Powers the admin Discover page. |
 | `storage_hooks.go` | `BeforeReadStorageObjects`, `BeforeListStorageObjects`: what a client can read and list through the storage API (§6) |
@@ -154,7 +156,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `MELLO_SERVER_RPC_SECRET` is not set, or empty | Every call gets `PERMISSION_DENIED` (7). The start log has a warning that says so |
 | No secret, and `MELLO_SERVER_RPC_OPEN=1` | The header is not read. For a local stack only. Only the value `1` opens the RPCs, and an install with a secret does not read the variable. The start log has a warning |
 | Who holds the secret | The server-side callers. It is not in a client build, in a web page or in a repository. A caller sends the header only when it holds the secret |
-| The RPCs | `admin_dashboard_stats`, `admin_live_snapshot`, `admin_recent_signups`, `admin_users`, `admin_user`, `admin_crews`, `admin_crew_records`, `admin_capture_policy_get`, `admin_capture_policy_set`, `admin_feed_config_get`, `admin_feed_config_set`, `admin_discover_curation_get`, `admin_discover_curation_set`, `admin_media_reports_list`, `admin_media_takedown`, `admin_media_report_dismiss`, `admin_report_action`, `admin_report_evidence`, `admin_unban_user`, `admin_media_orphans`, `admin_purge_crew`, `admin_scrub_user`, `guest_crew_feed`, `report_invite_step`, `report_clip_share`, `report_crew_media`, `resolve_clip_share` |
+| The RPCs | `admin_dashboard_stats`, `admin_live_snapshot`, `admin_recent_signups`, `admin_users`, `admin_user`, `admin_crews`, `admin_crew_records`, `admin_capture_policy_get`, `admin_capture_policy_set`, `admin_feed_config_get`, `admin_feed_config_set`, `admin_discover_curation_get`, `admin_discover_curation_set`, `admin_media_reports_list`, `admin_media_takedown`, `admin_media_report_dismiss`, `admin_report_action`, `admin_report_evidence`, `admin_unban_user`, `admin_ban_user`, `admin_delete_user`, `admin_crew_members`, `admin_kick_crew_member`, `admin_delete_crew`, `admin_account_guard_get`, `admin_account_guard_set`, `admin_new_accounts_pause`, `admin_media_orphans`, `admin_purge_crew`, `admin_scrub_user`, `guest_crew_feed`, `report_invite_step`, `report_clip_share`, `report_crew_media`, `resolve_clip_share` |
 | Never a server-to-server RPC | `discover_crews`, `get_crew_avatar` and `resolve_crew_invite`. Released clients call them with the HTTP key before a session exists, and a client cannot send the secret |
 | The test | `server_caller_test.go` reads the module source. It fails when the list of the RPCs changes without the test, and when one of the three client RPCs gets the check |
 
@@ -168,7 +170,7 @@ Set the secret on every install that other people can reach. `backend/docker-com
 | `search_users` | Yes | Searches users by display name. The query is at least 2 characters (runes). The match folds case with `strings.ToLower` (Go) and `LOWER` (SQL). Returns friends first (via `nk.FriendsList`), then non-friends matching the query (via SQL `LIKE` on `users` table). Leaves out a user with a block with the caller, in either direction (features/MODERATION.md). Limit 100 friends, 20 results. |
 | `join_by_invite_code` | Yes | Looks up invite code in storage, joins the associated crew. Returns crew ID + name. |
 | `update_crew` | Yes | Updates crew name, description, avatar, open/closed status, and invite policy. Requires admin role (state ≤ 1). A new name follows §4.4. A listed word in a new name or description of an open crew, or in the name or description of a crew that becomes open, gets `PUBLIC_CREW_WORD` (3) (features/MODERATION.md section 5). |
-| `delete_crew` | Yes | Deletes a crew. Requires owner role (state 0). Then starts the purge of everything of the crew, with its chat (spec 16 section 10.3). |
+| `delete_crew` | Yes | Deletes a crew. Requires owner role (state 0). Then ends the voice, the stream and the pushes of the crew, and starts the purge of everything of the crew, with its chat (spec 16 section 10.3). |
 | `change_crew_role` | Yes | Promotes/demotes a member between admin (1) and member (2). Requires owner role (state 0). |
 | `kick_crew_member` | Yes | `{crew_id, user_id, ban?}`. Removes a member from the crew. Admins can kick members; owner can kick anyone except self. With `ban` the user is banned from the crew and cannot join again (features/MODERATION.md section 4). Ends the kicked user's subscription to the pushes of the crew, and a stream that the kicked user hosts in the crew (see "The stream of a member who leaves" below). Writes a `member_left` ledger event. |
 | `get_ice_servers` | Yes | Returns STUN server URLs + TURN server URLs with time-limited HMAC credentials (24h TTL). |
@@ -215,6 +217,14 @@ Set the secret on every install that other people can reach. `backend/docker-com
 | `admin_report_action` | No (`http_key`, server-to-server only) | `{report_id, action, reason, actor}` → `{removed, closed}`. `remove_message`, `delete_clip`, `clear_avatar`, `rename_crew` or `ban_user` on a report from the apps. features/MODERATION.md section 6. Rejects client sessions. |
 | `admin_report_evidence` | No (`http_key`, server-to-server only) | `{report_id}` → the avatar copy of a report. Rejects client sessions. |
 | `admin_unban_user` | No (`http_key`, server-to-server only) | `{user_id, reason, actor}`. Lifts an account ban. Rejects client sessions. |
+| `admin_ban_user` | No (`http_key`, server-to-server only) | `{user_id, reason, actor}`. Bans an account (see §4.9). Rejects client sessions. |
+| `admin_delete_user` | No (`http_key`, server-to-server only) | `{user_id, username, reason, actor}`. Deletes an account for good (see §4.9). Rejects client sessions. |
+| `admin_crew_members` | No (`http_key`, server-to-server only) | `{crew_id}` → `{members, total}` (see §4.9). Rejects client sessions. |
+| `admin_kick_crew_member` | No (`http_key`, server-to-server only) | `{crew_id, user_id, reason, actor}`. Takes a member out of a crew (see §4.9). Rejects client sessions. |
+| `admin_delete_crew` | No (`http_key`, server-to-server only) | `{crew_id, name, reason, actor}`. Deletes a crew for good (see §4.9). Rejects client sessions. |
+| `admin_account_guard_get` | No (`http_key`, server-to-server only) | The switches, the pause and the banned accounts (see §4.9). Rejects client sessions. |
+| `admin_account_guard_set` | No (`http_key`, server-to-server only) | `{block, pause, actor}`. Sets one switch or both (see §4.9). Rejects client sessions. |
+| `admin_new_accounts_pause` | No (`http_key`, server-to-server only) | `{on, actor}`. Starts or ends a pause of new accounts (see §4.9). Rejects client sessions. |
 | `admin_live_snapshot` | No (`http_key`, server-to-server only) | Returns live voice rooms and active streams (see §4.1). Rejects client sessions. Cached 15s, stale served on collect failure. |
 | `admin_users` | No (`http_key`, server-to-server only) | One page of the users, with a search and a sort (see §4.8). Rejects client sessions. |
 | `admin_user` | No (`http_key`, server-to-server only) | `{user_id}` → `{account, crews}` (see §4.8). NOT_FOUND (5) for an id with no account. Rejects client sessions. |
@@ -532,12 +542,52 @@ The admin pages read users and crews with four RPCs (`admin_reads.go`). All are 
 
 | RPC | Request | Answer |
 |---|---|---|
-| `admin_users` | The list request | `{users: [{id, username, display_name, avatar_url, online, friends, created}], total}`. `total` counts every page. The system user is not in the list |
-| `admin_user` | `{user_id}` | `{account, crews}`. `account` has the fields of the list and `updated, location, timezone, metadata, email, custom_id, wallet, devices: [{starts, length}], providers`. `providers` has the names of the linked sign-ins, not the ids that they give the person. A device id is a credential, so a device has only its first characters, 8 at most and never more than half. Each crew has `id, name, description, member_count, open, created, role`. `role` is `owner`, `admin`, `member`, `requested` or `banned`. At most 1,000 crews |
+| `admin_users` | The list request | `{users: [{id, username, display_name, avatar_url, online, friends, created, banned}], total}`. `total` counts every page. The system user is not in the list |
+| `admin_user` | `{user_id}` | `{account, crews}`. `account` has the fields of the list and `updated, location, timezone, metadata, email, custom_id, wallet, devices: [{starts, length}], providers, ban`. `ban` is `{by, reason, at}` for a banned account (§4.9), else null. `providers` has the names of the linked sign-ins, not the ids that they give the person. A device id is a credential, so a device has only its first characters, 8 at most and never more than half. Each crew has `id, name, description, member_count, open, created, role`. `role` is `owner`, `admin`, `member`, `requested` or `banned`. At most 1,000 crews |
 | `admin_crews` | The list request, or `{crew_ids}` with at most 100 ids | `{crews: [{id, name, description, creator_id, metadata, member_count, max_count, open, created}], total, open_total}`. `open_total` is the part of `total` that anybody can join. With `crew_ids`, a crew that does not exist is not in the answer |
 | `admin_crew_records` | `{collection, cursor?}` | `{objects: [{key, user_id, value, version, create_time, update_time}], next_cursor}`, at most 100 objects. An empty `next_cursor` is the end |
 
 `admin_crew_records` reads `crew_events`, `crew_quests`, `crew_clips`, `crew_last_seen`, `crew_profile` and `crew_emoji`. Another collection is INVALID_ARGUMENT (3), and so is a cursor that Nakama cannot read. The format of a cursor can change with the version of Nakama: a caller that gets this error with a stored cursor starts again without one.
+
+### 4.9 Operator actions
+
+The operator of an install acts on accounts and crews with these RPCs. All are server-to-server. `reason` (1 to 500 characters) and `actor` are required where they are in the request. A missing or wrong field is INVALID_ARGUMENT (3). The log has the ids and the actor, not the reason.
+
+| RPC | Request | Answer |
+|---|---|---|
+| `admin_ban_user` | `{user_id, reason, actor}` | `{"success":true}`. NOT_FOUND (5) for an unknown account |
+| `admin_unban_user` | `{user_id, reason, actor}` | `{"success":true}` |
+| `admin_delete_user` | `{user_id, username, reason, actor}` | `{"success":true}`. FAILED_PRECONDITION (9) when `username` is not the username of the account |
+| `admin_crew_members` | `{crew_id}` | `{members, total}`. A member has the fields of `admin_users` (§4.8) and `role`. The owner is first, then the admins, then the members, each with the oldest account first. At most 500. A join request and a ban are no membership |
+| `admin_kick_crew_member` | `{crew_id, user_id, reason, actor}` | `{"success":true}`. FAILED_PRECONDITION (9) for the owner, NOT_FOUND (5) for a person who is no member |
+| `admin_delete_crew` | `{crew_id, name, reason, actor}` | `{"success":true}`. NOT_FOUND (5) for an unknown crew. FAILED_PRECONDITION (9) when `name` is not the name of the crew. INTERNAL (13) with `run admin_purge_crew` when the crew is gone and its purge could not be recorded: then nothing else deletes the data |
+| `admin_account_guard_get` | `{}` | The state (below) and `banned`: the 200 newest bans, `{id, username, display_name, avatar_url, created, by, reason, banned_at}` |
+| `admin_account_guard_set` | `{block, pause, actor}`, one switch or both. A switch that is not there stays as it is | The state |
+| `admin_new_accounts_pause` | `{on, actor}` | The state |
+
+**Ban.** Nakama refuses every sign-in of a banned account and ends its sessions. The server also takes away its seat in voice, ends its streams and shows it as offline. The crews of the account do not change. The record `account_bans/ban` of the account has `{by, reason, at}`. `by` is `admin` or `system`. An unban deletes the record. A ban with no record has `by` and `reason` empty.
+
+**Delete of an account.** It is final. It runs the same steps as a person who deletes the account in the app (spec 16 section 10.2): a crew with other members gets a new owner, a crew with no other member goes too, and the scrub removes the traces of the account. When a crew cannot be handed over, nothing is deleted and the answer is UNAVAILABLE (14).
+
+**Kick.** It does what `kick_crew_member` does. The person can join again with an invite.
+
+**Removal of a crew.** It is final and does what `delete_crew` does: everybody loses the seat in its voice rooms, web guests too, the stream and the pushes of the crew end, and the purge removes everything of the crew (spec 16 section 10.3).
+
+**The account guard.** The state is one object, `account_guard/state`, system-owned. No client can read it.
+
+| Field | Meaning |
+|---|---|
+| `block` | A receiver of the service events can ask for a ban of a new account (§11.1) |
+| `pause` | A receiver of the service events can ask for a pause of new accounts (§11.1) |
+| `paused_until` | The end of the pause in Unix seconds. 0: no pause |
+| `paused_by` | `admin`, `system` or empty |
+| `no_auto_pause_until` | No automatic pause starts before this time. 0: none |
+
+- Both switches are off on a new install.
+- A pause takes 30 minutes and ends by itself. It goes on over a restart.
+- When the operator ends a pause, no automatic pause starts for 60 minutes. The operator can start one at any time.
+- During a pause, a sign-in that would make an account is refused (§7).
+- A change that is not stored is not used, and the answer is INTERNAL (13).
 
 ---
 
@@ -600,6 +650,8 @@ Nakama's key-value storage is used for data that doesn't fit built-in models:
 | `ledger_user_scrub` | `{user_id}` | System user (`""`) | The scrub record of a deleted account (spec 16 section 10.2), with `sole_crews`: the crews the user was the only member of. Deleted when the scrub is over. No client read. | `BeforeDeleteAccount`, `AfterDeleteAccount`, the deletion job, `admin_scrub_user` |
 | `ledger_crew_purge` | `{crew_id}` | System user (`""`) | The purge record of a deleted crew: `{crew_id, started_ms, done_ms, settled_ms, store_pending, reactions_done, last_error}`. Kept for good. | `delete_crew`, `AfterDeleteCrew`, the scrub of an only member, the deletion job, the reconcile, `admin_purge_crew` |
 | `stream_resume` | `{host user_id}` | System user (`""`) | The stream records that `StreamCleanupUser` removed, the ledger event id and the time. Read 0, write 0. | `StreamCleanupUser` writes, `start_stream` with `resume_session_id` reads and deletes |
+| `account_guard` | `state` | System user | The switches of the account guard and the pause of new accounts (§4.9). Read 0, write 0. | `admin_account_guard_get`, `admin_account_guard_set`, `admin_new_accounts_pause`, the sign-in hooks |
+| `account_bans` | `ban` | The banned account | `{by, reason, at}` (§4.9). Read 0, write 0. Goes with the account | `admin_ban_user`, `admin_unban_user`, `admin_report_action`, `admin_user`, `admin_account_guard_get` |
 | `discover` | `curation` | System user | Featured and hidden crew lists (§4.3). Read 0, write 0. | `discover_crews`, `admin_discover_curation_get`, `admin_discover_curation_set` |
 
 **Client writes and deletes.** The server writes storage through the runtime. Two hooks guard the storage API of Nakama for a client write and a client delete (`storage_write_hooks.go`, `BeforeWriteStorageObjects` and `BeforeDeleteStorageObjects`):
@@ -751,6 +803,17 @@ A member of a crew is its owner, an admin or a member. A join request and a ban 
 
 The two variables with `EXTRA` are lists with commas. With no client id for a provider, the server refuses every sign-in of that provider. A Google or Apple token that fails the check gets `UNAUTHENTICATED` (16).
 
+**A pause of new accounts (§4.9).** Everybody with an account signs in as usual.
+
+| Sign-in during a pause | The server |
+|---|---|
+| Device with an account | Accepts it |
+| Device with no account | Refuses it with `UNAVAILABLE` (14, HTTP 503) and the text "New accounts are closed for a short time. Try again later." An app can show this text. The desktop app and the web lounge show their own text for a failed sign-in |
+| Device, when the look at the devices fails | Lets it go on with `create` false |
+| Email, Google, Apple, custom | Sets `create` to false. A person with no account gets the answer of Nakama for an unknown account. The clients never make an account in these ways |
+
+With no pause the server reads no table for a sign-in.
+
 **The log.** The server writes one line for each sign-in and each link that it accepted, and one for each that a check refused. These lines have no token, no name and no email address.
 
 | Line | Fields |
@@ -872,6 +935,7 @@ One request holds one batch:
 {
   "v": 1,
   "service": "nakama",
+  "guard": {"block": false, "pause": false},
   "boot": "9f2c4e1a7b3d5f60",
   "version": "f5e765a0",
   "dropped": 0,
@@ -884,6 +948,7 @@ One request holds one batch:
 
 | Field | Meaning |
 |---|---|
+| `guard` | The two switches of the account guard (§4.9): which actions this install carries out |
 | `boot` | A random value for each process |
 | `version` | The commit of the deploy from `RENDER_GIT_COMMIT`, or empty |
 | `dropped` | Events that were lost since the last batch that arrived |
@@ -903,10 +968,31 @@ One request holds one batch:
 | `refused_sign_in` | A provider or the server refused the token | The call |
 | `provider_down` | Discord, Twitch or Steam gave no answer about a token | The provider |
 | `invite_codes_limited` | The shared limit on invite code lookups is reached (§8), once in each window | |
+| `account_blocked` | An action banned an account | |
+| `accounts_paused` | An action started a pause of new accounts | |
+| `action_refused` | An action was not carried out | `unknown_account`, `limit`, `unbanned` (the operator took a ban of the server back), `held` (the operator ended a pause less than 60 minutes ago) or `failed` |
 
 Data rule: an event has no name, email, address, message or raw account id. It never has text that a caller sent.
 
 The sender runs in the background. A request from a client never waits for it. It sends one second after the first event, and then at most every 5 seconds. The receiver answers with a 2xx status. After any other answer the sender keeps the events and tries again later, up to 200 entries. It counts what it cannot keep in `dropped`. A batch that gets status 400 is not sent again.
+
+**Actions.** The receiver can answer a batch with status 200 and actions. The operator allows each of the two with its switch (§4.9). With the switch off, the server ignores the action.
+
+```json
+{"actions": [{"do": "block", "who": "Zk3v9QxT1mLb7RsA", "why": "a_word"}, {"do": "pause", "minutes": 30}]}
+```
+
+| Action | The server | Limits |
+|---|---|---|
+| `block` | Bans the account with this `who`, with `by` = `system` and `why` as the reason | Only an account that is less than 24 hours old. At most 20 in one hour. An account that has a ban is left alone. So is an account that this process banned before: when the operator unbans it, the server does not ban it again until a restart |
+| `pause` | Pauses new accounts for `minutes` | At most 30 minutes. A pause that runs is not made longer. None starts within 60 minutes after the operator ended one |
+
+- A `block` over the limit is refused, and a pause of 30 minutes starts when its switch is on.
+- `who` is the keyed hash of the events. The server compares it with its own accounts, so no account id leaves the install.
+- `why` is one word of 1 to 32 characters, `a` to `z` and `_`. Any other text is left out.
+- An answer has at most 200 actions and 64 KB. An answer that is not valid has no actions. The batch counts as arrived in every case.
+- No action runs while the process stops.
+- Use an `https` address for a receiver that answers with actions.
 
 ### 11.2 Call log
 

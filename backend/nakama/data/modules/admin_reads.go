@@ -86,6 +86,7 @@ type AdminUserRow struct {
 	Online      bool   `json:"online"`
 	Friends     int    `json:"friends"`
 	Created     string `json:"created"`
+	Banned      bool   `json:"banned"`
 }
 
 // AdminUsers is the answer of admin_users. Total counts every page.
@@ -119,6 +120,7 @@ type AdminAccount struct {
 	Wallet    string        `json:"wallet"`
 	Devices   []AdminDevice `json:"devices"`
 	Providers []string      `json:"providers"`
+	Ban       *accountBan   `json:"ban"`
 }
 
 // AdminUserCrew is a crew of a user, with the role of the user in it.
@@ -228,7 +230,11 @@ func AdminUserRPC(ctx context.Context, logger runtime.Logger, _ *sql.DB, nk runt
 	if err != nil {
 		return "", adminReadFailed(logger, "admin_user", err)
 	}
-	return adminReadAnswer(AdminUserRead{Account: adminAccount(accounts[0]), Crews: crews})
+	account := adminAccount(accounts[0])
+	if account.Banned {
+		account.Ban = readAccountBan(ctx, nk, req.UserID, accounts[0].GetDisableTime().AsTime())
+	}
+	return adminReadAnswer(AdminUserRead{Account: account, Crews: crews})
 }
 
 // AdminCrewsRPC gives one page of the crews, or the crews with the given ids. A
@@ -376,6 +382,21 @@ func protoTime(t *timestamppb.Timestamp) string {
 const adminUserMatch = `id != $1
 		AND position(lower($2::text) IN lower(username || ' ' || COALESCE(display_name, '') || ' ' || id::text)) > 0`
 
+// adminUserColumns are the columns of an AdminUserRow, from users u.
+// scanAdminUser reads them.
+const adminUserColumns = `u.id, u.username, COALESCE(u.display_name, ''), COALESCE(u.avatar_url, ''), u.edge_count, u.create_time, u.disable_time > to_timestamp(0)`
+
+func scanAdminUser(rows *sql.Rows, more ...any) (AdminUserRow, error) {
+	var u AdminUserRow
+	var created time.Time
+	into := append([]any{&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created, &u.Banned}, more...)
+	if err := rows.Scan(into...); err != nil {
+		return u, err
+	}
+	u.Created = adminTime(created)
+	return u, nil
+}
+
 func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order string) (*AdminUsers, error) {
 	out := &AdminUsers{Users: []AdminUserRow{}}
 	err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE `+adminUserMatch, systemUserID, req.Query).Scan(&out.Total)
@@ -383,8 +404,8 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, username, COALESCE(display_name, ''), COALESCE(avatar_url, ''), edge_count, create_time
-		FROM users
+		SELECT `+adminUserColumns+`
+		FROM users u
 		WHERE `+adminUserMatch+`
 		ORDER BY `+order+`
 		LIMIT $3 OFFSET $4`, systemUserID, req.Query, req.PageSize, req.offset(),
@@ -394,12 +415,10 @@ func adminUsersPage(ctx context.Context, db *sql.DB, req adminListRequest, order
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var u AdminUserRow
-		var created time.Time
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Friends, &created); err != nil {
+		u, err := scanAdminUser(rows)
+		if err != nil {
 			return nil, err
 		}
-		u.Created = adminTime(created)
 		out.Users = append(out.Users, u)
 	}
 	return out, rows.Err()
@@ -434,6 +453,7 @@ func adminAccount(a *api.Account) AdminAccount {
 		AdminUserRow: AdminUserRow{
 			ID: u.GetId(), Username: u.GetUsername(), DisplayName: u.GetDisplayName(), AvatarURL: u.GetAvatarUrl(),
 			Online: u.GetOnline(), Friends: int(u.GetEdgeCount()), Created: protoTime(u.GetCreateTime()),
+			Banned: a.GetDisableTime().GetSeconds() > 0,
 		},
 		Updated: protoTime(u.GetUpdateTime()), Location: u.GetLocation(), Timezone: u.GetTimezone(), Metadata: u.GetMetadata(),
 		Email: a.GetEmail(), CustomID: a.GetCustomId(), Wallet: a.GetWallet(),

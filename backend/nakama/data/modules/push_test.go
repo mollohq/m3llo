@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -185,4 +188,56 @@ func TestThrottleState(t *testing.T) {
 	if shouldFlush {
 		t.Error("message should be throttled when pushed recently")
 	}
+}
+
+// A push reads the people of a crew while others come and go. Two goroutines
+// on one map stop the whole server.
+func TestSubscriptionsAreReadUnderTheLock(t *testing.T) {
+	const crew = "push-race-crew"
+	users := make([]string, 200)
+	for i := range users {
+		users[i] = fmt.Sprintf("push-race-%d", i)
+	}
+	comeAndGo := func() {
+		for _, id := range users {
+			sub := getOrCreateSubscription(id)
+			subscriptionsMu.Lock()
+			sub.SidebarCrews[crew] = true
+			subscriptionsMu.Unlock()
+			addCrewSubscriber(crew, id)
+		}
+		for _, id := range users {
+			dropCrewSubscription(id, crew)
+		}
+	}
+	t.Cleanup(func() {
+		for _, id := range users {
+			CleanupUser(id)
+		}
+	})
+	nk := newFakeGuestNk()
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	for _, read := range []func(){
+		func() { getSubscribersForCrew(crew) },
+		func() { FlushSidebarUpdates(context.Background(), testLogger(), nk) },
+	} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					read()
+				}
+			}
+		}()
+	}
+	for i := 0; i < 100; i++ {
+		comeAndGo()
+	}
+	close(stop)
+	wg.Wait()
 }

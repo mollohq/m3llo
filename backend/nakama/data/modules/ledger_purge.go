@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -578,39 +579,50 @@ func deleteObjectsUnder(ctx context.Context, c *s3.Client, bucket, prefix, owner
 	}
 }
 
-// startCrewPurge records that a crew is gone and starts its purge. The delete
-// of the crew calls it after the group is deleted. It does not fail the
-// delete: a purge that fails stays in its record, and the deletion job and
-// admin_purge_crew run it again.
-func startCrewPurge(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) {
+// crewPurgeStartTime is the most that the record of a purge can take.
+const crewPurgeStartTime = 10 * time.Second
+
+// startCrewPurge records that a crew is gone, ends what is live in it, and
+// purges it. The delete of the crew calls it after the group is deleted. It
+// does not fail the delete: a purge that fails stays in its record, and the
+// deletion job and admin_purge_crew run it again. An error means that there is
+// no record, so only admin_purge_crew deletes the data.
+func startCrewPurge(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, crewID string) error {
 	if !validPurgeCrewID(crewID) {
 		logger.Error("crew_purge_failed crew=%s: the crew id is not a group id", crewID)
-		return
+		return errors.New("the crew id is not a group id")
 	}
+	// The group is gone, so this goes on when the caller goes.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), crewPurgeStartTime)
+	defer cancel()
 	// The record is the order to delete everything of the crew, also for the
 	// reconcile. It is written only when the group is seen to be gone. A
 	// group read that fails is not a group that is gone.
 	exists, err := crewGroupExists(ctx, nk, crewID)
 	if err != nil {
 		logger.Error("crew_purge_failed crew=%s: group read: %v. Run admin_purge_crew", crewID, err)
-		return
+		return err
 	}
 	if exists {
 		logger.Error("crew_purge_refused crew=%s: the crew still exists", crewID)
-		return
+		return errors.New("the crew still exists")
 	}
-	if _, err := ensureCrewPurgeRecord(ctx, nk, crewID); err != nil {
+	// The record is first: the end of a big crew is many calls of the store.
+	_, recordErr := ensureCrewPurgeRecord(ctx, nk, crewID)
+	if recordErr != nil {
 		// Without the record nothing is deleted: the documents stay as the
 		// proof for admin_purge_crew.
-		logger.Error("crew_purge_failed crew=%s: purge record write: %v. Run admin_purge_crew", crewID, err)
-		return
+		logger.Error("crew_purge_failed crew=%s: purge record write: %v. Run admin_purge_crew", crewID, recordErr)
 	}
 	crewPurgeAsync(func() {
-		// The context of the request ends with the request.
 		bg, cancel := context.WithTimeout(context.Background(), crewPurgeBudget+30*time.Second)
 		defer cancel()
-		purgeCrewData(bg, nk, logger, crewID, crewPurgeNow().Add(crewPurgeBudget))
+		// Before the purge: the end of a voice session and of a stream writes
+		// to the feed.
+		endCrewLive(bg, logger, nk, crewID)
+		purgeCrewData(bg, nk, logger, crewID, crewPurgeNow().Add(crewPurgeBudget)) // nothing without the record
 	})
+	return recordErr
 }
 
 // AfterDeleteCrew runs when a client deletes a crew through the group API of
@@ -618,7 +630,7 @@ func startCrewPurge(ctx context.Context, logger runtime.Logger, nk runtime.Nakam
 func AfterDeleteCrew(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.DeleteGroupRequest) error {
 	crewID := in.GetGroupId()
 	InvalidateCrewState(crewID)
-	startCrewPurge(ctx, logger, nk, crewID)
+	_ = startCrewPurge(ctx, logger, nk, crewID) // it has logged the error
 	return nil
 }
 

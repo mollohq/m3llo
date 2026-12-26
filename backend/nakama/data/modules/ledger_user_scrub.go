@@ -388,6 +388,13 @@ func BeforeDeleteAccount(ctx context.Context, logger runtime.Logger, db *sql.DB,
 	if userID == "" {
 		return nil
 	}
+	return prepareAccountDelete(ctx, logger, nk, userID)
+}
+
+// prepareAccountDelete is the work before Nakama deletes the account userID.
+// BeforeDeleteAccount runs it for a person who deletes the own account, and
+// admin_delete_user for the operator.
+func prepareAccountDelete(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, userID string) error {
 	// The account is read once. The record is then written with a version
 	// check, and read again when the deletion job wrote it in between.
 	var names, crews, owned []string
@@ -452,10 +459,16 @@ func AfterDeleteAccount(ctx context.Context, logger runtime.Logger, db *sql.DB, 
 	if userID == "" {
 		return nil
 	}
+	finishAccountDelete(ctx, logger, nk, userID)
+	return nil
+}
+
+// finishAccountDelete is the work after Nakama deleted the account userID.
+func finishAccountDelete(ctx context.Context, logger runtime.Logger, nk runtime.NakamaModule, userID string) {
 	rec, err := confirmUserScrub(ctx, nk, userID)
 	if err != nil {
 		logger.Error("user_scrub_failed user=%s: scrub record: %v. Run admin_scrub_user", userID, err)
-		return nil
+		return
 	}
 	userScrubAsync(func() {
 		// The context of the request ends with the request.
@@ -463,7 +476,6 @@ func AfterDeleteAccount(ctx context.Context, logger runtime.Logger, db *sql.DB, 
 		defer cancel()
 		runUserScrub(bg, nk, logger, rec, userScrubNow().Add(userScrubBudget))
 	})
-	return nil
 }
 
 // confirmUserScrub returns the scrub record of an account that is gone, with
