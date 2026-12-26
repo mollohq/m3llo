@@ -49,6 +49,10 @@ const TOTAL_BUDGET: Duration = Duration::from_secs(60);
 /// funnel bottoms out rather than after.
 const THIN_CREW_FUNNEL: usize = 3;
 
+/// The backend that the released clients dial. It repeats the value in
+/// `mello-core/src/config.rs`, because this crate does not depend on mello-core.
+const PRODUCTION_HOST: &str = "core.m3llo.app";
+
 struct Target {
     base: String,
     http_key: String,
@@ -66,7 +70,7 @@ impl Target {
                 .unwrap_or_else(|| default.to_string())
         };
 
-        let host = var("NAKAMA_HOST", "mello-api-1iiv.onrender.com");
+        let host = var("NAKAMA_HOST", PRODUCTION_HOST);
         let port = var("NAKAMA_PORT", "443");
         let ssl = !matches!(
             var("NAKAMA_SSL", "true").to_ascii_lowercase().as_str(),
@@ -346,6 +350,13 @@ fn count_crews(body: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A canary on another address stays green while no client can sign up.
+    #[test]
+    fn checks_the_address_that_the_client_dials() {
+        let client = include_str!("../../../mello-core/src/config.rs");
+        assert!(client.contains(&format!("nakama_host: \"{PRODUCTION_HOST}\".into()")));
+    }
 
     #[test]
     fn counts_crews_in_a_wrapped_rpc_payload() {

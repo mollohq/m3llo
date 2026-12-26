@@ -30,7 +30,8 @@ pub struct Config {
 impl Config {
     pub fn production() -> Self {
         Self {
-            nakama_host: "mello-api-1iiv.onrender.com".into(),
+            // Our own name, so the backend can move with no new client.
+            nakama_host: "core.m3llo.app".into(),
             nakama_port: 443,
             nakama_key: option_env!("NAKAMA_SERVER_KEY")
                 .unwrap_or("defaultkey")
@@ -146,6 +147,16 @@ mod tests {
             assert_eq!(parse_env_bool(falsy), Some(false), "{falsy}");
         }
         assert_eq!(parse_env_bool("maybe"), None);
+    }
+
+    /// A release cannot change its address after it ships. The name must be one
+    /// that we own, with TLS on the standard port.
+    #[test]
+    fn production_dials_our_own_address() {
+        let cfg = Config::production();
+
+        assert_eq!(cfg.http_base(), "https://core.m3llo.app:443");
+        assert!(cfg.ws_url("t").starts_with("wss://core.m3llo.app:443/ws?"));
     }
 
     #[test]

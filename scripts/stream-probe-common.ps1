@@ -18,7 +18,7 @@ $script:StreamProbeProfiles = @{
         SfuHealthUrl     = "http://127.0.0.1:8080/health"
     }
     remote = @{
-        NakamaHttpBase   = "https://mello-api-1iiv.onrender.com"
+        NakamaHttpBase   = "https://core.m3llo.app"
         NakamaServerKey  = $null
         ConsoleBase      = $null
         DefaultCrewName  = $null

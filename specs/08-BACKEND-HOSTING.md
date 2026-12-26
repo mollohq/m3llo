@@ -34,7 +34,7 @@ Mello's backend is hosted on Render.com for simplicity and cost-effectiveness du
 │   │                     Render Load Balancer                        │   │
 │   │                          (SSL/TLS)                              │   │
 │   │                                                                 │   │
-│   │              https://mello-api.onrender.com                     │   │
+│   │                  https://core.m3llo.app                         │   │
 │   └───────────────────────────┬─────────────────────────────────────┘   │
 │                               │                                         │
 │               ┌───────────────┴───────────────┐                         │
@@ -332,7 +332,7 @@ impl NakamaConfig {
     /// Production configuration (Render)
     pub fn production() -> Self {
         Self {
-            host: "mello-api.onrender.com".into(),
+            host: "core.m3llo.app".into(),
             port: 443,
             server_key: env!("NAKAMA_SERVER_KEY").into(),
             use_ssl: true,
@@ -390,16 +390,19 @@ cargo build --release --features production
 
 | Endpoint | URL |
 |----------|-----|
-| WebSocket | `wss://mello-api.onrender.com/ws` |
-| REST API | `https://mello-api.onrender.com/v2` |
+| WebSocket | `wss://core.m3llo.app/ws` |
+| REST API | `https://core.m3llo.app/v2` |
 | Nakama console | None. The admin pages use the RPCs of 04-BACKEND.md §4.8 |
-| Health Check | `https://mello-api.onrender.com/healthcheck` |
+| Health Check | `https://core.m3llo.app/healthcheck` |
 
-### 9.2 Custom Domain (Optional)
+### 9.2 Our Own Address
 
-1. Add custom domain in Render Dashboard
-2. Add CNAME record: `api.mello.app → mello-api.onrender.com`
-3. SSL certificate auto-provisioned
+The clients dial `core.m3llo.app`. The backend can then move to another host with no new client.
+
+1. Add the custom domain `core.m3llo.app` to the web service in the Render Dashboard.
+2. Add a CNAME record from `core.m3llo.app` to the `onrender.com` name of the service. Use DNS only, with no proxy.
+3. Render makes the SSL certificate. Wait until Render shows it as issued before you release a client.
+4. Keep the `onrender.com` name on. Clients from before this change dial it.
 
 ---
 
@@ -576,7 +579,7 @@ render logs mello-nakama --tail 100
 
 ```bash
 # Test WebSocket
-wscat -c wss://mello-api.onrender.com/ws
+wscat -c wss://core.m3llo.app/ws
 
 # Common issues:
 # - SSL not enabled in client
