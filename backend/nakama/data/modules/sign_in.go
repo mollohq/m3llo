@@ -185,6 +185,7 @@ func logSignIn(ctx context.Context, logger runtime.Logger, kind string, out *api
 	logger.Info("sign-in: type=%s user=%s created=%t", kind, builtinCaller(ctx), out.GetCreated())
 	if out.GetCreated() {
 		noteEvent("new_account", kind, builtinCaller(ctx))
+		accountCalls.watch(builtinCaller(ctx))
 	}
 }
 

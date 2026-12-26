@@ -64,6 +64,10 @@ var serviceEventSender *serviceEvents
 // the detail must be words from this code and never text of a caller. The user
 // id is empty for a call with no account.
 func noteEvent(kind, detail, userID string) {
+	// The call log needs no receiver.
+	if kind == "trap_call" || kind == "refused_server_call" {
+		accountCalls.watch(userID)
+	}
 	if s := serviceEventSender; s != nil {
 		s.note(kind, detail, userID)
 	}

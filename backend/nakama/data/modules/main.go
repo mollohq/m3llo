@@ -61,6 +61,17 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		logger.Warn("Snapshots S3 not configured (SNAPSHOTS_S3_BUCKET / S3_ENDPOINT not set)")
 	}
 
+	// The log of the calls of new accounts (call_log.go). It counts what is
+	// registered after this line.
+	accountCalls = newCallLog(logger, time.Now)
+	initializer = accountCalls.wrap(initializer)
+	go accountCalls.run(ctx)
+	go func() {
+		if err := accountCalls.watchNewAccounts(ctx, db); err != nil {
+			logger.Warn("call log: the accounts of the last day are not watched: %v", err)
+		}
+	}()
+
 	// The events about this install, for a receiver of its own
 	// (service_events.go). Off by default. The hooks use the sender, so it
 	// comes before them.
