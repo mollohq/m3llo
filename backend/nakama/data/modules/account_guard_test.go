@@ -287,11 +287,11 @@ func TestGuardRPCsNeedTheServer(t *testing.T) {
 	}
 }
 
-func TestGuardSetNeedsBothSwitches(t *testing.T) {
+func TestGuardSetChecksInput(t *testing.T) {
 	unsetServerSecretT(t)
 	nk := newOperatorNk()
 	g, clock := useGuard(t, nk)
-	for _, payload := range []string{`x`, `{}`, `{"block":true,"actor":"admin"}`, `{"pause":true,"actor":"admin"}`, `{"block":true,"pause":true}`, `{"block":true,"pause":true,"actor":" "}`, `{"block":"yes","pause":true,"actor":"admin"}`} {
+	for _, payload := range []string{`x`, `{}`, `{"actor":"admin"}`, `{"block":null,"actor":"admin"}`, `{"block":true,"pause":true}`, `{"block":true,"pause":true,"actor":" "}`, `{"block":"yes","pause":true,"actor":"admin"}`} {
 		if _, err := opRPC(t, AdminAccountGuardSetRPC, nk, payload); errCode(err) != 3 {
 			t.Errorf("%s: %v, want INVALID_ARGUMENT", payload, err)
 		}
@@ -315,6 +315,27 @@ func TestGuardSetNeedsBothSwitches(t *testing.T) {
 	}
 	if out != guardOnDisk(nk) {
 		t.Fatalf("the answer is %s, stored is %s", out, guardOnDisk(nk))
+	}
+}
+
+// A page that is old sends the switch that the operator pressed. The other one
+// stays as it is stored.
+func TestGuardSetLeavesTheOtherSwitch(t *testing.T) {
+	unsetServerSecretT(t)
+	nk := newOperatorNk()
+	g, _ := useGuard(t, nk)
+	for _, c := range []struct {
+		payload string
+		want    accountGuardState
+	}{
+		{`{"block":true,"actor":"admin"}`, accountGuardState{Block: true}},
+		{`{"pause":true,"actor":"admin"}`, accountGuardState{Block: true, Pause: true}},
+		{`{"block":false,"actor":"admin"}`, accountGuardState{Pause: true}},
+	} {
+		out, err := opRPC(t, AdminAccountGuardSetRPC, nk, c.payload)
+		if err != nil || g.state() != c.want || out != guardOnDisk(nk) {
+			t.Fatalf("%s: %s, %v, the state is %+v, want %+v", c.payload, out, err, g.state(), c.want)
+		}
 	}
 }
 

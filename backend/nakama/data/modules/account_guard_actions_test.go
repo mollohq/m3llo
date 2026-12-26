@@ -155,7 +155,7 @@ func TestTheSameActionTwice(t *testing.T) {
 }
 
 // The operator has the last word: an account that the operator unbanned is not
-// blocked by itself again.
+// blocked by itself again. The receiver hears why.
 func TestAnUnbanHolds(t *testing.T) {
 	unsetServerSecretT(t)
 	g, nk, _, noted := actingGuard(t, opUser)
@@ -166,8 +166,11 @@ func TestAnUnbanHolds(t *testing.T) {
 	}
 	noted()
 	applied(g, block(opUser))
-	if nk.banned[opUser] || len(noted()) != 0 {
+	if nk.banned[opUser] {
 		t.Fatal("the system blocked a person that the operator let in")
+	}
+	if got, want := noted(), []string{"action_refused unbanned  1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
 
@@ -257,16 +260,19 @@ func TestActionPauseIsAtMost30Minutes(t *testing.T) {
 	}
 }
 
-// After the operator ended a pause the receiver can still ask for one. That is
-// no fault: nothing starts, and no event says that something is wrong.
+// After the operator ended a pause the receiver can still ask for one. Nothing
+// starts, and the receiver hears why.
 func TestActionPauseAfterTheOperatorEndedOne(t *testing.T) {
 	g, _, _, noted := actingGuard(t)
 	if err := g.endPause(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	applied(g, guardAction{Do: "pause", Minutes: 30})
-	if g.paused() || len(noted()) != 0 {
+	if g.paused() {
 		t.Fatal("a pause started")
+	}
+	if got, want := noted(), []string{"action_refused held  1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("events = %v, want %v", got, want)
 	}
 }
 

@@ -335,8 +335,11 @@ func (g *accountGuard) block(ctx context.Context, actions []guardAction, who fun
 		case !known:
 			g.logger.Warn("account guard: an action names no account of the last 24 hours")
 			noteEvent("action_refused", "unknown_account", "")
-		case account.Banned || g.blocked[account.ID]:
-			// Done before, or the operator decided about this account.
+		case account.Banned:
+			// Done before.
+		case g.blocked[account.ID]:
+			// The operator took the ban of the system back.
+			noteEvent("action_refused", "unbanned", "")
 		case g.blocksInLastHour() >= guardBlocksPerHour:
 			limited = true
 			g.logger.Warn("account guard: %d automatic bans in one hour is the limit, user=%s stays", guardBlocksPerHour, account.ID)
@@ -348,6 +351,8 @@ func (g *accountGuard) block(ctx context.Context, actions []guardAction, who fun
 				continue
 			}
 			g.blocked[account.ID] = true
+			account.Banned = true // the same account can be in the answer again
+			byWho[action.Who] = account
 			g.blockedAt = append(g.blockedAt, g.now())
 			g.logger.Info("account guard: user=%s is banned, reason=%s", account.ID, action.Why)
 			noteEvent("account_blocked", "", account.ID)
@@ -368,6 +373,7 @@ func (g *accountGuard) pauseBySystem(ctx context.Context, length time.Duration) 
 	switch err := g.pause(ctx, banBySystem, length); {
 	case errors.Is(err, errAutoPauseHeld):
 		g.logger.Info("account guard: no automatic pause: %v", err)
+		noteEvent("action_refused", "held", "")
 	case err != nil:
 		g.logger.Error("account guard: no pause: %v", err)
 		noteEvent("action_refused", "failed", "")
@@ -400,8 +406,9 @@ func AdminAccountGuardGetRPC(ctx context.Context, logger runtime.Logger, db *sql
 	return adminReadAnswer(AdminAccountGuard{accountGuardState: guard.state(), Banned: banned})
 }
 
-// AdminAccountGuardSetRPC sets both switches. {block, pause, actor} -> the
-// state. A pause that runs goes on.
+// AdminAccountGuardSetRPC sets the switches. {block, pause, actor} -> the
+// state. A switch that is not in the request stays as it is, so an old page
+// does not turn it back. A pause that runs goes on.
 func AdminAccountGuardSetRPC(ctx context.Context, logger runtime.Logger, _ *sql.DB, _ runtime.NakamaModule, payload string) (string, error) {
 	if err := requireServerCaller(ctx, "admin_account_guard_set"); err != nil {
 		return "", err
@@ -415,11 +422,16 @@ func AdminAccountGuardSetRPC(ctx context.Context, logger runtime.Logger, _ *sql.
 		return "", err
 	}
 	req.Actor = strings.TrimSpace(req.Actor)
-	if req.Block == nil || req.Pause == nil || req.Actor == "" {
-		return "", runtime.NewError("block, pause and actor required", 3) // INVALID_ARGUMENT
+	if (req.Block == nil && req.Pause == nil) || req.Actor == "" {
+		return "", runtime.NewError("actor and block or pause required", 3) // INVALID_ARGUMENT
 	}
 	err := guard.change(ctx, func(s *accountGuardState) error {
-		s.Block, s.Pause = *req.Block, *req.Pause
+		if req.Block != nil {
+			s.Block = *req.Block
+		}
+		if req.Pause != nil {
+			s.Pause = *req.Pause
+		}
 		return nil
 	})
 	return guardAnswer(logger, "admin_account_guard_set", req.Actor, err)

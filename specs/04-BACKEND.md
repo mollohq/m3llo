@@ -223,7 +223,7 @@ Set the secret on every install that other people can reach. `backend/docker-com
 | `admin_kick_crew_member` | No (`http_key`, server-to-server only) | `{crew_id, user_id, reason, actor}`. Takes a member out of a crew (see §4.9). Rejects client sessions. |
 | `admin_delete_crew` | No (`http_key`, server-to-server only) | `{crew_id, name, reason, actor}`. Deletes a crew for good (see §4.9). Rejects client sessions. |
 | `admin_account_guard_get` | No (`http_key`, server-to-server only) | The switches, the pause and the banned accounts (see §4.9). Rejects client sessions. |
-| `admin_account_guard_set` | No (`http_key`, server-to-server only) | `{block, pause, actor}`. Sets both switches (see §4.9). Rejects client sessions. |
+| `admin_account_guard_set` | No (`http_key`, server-to-server only) | `{block, pause, actor}`. Sets one switch or both (see §4.9). Rejects client sessions. |
 | `admin_new_accounts_pause` | No (`http_key`, server-to-server only) | `{on, actor}`. Starts or ends a pause of new accounts (see §4.9). Rejects client sessions. |
 | `admin_live_snapshot` | No (`http_key`, server-to-server only) | Returns live voice rooms and active streams (see §4.1). Rejects client sessions. Cached 15s, stale served on collect failure. |
 | `admin_users` | No (`http_key`, server-to-server only) | One page of the users, with a search and a sort (see §4.8). Rejects client sessions. |
@@ -562,7 +562,7 @@ The operator of an install acts on accounts and crews with these RPCs. All are s
 | `admin_kick_crew_member` | `{crew_id, user_id, reason, actor}` | `{"success":true}`. FAILED_PRECONDITION (9) for the owner, NOT_FOUND (5) for a person who is no member |
 | `admin_delete_crew` | `{crew_id, name, reason, actor}` | `{"success":true}`. NOT_FOUND (5) for an unknown crew. FAILED_PRECONDITION (9) when `name` is not the name of the crew. INTERNAL (13) with `run admin_purge_crew` when the crew is gone and its purge could not be recorded: then nothing else deletes the data |
 | `admin_account_guard_get` | `{}` | The state (below) and `banned`: the 200 newest bans, `{id, username, display_name, avatar_url, created, by, reason, banned_at}` |
-| `admin_account_guard_set` | `{block, pause, actor}`, both switches | The state |
+| `admin_account_guard_set` | `{block, pause, actor}`, one switch or both. A switch that is not there stays as it is | The state |
 | `admin_new_accounts_pause` | `{on, actor}` | The state |
 
 **Ban.** Nakama refuses every sign-in of a banned account and ends its sessions. The server also takes away its seat in voice, ends its streams and shows it as offline. The crews of the account do not change. The record `account_bans/ban` of the account has `{by, reason, at}`. `by` is `admin` or `system`. An unban deletes the record. A ban with no record has `by` and `reason` empty.
@@ -970,7 +970,7 @@ One request holds one batch:
 | `invite_codes_limited` | The shared limit on invite code lookups is reached (§8), once in each window | |
 | `account_blocked` | An action banned an account | |
 | `accounts_paused` | An action started a pause of new accounts | |
-| `action_refused` | An action was not carried out | `unknown_account`, `limit` or `failed` |
+| `action_refused` | An action was not carried out | `unknown_account`, `limit`, `unbanned` (the operator took a ban of the server back), `held` (the operator ended a pause less than 60 minutes ago) or `failed` |
 
 Data rule: an event has no name, email, address, message or raw account id. It never has text that a caller sent.
 
