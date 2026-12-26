@@ -124,6 +124,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `clip_share.go`, `clip_share_site.go` | The link of a game clip for people outside the crew (features/CLIPS.md section 16): the share record and its copies, `clip_share`, `clip_unshare`, `clip_share_used`, the two site RPCs, and what the delete of a crew and of an account do with the shares |
 | `admin_media_reports.go` | `AdminMediaReportsListRPC`, `AdminMediaTakedownRPC`, `AdminMediaReportDismissRPC`: server-to-server list and handling of media reports. A report of kind `clip` is a shared clip: the takedown ends its link |
 | `admin_live_snapshot.go` | `AdminLiveSnapshotRPC` — server-to-server snapshot of non-empty voice rooms (channel, crew, members) plus active streams (`stream_meta` scan). Powers the admin Live view. |
+| `admin_reads.go` | `AdminUsersRPC`, `AdminUserRPC`, `AdminCrewsRPC`, `AdminCrewRecordsRPC`: server-to-server reads of users, crews and crew records (§4.8). They only read. Power the admin user and crew pages and the crew funnel |
 | `admin_capture_policy.go` | `AdminCapturePolicyGetRPC`, `AdminCapturePolicySetRPC` — server-to-server read and conditional write of the game capture hook policy (§4.2). Powers the admin Hook policy page. |
 | `discover_curation.go` | `AdminDiscoverCurationGetRPC`, `AdminDiscoverCurationSetRPC`: server-to-server read and conditional write of the Discover curation (§4.3). `readDiscoverCuration` is also read by `DiscoverCrewsRPC`. Powers the admin Discover page. |
 | `storage_hooks.go` | `BeforeReadStorageObjects`, `BeforeListStorageObjects`: what a client can read and list through the storage API (§6) |
@@ -153,7 +154,7 @@ All custom server logic is written in Go and loaded as Nakama runtime modules. M
 | `MELLO_SERVER_RPC_SECRET` is not set, or empty | Every call gets `PERMISSION_DENIED` (7). The start log has a warning that says so |
 | No secret, and `MELLO_SERVER_RPC_OPEN=1` | The header is not read. For a local stack only. Only the value `1` opens the RPCs, and an install with a secret does not read the variable. The start log has a warning |
 | Who holds the secret | The server-side callers. It is not in a client build, in a web page or in a repository. A caller sends the header only when it holds the secret |
-| The RPCs | `admin_dashboard_stats`, `admin_live_snapshot`, `admin_recent_signups`, `admin_capture_policy_get`, `admin_capture_policy_set`, `admin_feed_config_get`, `admin_feed_config_set`, `admin_discover_curation_get`, `admin_discover_curation_set`, `admin_media_reports_list`, `admin_media_takedown`, `admin_media_report_dismiss`, `admin_report_action`, `admin_report_evidence`, `admin_unban_user`, `admin_media_orphans`, `admin_purge_crew`, `admin_scrub_user`, `guest_crew_feed`, `report_invite_step`, `report_clip_share`, `report_crew_media`, `resolve_clip_share` |
+| The RPCs | `admin_dashboard_stats`, `admin_live_snapshot`, `admin_recent_signups`, `admin_users`, `admin_user`, `admin_crews`, `admin_crew_records`, `admin_capture_policy_get`, `admin_capture_policy_set`, `admin_feed_config_get`, `admin_feed_config_set`, `admin_discover_curation_get`, `admin_discover_curation_set`, `admin_media_reports_list`, `admin_media_takedown`, `admin_media_report_dismiss`, `admin_report_action`, `admin_report_evidence`, `admin_unban_user`, `admin_media_orphans`, `admin_purge_crew`, `admin_scrub_user`, `guest_crew_feed`, `report_invite_step`, `report_clip_share`, `report_crew_media`, `resolve_clip_share` |
 | Never a server-to-server RPC | `discover_crews`, `get_crew_avatar` and `resolve_crew_invite`. Released clients call them with the HTTP key before a session exists, and a client cannot send the secret |
 | The test | `server_caller_test.go` reads the module source. It fails when the list of the RPCs changes without the test, and when one of the three client RPCs gets the check |
 
@@ -215,6 +216,10 @@ Set the secret on every install that other people can reach. `backend/docker-com
 | `admin_report_evidence` | No (`http_key`, server-to-server only) | `{report_id}` → the avatar copy of a report. Rejects client sessions. |
 | `admin_unban_user` | No (`http_key`, server-to-server only) | `{user_id, reason, actor}`. Lifts an account ban. Rejects client sessions. |
 | `admin_live_snapshot` | No (`http_key`, server-to-server only) | Returns live voice rooms and active streams (see §4.1). Rejects client sessions. Cached 15s, stale served on collect failure. |
+| `admin_users` | No (`http_key`, server-to-server only) | One page of the users, with a search and a sort (see §4.8). Rejects client sessions. |
+| `admin_user` | No (`http_key`, server-to-server only) | `{user_id}` → `{account, crews}` (see §4.8). NOT_FOUND (5) for an id with no account. Rejects client sessions. |
+| `admin_crews` | No (`http_key`, server-to-server only) | One page of the crews, with a search and a sort, or the crews with the given ids (see §4.8). Rejects client sessions. |
+| `admin_crew_records` | No (`http_key`, server-to-server only) | One page of a crew collection, for the crew funnel (see §4.8). Rejects client sessions. |
 | `admin_capture_policy_get` | No (`http_key`, server-to-server only) | Returns the stored hook policy and its storage version (see §4.2). Rejects client sessions. |
 | `admin_capture_policy_set` | No (`http_key`, server-to-server only) | Replaces the stored hook policy, only if the storage version still matches (see §4.2). Rejects client sessions. |
 | `admin_discover_curation_get` | No (`http_key`, server-to-server only) | Returns the featured and hidden lists, a summary of each crew, and the storage version (see §4.3). Rejects client sessions. |
@@ -293,7 +298,7 @@ read 0 and write 0 (server only).
 | `hook_enabled` | Global kill switch. |
 | `hook_allow_ids` | IGDB ids that may be hooked. |
 | `hook_deny_ids` | IGDB ids that are never hooked. Deny wins. |
-| `policy_version` | `<UTC time>:admin:<actor>`, stamped on each admin write. |
+| `policy_version` | `<UTC time>:admin:<actor>`, stamped on each admin write. Clients get it, so `actor` is a short name and no address of a person. |
 
 **`start_stream`** reads the object on every call and returns it as
 `capture`. A missing or unreadable object returns the safe default:
@@ -348,7 +353,7 @@ read 0 and write 0 (server only). Crew owners cannot change it.
 |---|---|
 | `featured` | Crews shown first, in this order. At most 8. |
 | `hidden` | Crews that `discover_crews` never returns. Sorted. |
-| `updated_by` | The admin console user of the last write. |
+| `updated_by` | The admin of the last write. |
 | `updated_at` | The time of the last write, RFC 3339. |
 
 A crew on neither list is "listed": it shows in the normal order.
@@ -511,6 +516,28 @@ The RPCs find their targets by name, not by id: the users `alice`, `bob`, `charl
 A container that was made before the variable was in the compose file does not have it. `docker compose up -d` in `backend/` makes the container again. A restart keeps the old environment.
 
 `dev_fault`, `dev_ledger_selftest` and `dev_delete_selftest` have their own gate, `MELLO_ENABLE_DEV_FAULT=1`.
+
+### 4.8 Admin reads
+
+The admin pages read users and crews with four RPCs (`admin_reads.go`). All are server-to-server and only read. A time is RFC 3339 in UTC, to the second.
+
+**`admin_users`** and **`admin_crews`** take a list request.
+
+| Field | Meaning |
+|---|---|
+| `query` | A part of the text, in any case. Users: username, display name or id. Crews: name or id. At most 200 bytes. `%` and `_` are letters |
+| `sort` | `newest` (default), `oldest`, `name`. Crews also have `members`. Another value is INVALID_ARGUMENT (3) |
+| `page` | From 1. A smaller number is 1 |
+| `page_size` | Default 50, at most 100 |
+
+| RPC | Request | Answer |
+|---|---|---|
+| `admin_users` | The list request | `{users: [{id, username, display_name, avatar_url, online, friends, created}], total}`. `total` counts every page. The system user is not in the list |
+| `admin_user` | `{user_id}` | `{account, crews}`. `account` has the fields of the list and `updated, location, timezone, metadata, email, custom_id, wallet, devices: [{starts, length}], providers`. `providers` has the names of the linked sign-ins, not the ids that they give the person. A device id is a credential, so a device has only its first characters, 8 at most and never more than half. Each crew has `id, name, description, member_count, open, created, role`. `role` is `owner`, `admin`, `member`, `requested` or `banned`. At most 1,000 crews |
+| `admin_crews` | The list request, or `{crew_ids}` with at most 100 ids | `{crews: [{id, name, description, creator_id, metadata, member_count, max_count, open, created}], total, open_total}`. `open_total` is the part of `total` that anybody can join. With `crew_ids`, a crew that does not exist is not in the answer |
+| `admin_crew_records` | `{collection, cursor?}` | `{objects: [{key, user_id, value, version, create_time, update_time}], next_cursor}`, at most 100 objects. An empty `next_cursor` is the end |
+
+`admin_crew_records` reads `crew_events`, `crew_quests`, `crew_clips`, `crew_last_seen`, `crew_profile` and `crew_emoji`. Another collection is INVALID_ARGUMENT (3), and so is a cursor that Nakama cannot read. The format of a cursor can change with the version of Nakama: a caller that gets this error with a stored cursor starts again without one.
 
 ---
 

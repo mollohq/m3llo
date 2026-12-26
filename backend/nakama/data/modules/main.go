@@ -233,6 +233,18 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := initializer.RegisterRpc("admin_recent_signups", AdminRecentSignupsRPC); err != nil {
 		return err
 	}
+	if err := initializer.RegisterRpc("admin_users", AdminUsersRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_user", AdminUserRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_crews", AdminCrewsRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_crew_records", AdminCrewRecordsRPC); err != nil {
+		return err
+	}
 	if err := initializer.RegisterRpc("admin_capture_policy_get", AdminCapturePolicyGetRPC); err != nil {
 		return err
 	}

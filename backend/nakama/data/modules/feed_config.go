@@ -74,7 +74,7 @@ type AdminFeedConfigWrite struct {
 	// Version is the storage version the admin read. Empty means the admin
 	// read the default, so the write succeeds only if nothing is stored.
 	Version string `json:"version"`
-	// Actor is the admin console user. It is stamped into config_version.
+	// Actor is a short name for who writes. It is stamped into config_version.
 	Actor string `json:"actor"`
 }
 

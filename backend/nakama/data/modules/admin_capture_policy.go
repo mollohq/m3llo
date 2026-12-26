@@ -43,7 +43,8 @@ type AdminCapturePolicyWrite struct {
 	// Version is the storage version the admin read. Empty means the admin
 	// read the safe default, so the write succeeds only if nothing is stored.
 	Version string `json:"version"`
-	// Actor is the admin console user. It is stamped into policy_version.
+	// Actor is a short name for who writes. It is stamped into policy_version,
+	// which clients get, so it is no address of a person.
 	Actor string `json:"actor"`
 }
 
