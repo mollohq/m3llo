@@ -31,7 +31,8 @@
 //! covered instead by `scripts/run-signup-smoke.sh`, which drives the actual
 //! built binary through a real signup before each release.
 //!
-//! Exit code 0 = signup works. Non-zero = it does not.
+//! Exit code 0 = signup works, or the operator paused new accounts. Non-zero =
+//! it does not work.
 //!
 //! ```text
 //! NAKAMA_HTTP_KEY=... NAKAMA_SERVER_KEY=... cargo run -p canary
@@ -90,6 +91,12 @@ struct Step {
     elapsed: Duration,
 }
 
+struct Run {
+    /// The operator paused new accounts, so the run stopped there.
+    paused: bool,
+    steps: Vec<Step>,
+}
+
 fn main() -> std::process::ExitCode {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
@@ -105,9 +112,13 @@ fn main() -> std::process::ExitCode {
     };
 
     match rt.block_on(async { tokio::time::timeout(TOTAL_BUDGET, run_canary()).await }) {
-        Ok(Ok(steps)) => {
-            println!("\n✓ signup is working");
-            for s in &steps {
+        Ok(Ok(run)) => {
+            if run.paused {
+                println!("\n✓ new accounts are paused by the operator");
+            } else {
+                println!("\n✓ signup is working");
+            }
+            for s in &run.steps {
                 println!(
                     "  {:<28} {:>6}ms  {}",
                     s.name,
@@ -132,7 +143,7 @@ fn main() -> std::process::ExitCode {
     }
 }
 
-async fn run_canary() -> Result<Vec<Step>, String> {
+async fn run_canary() -> Result<Run, String> {
     let target = Target::from_env();
     println!("canary → {}", target.base);
 
@@ -219,6 +230,12 @@ async fn run_canary() -> Result<Vec<Step>, String> {
 
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
+    if is_pause(status.as_u16(), &body) {
+        return Ok(Run {
+            paused: true,
+            steps,
+        });
+    }
     if !status.is_success() {
         return Err(format!("account creation returned {status}: {body}"));
     }
@@ -292,7 +309,23 @@ async fn run_canary() -> Result<Vec<Step>, String> {
     // The canary does NOT join a real crew: that would append to a real crew's
     // event ledger and notify real members on every run.
 
-    Ok(steps)
+    Ok(Run {
+        paused: false,
+        steps,
+    })
+}
+
+/// True for the answer that Nakama gives while the operator has paused new
+/// accounts (`errNewAccountsPaused` in the backend). A 503 from anything else
+/// is a signup that fails.
+fn is_pause(status: u16, body: &str) -> bool {
+    let Ok(answer) = serde_json::from_str::<serde_json::Value>(body) else {
+        return false;
+    };
+    let message = answer.get("message").and_then(|m| m.as_str());
+    status == 503
+        && answer.get("code").and_then(|c| c.as_i64()) == Some(14)
+        && message.is_some_and(|m| m.starts_with("New accounts are closed"))
 }
 
 /// Count crews in the RPC payload without modelling the whole response.
@@ -324,6 +357,34 @@ mod tests {
     fn counts_an_empty_crew_list_as_zero() {
         let body = r#"{"payload":"{\"crews\":[]}"}"#;
         assert_eq!(count_crews(body), Some(0));
+    }
+
+    /// A pause is the operator's own act and must not raise an alarm. Every
+    /// other refusal is a signup that fails.
+    #[test]
+    fn a_pause_is_not_a_failure() {
+        let pause = r#"{"error":"New accounts are closed for a short time. Try again later.","code":14,"message":"New accounts are closed for a short time. Try again later."}"#;
+        assert!(is_pause(503, pause));
+
+        assert!(!is_pause(500, pause));
+        assert!(!is_pause(200, pause));
+        assert!(!is_pause(
+            503,
+            "<html><body>Service Unavailable</body></html>"
+        ));
+        assert!(!is_pause(503, ""));
+        assert!(!is_pause(
+            503,
+            r#"{"code":14,"message":"no connection to the database"}"#
+        ));
+        assert!(!is_pause(
+            503,
+            r#"{"code":13,"message":"New accounts are closed for a short time."}"#
+        ));
+        assert!(!is_pause(
+            503,
+            r#"{"message":"New accounts are closed for a short time."}"#
+        ));
     }
 
     /// An unrecognised shape must not read as zero crews, which would raise a
