@@ -393,6 +393,7 @@ var serverOnlyRPCs = []string{
 	"admin_crew_records",
 	"admin_crews",
 	"admin_dashboard_stats",
+	"admin_delete_user",
 	"admin_discover_curation_get",
 	"admin_discover_curation_set",
 	"admin_feed_config_get",
