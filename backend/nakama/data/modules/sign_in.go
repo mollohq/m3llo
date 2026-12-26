@@ -118,6 +118,7 @@ func BeforeAuthenticateGoogle(ctx context.Context, logger runtime.Logger, db *sq
 	if err := checkProviderToken(ctx, logger, "AuthenticateGoogle", in.GetAccount().GetToken(), clientIDsFrom(googleClientIDEnv, googleExtraClientIDsEnv), errGoogleToken); err != nil {
 		return nil, err
 	}
+	in.Create = createInPause(in.GetCreate())
 	return in, nil
 }
 
@@ -132,6 +133,7 @@ func BeforeAuthenticateApple(ctx context.Context, logger runtime.Logger, db *sql
 	if err := checkProviderToken(ctx, logger, "AuthenticateApple", in.GetAccount().GetToken(), clientIDsFrom(appleClientIDEnv, appleExtraClientIDsEnv), errAppleToken); err != nil {
 		return nil, err
 	}
+	in.Create = createInPause(in.GetCreate())
 	return in, nil
 }
 
@@ -253,7 +255,10 @@ func always[T any](kind string) func(T) string { return func(T) string { return 
 // registerSignInHooks registers every sign-in hook.
 func registerSignInHooks(initializer runtime.Initializer) error {
 	steps := []func() error{
-		// The sign-ins that a client uses, each with its check.
+		// The sign-ins that a client uses, each with its check. A pause of
+		// new accounts works in all five (account_guard.go).
+		func() error { return initializer.RegisterBeforeAuthenticateDevice(BeforeAuthenticateDevice) },
+		func() error { return initializer.RegisterBeforeAuthenticateEmail(BeforeAuthenticateEmail) },
 		func() error { return initializer.RegisterBeforeAuthenticateCustom(BeforeAuthenticateCustom) },
 		func() error { return initializer.RegisterBeforeLinkCustom(BeforeLinkCustom) },
 		func() error { return initializer.RegisterBeforeAuthenticateGoogle(BeforeAuthenticateGoogle) },

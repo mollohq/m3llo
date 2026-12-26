@@ -78,6 +78,11 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 	if err := startServiceEvents(ctx, logger, nk, initializer); err != nil {
 		return err
 	}
+	// The pause of new accounts and its switches (account_guard.go). The
+	// sign-in hooks ask it.
+	if err := startAccountGuard(ctx, logger, nk); err != nil {
+		return err
+	}
 
 	// -----------------------------------------------------------------------
 	// Auth hooks
@@ -589,6 +594,15 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_delete_crew", AdminDeleteCrewRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_account_guard_get", AdminAccountGuardGetRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_account_guard_set", AdminAccountGuardSetRPC); err != nil {
+		return err
+	}
+	if err := initializer.RegisterRpc("admin_new_accounts_pause", AdminNewAccountsPauseRPC); err != nil {
 		return err
 	}
 	if err := initializer.RegisterRpc("admin_unban_user", AdminUnbanUserRPC); err != nil {

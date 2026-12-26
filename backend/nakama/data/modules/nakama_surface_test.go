@@ -18,14 +18,12 @@ import (
 
 // openCalls are the API calls with no before hook.
 var openCalls = map[string]string{
-	"AuthenticateDevice": "a sign-in that the client uses, logged by the after hook",
-	"AuthenticateEmail":  "a sign-in that the client uses, logged by the after hook",
-	"LinkDevice":         "adds a device to the own account, logged by the after hook",
-	"LinkEmail":          "adds an email to the own account, logged by the after hook",
-	"SessionRefresh":     "takes the refresh token of the caller",
-	"SessionLogout":      "ends the session of the caller",
-	"GetAccount":         "gives the account of the caller",
-	"DeleteGroup":        "Nakama lets the owner only. AfterDeleteCrew removes the data",
+	"LinkDevice":     "adds a device to the own account, logged by the after hook",
+	"LinkEmail":      "adds an email to the own account, logged by the after hook",
+	"SessionRefresh": "takes the refresh token of the caller",
+	"SessionLogout":  "ends the session of the caller",
+	"GetAccount":     "gives the account of the caller",
+	"DeleteGroup":    "Nakama lets the owner only. AfterDeleteCrew removes the data",
 }
 
 // openMessages are the realtime messages of a client with no before hook.

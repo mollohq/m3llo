@@ -49,6 +49,7 @@ type SteamUser struct {
 func BeforeAuthenticateCustom(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, in *api.AuthenticateCustomRequest) (*api.AuthenticateCustomRequest, error) {
 	provider := in.GetAccount().GetVars()["provider"]
 	token := in.GetAccount().GetId() // token is passed as the custom ID
+	in.Create = createInPause(in.GetCreate())
 
 	switch provider {
 	case "discord":
